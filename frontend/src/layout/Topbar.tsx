@@ -49,6 +49,7 @@ import { useChatStore } from "@/stores/useChatStore";
 import RecentSearchesList from "@/components/search/RecentSearchesList";
 import { DROPDOWN_SURFACE } from "@/components/song-options/menuStyles";
 import { useAudioSettingsStore } from "@/lib/webAudio";
+import { webAudioFxSupported } from "@/lib/platform";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 
 const Topbar = () => {
@@ -60,7 +61,11 @@ const Topbar = () => {
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const { user: authUser, logout } = useAuthStore();
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
-  const { waveAnalyzerEnabled } = useAudioSettingsStore();
+  const waveAnalyzerSetting = useAudioSettingsStore(
+    (s) => s.waveAnalyzerEnabled,
+  );
+  // Safari: the analyser node reads silence, so never show it there.
+  const waveAnalyzerEnabled = webAudioFxSupported && waveAnalyzerSetting;
   const { isPlaying } = usePlayerStore();
 
   const {

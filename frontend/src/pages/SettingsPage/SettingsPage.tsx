@@ -12,6 +12,7 @@ import {
   reverbIRPaths,
   useAudioSettingsStore,
 } from "../../lib/webAudio";
+import { webAudioFxSupported } from "@/lib/platform";
 import { RefreshCw, ChevronRight } from "lucide-react";
 import { Label } from "../../components/ui/label";
 import { Slider } from "../../components/ui/slider";
@@ -31,7 +32,6 @@ import type { SmartShuffleRepeatMode } from "../../lib/smartShuffleContext";
 import { Helmet } from "react-helmet-async";
 import { useOfflineStore } from "../../stores/useOfflineStore";
 import toast from "react-hot-toast";
-import { useUIStore } from "@/stores/useUIStore";
 import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
@@ -86,7 +86,6 @@ const SettingsPage: React.FC = () => {
   const autoplayEnabled = usePlayerStore((s) => s.autoplayEnabled);
   const setAutoplayEnabled = usePlayerStore((s) => s.setAutoplayEnabled);
 
-  const { isIosDevice } = useUIStore();
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
@@ -451,7 +450,7 @@ const SettingsPage: React.FC = () => {
           </AlertDialog>
 
           <SettingsSection title={t("settings.audioTitle")}>
-            {!isIosDevice && (
+            {webAudioFxSupported && (
               <>
                 <div>
                   <SettingsRow label={t("settings.equalizer")}>
@@ -615,7 +614,7 @@ const SettingsPage: React.FC = () => {
               )}
             </div>
 
-            {!isIosDevice && (
+            {webAudioFxSupported && (
               <>
                 <SettingsRow
                   label={t("settings.normalization")}

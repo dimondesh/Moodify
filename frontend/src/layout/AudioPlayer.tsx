@@ -6,7 +6,7 @@ import {
   useAudioSettingsStore,
   resolvePlaybackRate,
 } from "../lib/webAudio";
-import { isIosDevice } from "@/lib/platform";
+import { isIosDevice, webAudioFxSupported } from "@/lib/platform";
 import { registerAudioBridge } from "@/lib/audioBridge";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { axiosInstance } from "@/lib/axios";
@@ -166,9 +166,9 @@ const AudioPlayer = () => {
     return () => registerAudioBridge(null);
   }, []);
 
-  // Web Audio graph (desktop only — iOS/iPadOS stay on native <audio> volume)
+  // Web Audio graph (not on iOS/iPadOS or Safari — they stay on the plain <audio>)
   useEffect(() => {
-    if (iosNativePlayback) return;
+    if (!webAudioFxSupported) return;
 
     const AudioContextClass =
       window.AudioContext || (window as CustomWindow).webkitAudioContext;
@@ -391,6 +391,11 @@ const AudioPlayer = () => {
 
     if (iosNativePlayback) {
       audio.volume = 1;
+      return;
+    }
+    if (!webAudioFxSupported) {
+      // Desktop Safari: no Web Audio graph, so volume goes on the element.
+      audio.volume = Math.min(1, Math.max(0, masterVolume / 100));
       return;
     }
     if (masterGainNodeRef.current) {

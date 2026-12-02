@@ -14,6 +14,7 @@ import { usePlayerStore } from "../stores/usePlayerStore";
 import { useMyPlaylists } from "@/hooks/queries";
 import { Button } from "../components/ui/button";
 import { useAudioSettingsStore, resolvePlaybackRate } from "../lib/webAudio";
+import { webAudioFxSupported } from "@/lib/platform";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Maximize, Share, Shuffle, Sparkles } from "lucide-react";
@@ -920,7 +921,7 @@ const PlaybackControls = () => {
 
                       <div className="flex items-center justify-between w-full pb-4 px-2">
                         <div className="flex items-center justify-start gap-2">
-                          {!isIosDevice && (
+                          {webAudioFxSupported && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
@@ -1224,7 +1225,7 @@ const PlaybackControls = () => {
                 )}
               </Button>
 
-              {!isIosDevice && (
+              {webAudioFxSupported && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
