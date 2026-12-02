@@ -122,14 +122,59 @@ const runDeemix = (downloadUrl, downloadDir, homeDir, jobId) =>
     });
   });
 
+const ARL_VALID_CACHE_MS = 10 * 60 * 1000;
+let arlValidatedAt = { arl: null, at: 0 };
+
+/**
+ * deemix answers a rejected ARL by prompting "Paste here your arl:" on stdin
+ * and waits forever, stalling the queue. Check the ARL against Deezer first
+ * so an expired one fails fast. A valid result is cached for 10 minutes.
+ */
+const assertDeezerArlValid = async (arl) => {
+  if (
+    arlValidatedAt.arl === arl &&
+    Date.now() - arlValidatedAt.at < ARL_VALID_CACHE_MS
+  ) {
+    return;
+  }
+
+  let userId = 0;
+  try {
+    const { data } = await axios.get(
+      "https://www.deezer.com/ajax/gw-light.php",
+      {
+        params: {
+          method: "deezer.getUserData",
+          input: 3,
+          api_version: "1.0",
+          api_token: "",
+        },
+        headers: { Cookie: `arl=${arl}` },
+        timeout: 15000,
+      },
+    );
+    userId = Number(data?.results?.USER?.USER_ID) || 0;
+  } catch (err) {
+    throw new Error(`DEEZER_ARL check failed: ${err.message}`);
+  }
+
+  if (userId <= 0) {
+    throw new Error(
+      "DEEZER_ARL is invalid or expired: Deezer did not log in with it. Update DEEZER_ARL in backend/.env.",
+    );
+  }
+  arlValidatedAt = { arl, at: Date.now() };
+};
+
 const ensureDeemixHome = async (jobRoot) => {
   const configDir = path.join(jobRoot, ".config", "deemix");
   await fs.mkdir(configDir, { recursive: true });
 
-  const arl = getDeezerArl();
+  const arl = getDeezerArl()?.trim();
   if (!arl) {
     throw new Error("DEEZER_ARL is not set in environment.");
   }
+  await assertDeezerArlValid(arl);
   await fs.writeFile(path.join(configDir, ".arl"), arl.trim(), "utf8");
   return configDir;
 };
