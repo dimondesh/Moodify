@@ -139,8 +139,12 @@ def separate(item: dict):
                     "-vn",
                     # Peak limit to -1 dBFS (0.891) for AAC headroom;
                     # level=disabled keeps it from adding makeup gain.
+                    # Run at 4x rate so inter-sample (true) peaks are caught
+                    # too: ~1 dB lower true peak after AAC, ~1 s per track.
                     "-af",
-                    "alimiter=limit=0.891:attack=5:release=50:level=disabled",
+                    "aresample=176400,"
+                    "alimiter=limit=0.891:attack=5:release=50:level=disabled,"
+                    "aresample=44100",
                     "-c:a",
                     "flac",
                     "-sample_fmt",
