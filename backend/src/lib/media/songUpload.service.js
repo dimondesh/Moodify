@@ -9,11 +9,12 @@ import {
   roundTrackDuration,
 } from "./ffmpeg.service.js";
 
-export const processAndUploadSong = async (audioFilePath) => {
+/** @param {{ bitrate?: string }} [options] forwarded to transcodeToHls. */
+export const processAndUploadSong = async (audioFilePath, options = {}) => {
   const tempHlsDir = path.join(process.cwd(), "temp_hls", uuidv4());
 
   try {
-    const manifestPath = await transcodeToHls(audioFilePath, tempHlsDir);
+    const manifestPath = await transcodeToHls(audioFilePath, tempHlsDir, options);
 
     const hlsRemotePath = `songs/hls/${uuidv4()}`;
     await uploadDirectoryToBunny(tempHlsDir, hlsRemotePath);

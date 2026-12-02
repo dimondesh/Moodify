@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import fsSync from "fs";
 import path from "path";
 import axios from "axios";
+import * as mm from "music-metadata";
 import { getAlbumDataFromSpotify } from "./spotifyService.js";
 import {
   buildTrackFilesMap,
@@ -355,7 +356,25 @@ export const cleanupDeemixJob = async (jobRoot) => {
  * @param {{ title: string, artistName: string, jobId: string }} opts
  * @returns {Promise<{ audioPath: string, jobRoot: string }>}
  */
-export const downloadTrackWithDeemix = async ({ title, artistName, jobId }) => {
+/** Max |Deezer duration − our song.duration| before a hit counts as another version. */
+const TRACK_DURATION_TOLERANCE_SEC = 2;
+
+const durationMatches = (actual, expected) =>
+  !expected ||
+  (Number.isFinite(actual) &&
+    Math.abs(actual - expected) <= TRACK_DURATION_TOLERANCE_SEC);
+
+/**
+ * @param {{ title: string, artistName?: string, jobId?: string, expectedDuration?: number }} args
+ *   expectedDuration (seconds): when set, only a Deezer hit and a downloaded
+ *   file within ±2s are accepted, so a remix/live/sped-up version is never used.
+ */
+export const downloadTrackWithDeemix = async ({
+  title,
+  artistName,
+  jobId,
+  expectedDuration,
+}) => {
   if (!title) throw new Error("Track title is required for deemix download");
 
   const jobRoot = path.join(
@@ -375,11 +394,26 @@ export const downloadTrackWithDeemix = async ({ title, artistName, jobId }) => {
     `https://api.deezer.com/search/track?q=${q}&limit=5`,
     { timeout: 15000 },
   );
-  const hits = data?.data || [];
-  if (hits.length === 0) {
+  const allHits = data?.data || [];
+  if (allHits.length === 0) {
     await cleanUpTempDir(jobRoot);
     throw new Error(
       `No Deezer track found for "${artistName || "?"} - ${title}"`,
+    );
+  }
+
+  const expected =
+    Number.isFinite(expectedDuration) && expectedDuration > 0
+      ? expectedDuration
+      : null;
+  const hits = allHits.filter((t) => durationMatches(t.duration, expected));
+  if (hits.length === 0) {
+    await cleanUpTempDir(jobRoot);
+    const seen = allHits
+      .map((t) => `${t.artist?.name} - ${t.title} (${t.duration}s)`)
+      .join("; ");
+    throw new Error(
+      `No Deezer track within ±${TRACK_DURATION_TOLERANCE_SEC}s of ${expected}s for "${artistName || "?"} - ${title}". Hits: ${seen}`,
     );
   }
 
@@ -418,6 +452,21 @@ export const downloadTrackWithDeemix = async ({ title, artistName, jobId }) => {
     throw new Error(
       `Deemix finished but no audio file found for "${artistName} - ${title}"`,
     );
+  }
+
+  if (expected) {
+    let fileDuration = null;
+    try {
+      fileDuration = (await mm.parseFile(audioPath)).format.duration ?? null;
+    } catch {
+      /* unreadable metadata: treated as a mismatch below */
+    }
+    if (!durationMatches(fileDuration, expected)) {
+      await cleanUpTempDir(jobRoot);
+      throw new Error(
+        `Deemix file is ${fileDuration?.toFixed?.(1) ?? "?"}s, expected ${expected}s ±${TRACK_DURATION_TOLERANCE_SEC}s for "${artistName} - ${title}"`,
+      );
+    }
   }
 
   return { audioPath, jobRoot };

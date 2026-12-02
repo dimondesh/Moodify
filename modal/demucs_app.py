@@ -3,6 +3,10 @@
 POST JSON: { "secret": "...", "audio_url": "https://..." }
 (audio_url = deemix MP3 on Bunny, or any ffmpeg-readable URL)
 
+Returns the instrumental as 24-bit FLAC. The chain stays float until the
+final peak limiter so nothing clips, and there is no lossy step here: the
+backend does the single AAC encode for HLS.
+
 Deploy:
   modal deploy modal/demucs_app.py
 """
@@ -81,6 +85,10 @@ def separate(item: dict):
                     "2",
                     "-ar",
                     "44100",
+                    # float: decoded MP3 of loud masters overshoots 0 dBFS;
+                    # s16 would hard-clip it before demucs sees it.
+                    "-c:a",
+                    "pcm_f32le",
                     str(in_wav),
                 ]
             )
@@ -98,6 +106,9 @@ def separate(item: dict):
                     "--two-stems=vocals",
                     "-n",
                     "htdemucs",
+                    "--float32",
+                    "--clip-mode",
+                    "none",
                     "-o",
                     str(out_dir),
                     str(in_wav),
@@ -117,7 +128,7 @@ def separate(item: dict):
                 )
             instrumental = matches[0]
 
-        out_mp3 = tmp_path / "instrumental.mp3"
+        out_flac = tmp_path / "instrumental.flac"
         try:
             _run(
                 [
@@ -126,23 +137,29 @@ def separate(item: dict):
                     "-i",
                     str(instrumental),
                     "-vn",
+                    # Peak limit to -1 dBFS (0.891) for AAC headroom;
+                    # level=disabled keeps it from adding makeup gain.
+                    "-af",
+                    "alimiter=limit=0.891:attack=5:release=50:level=disabled",
                     "-c:a",
-                    "libmp3lame",
-                    "-b:a",
-                    "128k",
+                    "flac",
+                    "-sample_fmt",
+                    "s32",
+                    "-bits_per_raw_sample",
+                    "24",
                     "-ar",
                     "44100",
                     "-ac",
                     "2",
-                    str(out_mp3),
+                    str(out_flac),
                 ]
             )
         except subprocess.CalledProcessError as err:
             raise HTTPException(
-                status_code=500, detail=f"mp3 encode failed: {err}"
+                status_code=500, detail=f"flac encode failed: {err}"
             ) from err
 
-        data = out_mp3.read_bytes()
+        data = out_flac.read_bytes()
 
     model_cache.commit()
-    return Response(content=data, media_type="audio/mpeg")
+    return Response(content=data, media_type="audio/flac")

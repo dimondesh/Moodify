@@ -154,7 +154,8 @@ export async function probeMediaDuration(mediaUrl) {
  * @param {string} outputDir - The directory where HLS files will be created.
  * @returns {Promise<string>} Path to the master HLS manifest file.
  */
-export const transcodeToHls = (inputPath, outputDir) => {
+/** @param {{ bitrate?: string }} [options] AAC bitrate, default "128k". */
+export const transcodeToHls = (inputPath, outputDir, { bitrate = "128k" } = {}) => {
   return new Promise(async (resolve, reject) => {
     try {
       await fs.mkdir(outputDir, { recursive: true });
@@ -168,7 +169,7 @@ export const transcodeToHls = (inputPath, outputDir) => {
           "-c:a",
           "aac",
           "-b:a",
-          "128k",
+          bitrate,
           "-ar",
           "44100",
           "-ac",

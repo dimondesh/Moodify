@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import path from "path";
 
 /**
- * Send an audio URL to Modal Demucs; write instrumental MP3 to destPath.
+ * Send an audio URL to Modal Demucs; write the instrumental (24-bit FLAC) to destPath.
  * @param {string} audioUrl - public HTTPS URL (deemix MP3 on Bunny, or song HLS)
  * @param {string} destPath
  */

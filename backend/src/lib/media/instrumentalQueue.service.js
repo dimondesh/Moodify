@@ -16,6 +16,13 @@ import { processAndUploadSong } from "./songUpload.service.js";
 
 const QUEUE_NAME = "instrumental-separate";
 
+/**
+ * Modal returns lossless FLAC, so this is the only lossy encode of the stem.
+ * Higher than the 128k used for songs: the source is already a lossy MP3 and
+ * separation artifacts suffer most from a second low-bitrate generation.
+ */
+const INSTRUMENTAL_HLS_BITRATE = "192k";
+
 const getRedisConnection = () => ({
   url: process.env.REDIS_URL || "redis://localhost:6379",
 });
@@ -77,7 +84,8 @@ export const enqueueInstrumentalJob = async (songId) => {
 };
 
 /**
- * Prefer deemix MP3 staged on Bunny; fall back to song HLS if deemix misses.
+ * Prefer deemix MP3 staged on Bunny; fall back to song HLS if deemix misses,
+ * including when Deezer only has a version whose duration differs from ours.
  * @returns {Promise<{ audioUrl: string, deemixJobRoot: string|null, tempBunnyPath: string|null }>}
  */
 const resolveSourceAudio = async (song, songId, artistName) => {
@@ -89,6 +97,7 @@ const resolveSourceAudio = async (song, songId, artistName) => {
       title: song.title,
       artistName,
       jobId: `instr-${songId}`,
+      expectedDuration: song.duration,
     });
     try {
       const uploaded = await uploadToBunny(
@@ -143,7 +152,7 @@ export const createInstrumentalWorker = () => {
         : "";
 
       const tempDir = path.join(process.cwd(), "temp", "instrumental");
-      const outMp3 = path.join(tempDir, `${songId}.mp3`);
+      const outFlac = path.join(tempDir, `${songId}.flac`);
       let deemixJobRoot = null;
       let tempBunnyPath = null;
 
@@ -153,13 +162,15 @@ export const createInstrumentalWorker = () => {
         tempBunnyPath = source.tempBunnyPath;
 
         console.log(`[instrumentalQueue] Modal demucs for ${songId}`);
-        await separateInstrumentalFromUrl(source.audioUrl, outMp3);
-        const { hlsUrl } = await processAndUploadSong(outMp3);
+        await separateInstrumentalFromUrl(source.audioUrl, outFlac);
+        const { hlsUrl } = await processAndUploadSong(outFlac, {
+          bitrate: INSTRUMENTAL_HLS_BITRATE,
+        });
 
         await Song.findByIdAndUpdate(songId, { instrumentalUrl: hlsUrl });
         return { instrumentalUrl: hlsUrl };
       } finally {
-        await fs.rm(outMp3, { force: true }).catch(() => {});
+        await fs.rm(outFlac, { force: true }).catch(() => {});
         if (deemixJobRoot) await cleanupDeemixJob(deemixJobRoot);
         if (tempBunnyPath) {
           await deleteFromBunny(tempBunnyPath).catch((err) =>
