@@ -87,13 +87,13 @@ const PlaylistBrowsePage = () => {
               className="bg-transparent p-0 rounded-md transition-all group cursor-pointer"
             >
               <div className="relative mb-2">
-                <div className="relative aspect-square shadow-lg overflow-hidden rounded-md">
+                <div className="relative aspect-square shadow-lg overflow-hidden rounded-md isolate [transform:translateZ(0)]">
                   <img
                     src={getImageUrlByKey(pl, "card", CDN_DEFAULT_ALBUM_COVER)}
                     alt={displayTitle}
                     className="absolute inset-0 h-full w-full object-cover rounded-md transition-transform duration-300 group-hover:scale-105"
                   />
-                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-6 z-10">
+                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-6 z-10 [transform:translateZ(0)]">
                     <h3 className="text-white text-sm font-bold drop-shadow-lg break-words">
                       {displayTitle}
                     </h3>

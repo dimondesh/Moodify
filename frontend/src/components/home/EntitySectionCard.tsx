@@ -69,7 +69,7 @@ const EntitySectionCardComponent: React.FC<EntitySectionCardProps> = ({
       onClick={handleItemClick}
     >
       <div className="relative mb-2">
-        <div className="relative aspect-square shadow-lg overflow-hidden rounded-md">
+        <div className="relative aspect-square shadow-lg overflow-hidden rounded-md isolate [transform:translateZ(0)]">
           {item.itemType === "artist" || item.itemType === "user" ? (
             <Avatar className="absolute inset-0 h-full w-full object-cover rounded-full">
               <AvatarImage
@@ -97,7 +97,7 @@ const EntitySectionCardComponent: React.FC<EntitySectionCardProps> = ({
             />
           )}
           {isPlaylistCoverOverlayItem(item) && (
-            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-6 z-10">
+            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-6 z-10 [transform:translateZ(0)]">
               <h3 className="text-white text-sm font-bold drop-shadow-lg break-words">
                 {title}
               </h3>
