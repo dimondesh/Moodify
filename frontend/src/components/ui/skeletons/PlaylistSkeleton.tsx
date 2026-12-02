@@ -2,9 +2,9 @@ import { cn } from "../../../lib/utils";
 
 function PlaylistSkeleton({ className }: { className?: string }) {
   return (
-    <div className={cn("space-y-3 p-2", className)}>
+    <div className={cn(className)}>
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex items-center space-x-3 animate-pulse">
+        <div key={i} className="flex items-center gap-3 p-2 animate-pulse">
           <div className="size-12 rounded-md bg-zinc-800 shrink-0" />
           <div className="flex-1 space-y-2">
             <div className="h-4 bg-zinc-800 rounded w-4/5" />

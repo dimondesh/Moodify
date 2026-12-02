@@ -51,14 +51,11 @@ const LeftSidebar = () => {
   } = useLibraryData();
 
   const GridSkeleton = React.memo(() => (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(80px,1fr))] gap-1">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(124px,50%),1fr))]">
       {Array.from({ length: 18 }).map((_, index) => (
-        <div
-          key={index}
-          className="px-0 py-1 flex flex-col items-center space-y-2"
-        >
-          <div className="w-full h-20 bg-zinc-800 rounded-md animate-pulse" />
-          <div className="w-full flex flex-col items-center space-y-1.5">
+        <div key={index} className="flex flex-col gap-2 p-2">
+          <div className="aspect-square w-full bg-zinc-800 rounded-md animate-pulse" />
+          <div className="w-full flex flex-col space-y-1.5">
             <div className="h-3 w-3/4 bg-zinc-800 rounded-full animate-pulse" />
             <div className="h-2 w-1/2 bg-zinc-800/80 rounded-full animate-pulse" />
           </div>
@@ -173,7 +170,7 @@ const LeftSidebar = () => {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(80px,1fr))]">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(124px,50%),1fr))]">
                 {filteredLibraryItems.map((item) => (
                   <LibraryItemCard
                     key={`${item.type}-${item._id}`}

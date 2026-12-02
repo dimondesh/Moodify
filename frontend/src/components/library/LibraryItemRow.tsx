@@ -30,7 +30,7 @@ export function LibraryItemRow({
       className={cn(
         "hover:bg-zinc-800/50 rounded-md flex items-center cursor-pointer relative",
         isSidebar
-          ? "p-2 gap-2"
+          ? "p-2 gap-3"
           : "bg-transparent p-3 gap-4 transition-all group",
       )}
     >
@@ -47,7 +47,8 @@ export function LibraryItemRow({
           className={cn(
             "object-cover transition-opacity",
             display.imageClass,
-            isSidebar ? "size-10" : "size-16 group-hover:opacity-50",
+            isSidebar ? "size-12" : "size-16 group-hover:opacity-50",
+            isSidebar && item.type !== "artist" && "rounded",
             showPlayButton && "group-hover:opacity-50",
           )}
         />
@@ -77,7 +78,7 @@ export function LibraryItemRow({
         <p
           className={cn(
             "font-semibold truncate text-white",
-            isSidebar ? "text-sm font-medium" : "text-lg mb-1",
+            isSidebar ? "text-base leading-6 font-normal" : "text-lg mb-1",
           )}
         >
           {item.title}
@@ -91,12 +92,7 @@ export function LibraryItemRow({
               )}
             />
           )}
-          <p
-            className={cn(
-              "text-gray-400 truncate",
-              isSidebar ? "text-xs" : "text-sm",
-            )}
-          >
+          <p className="text-sm text-gray-400 truncate">
             {display.subtitle}
           </p>
         </div>
