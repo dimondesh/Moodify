@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useAlbum } from "@/hooks/queries";
 import { Button } from "@/components/ui/button";
-import { Pause, Play, PlusCircle } from "lucide-react";
-import CheckedIcon from "@/components/ui/checkedIcon";
+import { Pause, Play } from "lucide-react";
+import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { format } from "date-fns";
@@ -52,6 +52,7 @@ const AlbumPage = () => {
   const { albums, toggleAlbum } = useLibraryStore();
   const [inLibrary, setInLibrary] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
+  const [libraryArmed, setLibraryArmed] = useState(false);
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
 
   const { backgrounds, isColorLoading } = useDominantCoverGradient(
@@ -99,6 +100,7 @@ const AlbumPage = () => {
 
   const handleToggleAlbum = async () => {
     if (!currentAlbum || isToggling) return;
+    setLibraryArmed(true);
     setIsToggling(true);
     await toggleAlbum(currentAlbum._id);
     setIsToggling(false);
@@ -269,11 +271,12 @@ const AlbumPage = () => {
                       : t("pages.album.actions.addToLibrary")
                 }
               >
-                {inLibrary ? (
-                  <CheckedIcon className="size-8 text-[#8b5cf6]" />
-                ) : (
-                  <PlusCircle className="size-8 text-white/80 group-hover:text-white transition-colors" />
-                )}
+                <LibraryToggleIcon
+                  checked={inLibrary}
+                  armed={libraryArmed}
+                  resetKey={currentAlbum._id}
+                  className="size-8"
+                />
               </Button>
             )}
             <DownloadButton

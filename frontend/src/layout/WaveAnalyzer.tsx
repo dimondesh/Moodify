@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, useCallback } from "react";
 import { useAudioSettingsStore, webAudioService } from "@/lib/webAudio";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 interface WaveAnalyzerProps {
   width?: number;
@@ -9,7 +10,8 @@ interface WaveAnalyzerProps {
 }
 
 const FPS = 60;
-const FPS_INTERVAL = 1000 / FPS;
+/** "Reduce motion" (app setting or OS): half the redraws. */
+const REDUCED_MOTION_FPS = 30;
 
 function setupCanvas(
   canvas: HTMLCanvasElement,
@@ -41,6 +43,11 @@ const WaveAnalyzer: React.FC<WaveAnalyzerProps> = ({
   const waveAnalyzerEnabled = useAudioSettingsStore(
     (state) => state.waveAnalyzerEnabled,
   );
+  const reducedMotion = useReducedMotion();
+  const frameIntervalRef = useRef(1000 / FPS);
+  useEffect(() => {
+    frameIntervalRef.current = 1000 / (reducedMotion ? REDUCED_MOTION_FPS : FPS);
+  }, [reducedMotion]);
 
   const draw = useCallback(
     (timestamp: number) => {
@@ -51,11 +58,16 @@ const WaveAnalyzer: React.FC<WaveAnalyzerProps> = ({
 
       animationFrameId.current = requestAnimationFrame(draw);
 
-      if (elapsed < FPS_INTERVAL) {
+      const frameInterval = frameIntervalRef.current;
+      // Small tolerance: rAF ticks jitter around the display's 16.7 ms.
+      if (elapsed < frameInterval - 1) {
         return;
       }
 
-      lastDrawTimeRef.current = timestamp - (elapsed % FPS_INTERVAL);
+      lastDrawTimeRef.current =
+        elapsed >= frameInterval
+          ? timestamp - (elapsed % frameInterval)
+          : timestamp;
 
       const canvasCtx = canvas.getContext("2d");
       const analyser = webAudioService.getAnalyserNode();

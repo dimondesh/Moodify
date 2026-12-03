@@ -35,7 +35,6 @@ import { RemoveSongFromPlaylistDialog } from "./RemoveSongFromPlaylistDialog";
 import {
   Play,
   Pause,
-  PlusCircle,
   Edit,
   Trash2,
   MoreHorizontal,
@@ -43,7 +42,7 @@ import {
   Unlock,
   Share,
 } from "lucide-react";
-import CheckedIcon from "@/components/ui/checkedIcon";
+import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { Song, Playlist, PlaylistKind } from "@/types";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -130,6 +129,7 @@ const PlaylistDetailsPage = () => {
     togglePlaylist,
   } = useLibraryStore();
   const [isTogglingLibrary, setIsTogglingLibrary] = useState(false);
+  const [libraryArmed, setLibraryArmed] = useState(false);
   const {
     playAlbum,
     setCurrentSong,
@@ -283,6 +283,7 @@ const PlaylistDetailsPage = () => {
 
   const handleTogglePlaylistInLibrary = async () => {
     if (!user || !currentPlaylist || isTogglingLibrary) return;
+    setLibraryArmed(true);
     setIsTogglingLibrary(true);
     try {
       await togglePlaylist(currentPlaylist._id);
@@ -533,11 +534,12 @@ const PlaylistDetailsPage = () => {
                       : t("pages.playlist.actions.addToLibrary")
                 }
               >
-                {isInLibrary ? (
-                  <CheckedIcon className="size-8 text-[#8b5cf6]" />
-                ) : (
-                  <PlusCircle className="size-8 text-white/80 group-hover:text-white transition-colors" />
-                )}
+                <LibraryToggleIcon
+                  checked={isInLibrary}
+                  armed={libraryArmed}
+                  resetKey={currentPlaylist._id}
+                  className="size-8"
+                />
               </Button>
             )}
             <DownloadButton

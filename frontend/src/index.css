@@ -149,6 +149,29 @@
     animation: dot-pulse 1.2s ease-in-out infinite;
   }
 
+  /* DownloadButton: ring while waiting for the first progress, done pop. */
+  @keyframes download-spin {
+    to { transform: rotate(360deg); }
+  }
+  .animate-download-spin {
+    animation: download-spin 1s linear infinite;
+  }
+  @keyframes download-pop {
+    0% { transform: scale(0.6); opacity: 0; }
+    60% { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .animate-download-pop {
+    animation: download-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  @keyframes download-ripple {
+    from { transform: scale(0.8); opacity: 0.55; }
+    to { transform: scale(1.6); opacity: 0; }
+  }
+  .animate-download-ripple {
+    animation: download-ripple 600ms ease-out both;
+  }
+
   /* Дополнительные утилиты для плавных переходов */
   .smooth-background-transition {
     transition: background-color 1500ms cubic-bezier(0.25, 0.1, 0.25, 1),

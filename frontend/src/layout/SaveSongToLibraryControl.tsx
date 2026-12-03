@@ -12,6 +12,7 @@ import {
   PopoverTrigger,
 } from "../components/ui/popover";
 import CheckedIcon from "@/components/ui/checkedIcon";
+import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { getPlaylistDisplayTitle } from "@/lib/entitySection";
@@ -361,6 +362,7 @@ function SaveSongToLibraryControlInner({
   const liked = useIsSongLiked(song?._id);
   const isMobile = useMediaQuery("(max-width: 1024px)");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [libraryArmed, setLibraryArmed] = useState(false);
 
   const playlistIdsContainingSong = useMemo(() => {
     if (!song) return [];
@@ -376,6 +378,7 @@ function SaveSongToLibraryControlInner({
   const addToLikedFirst = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (inLibrary) return;
+    setLibraryArmed(true);
     await toggleSongLike(song._id);
     toast.success(t("player.addedToLiked"));
   };
@@ -404,13 +407,13 @@ function SaveSongToLibraryControlInner({
             : t("player.saveToLibrary")
       }
     >
-      {inLibrary ? (
-        <CheckedIcon className={cn(iconClassName, "text-[#8b5cf6]")} />
-      ) : (
-        <PlusCircle
-          className={cn(iconClassName, "text-zinc-400 group-hover:text-white")}
-        />
-      )}
+      <LibraryToggleIcon
+        checked={inLibrary}
+        armed={libraryArmed}
+        resetKey={song._id}
+        className={iconClassName}
+        uncheckedClassName="text-zinc-400 group-hover:text-white"
+      />
     </Button>
   );
 

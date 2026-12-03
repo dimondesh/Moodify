@@ -1,13 +1,122 @@
 // frontend/src/components/ui/DownloadButton.tsx
 
-import React, { memo, useRef } from "react";
-import { X } from "lucide-react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { Button } from "@/components/ui/button";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 type ItemType = "albums" | "playlists";
+
+/** Time constant of the ring's glide toward the real progress (ms). */
+const RING_EASE_MS = 280;
+
+/**
+ * Ring that glides toward the store's real percentage instead of jumping.
+ * Animated per frame through refs, so React doesn't re-render each frame.
+ */
+const ProgressRing = ({
+  progress,
+  reducedMotion,
+}: {
+  progress: number;
+  reducedMotion: boolean;
+}) => {
+  const arcRef = useRef<SVGCircleElement>(null);
+  const targetRef = useRef(progress);
+  const shownRef = useRef(0);
+
+  const reducedMotionRef = useRef(reducedMotion);
+
+  useEffect(() => {
+    targetRef.current = progress;
+    reducedMotionRef.current = reducedMotion;
+  }, [progress, reducedMotion]);
+
+  useEffect(() => {
+    const apply = (value: number) => {
+      arcRef.current?.style.setProperty(
+        "stroke-dashoffset",
+        String(100 - value),
+      );
+    };
+    apply(shownRef.current);
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(now - last, 100);
+      last = now;
+      const target = targetRef.current;
+      let shown = shownRef.current;
+      if (reducedMotionRef.current) {
+        shown = target;
+      } else if (target > shown) {
+        shown += (target - shown) * (1 - Math.exp(-dt / RING_EASE_MS));
+        if (target - shown < 0.05) shown = target;
+      } else {
+        shown = target;
+      }
+      if (shown !== shownRef.current) {
+        shownRef.current = shown;
+        apply(shown);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const waiting = progress === 0;
+
+  return (
+    <div className="relative size-8">
+      <svg className="size-8 -rotate-90" viewBox="0 0 24 24" fill="none">
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="text-white/15"
+        />
+        <circle
+          ref={arcRef}
+          cx="12"
+          cy="12"
+          r="10"
+          pathLength={100}
+          stroke="#8b5cf6"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray="100"
+          strokeDashoffset="100"
+        />
+      </svg>
+      {/* Until the first real progress arrives: a short spinning arc. */}
+      <svg
+        className={`absolute inset-0 size-8 transition-opacity duration-300 ${
+          waiting
+            ? `opacity-100 ${reducedMotion ? "" : "animate-download-spin"}`
+            : "opacity-0"
+        }`}
+        viewBox="0 0 24 24"
+        fill="none"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+          pathLength={100}
+          stroke="#8b5cf6"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray="18 82"
+        />
+      </svg>
+    </div>
+  );
+};
 
 interface DownloadButtonProps {
   itemId: string;
@@ -27,6 +136,7 @@ export const DownloadButton = memo(
     disabledHint,
   }: DownloadButtonProps) => {
     const { t } = useTranslation();
+    const reducedMotion = useReducedMotion();
 
     const isDownloaded = useOfflineStore((s) =>
       s.downloadedItemIds.has(itemId),
@@ -49,6 +159,30 @@ export const DownloadButton = memo(
       : isDownloading
         ? "downloading"
         : "idle";
+
+    // On success the store drops the progress and flips to "downloaded" in
+    // one update; keep the ring briefly so it visibly completes, then pop.
+    const [prevStatus, setPrevStatus] = useState(status);
+    const [finishing, setFinishing] = useState(false);
+    const [celebrate, setCelebrate] = useState(false);
+    if (prevStatus !== status) {
+      setPrevStatus(status);
+      setFinishing(
+        !reducedMotion &&
+          prevStatus === "downloading" &&
+          status === "downloaded",
+      );
+      setCelebrate(false);
+    }
+    useEffect(() => {
+      if (!finishing) return;
+      const timer = setTimeout(() => {
+        setFinishing(false);
+        setCelebrate(true);
+      }, 520);
+      return () => clearTimeout(timer);
+    }, [finishing]);
+    const showRing = status === "downloading" || finishing;
 
     const handleClick = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -123,51 +257,30 @@ export const DownloadButton = memo(
         disabled={disabled}
         title={getTooltipText()}
       >
-        {status === "downloading" && (
+        {showRing && (
           <div className="relative group">
-            <svg
-              className="size-8 transform -rotate-180 transition-all duration-300 ease-out text-white/80 group-hover:text-white"
-              xmlns="http://www.w3.org/2000/svg"
-              width="100"
-              height="100"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor "
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle
-                cx="12"
-                cy="12"
-                r="10"
-                className="transition-all duration-300 ease-out"
-              />
-              <path
-                d="M12 2 A 10 10 0 0 1 12 22"
-                fill="none"
-                stroke="#8b5cf6"
-                strokeWidth="3"
-                strokeDasharray={`${2 * Math.PI * 10 * (progress / 100)} ${
-                  2 * Math.PI * 10
-                }`}
-                strokeLinecap="round"
-                className="transition-all duration-700 ease-out drop-shadow-sm"
-                style={{
-                  strokeDashoffset: 0,
-                  transition:
-                    "stroke-dasharray 0.7s cubic-bezier(0.4, 0, 0.2, 1), stroke-dashoffset 0.7s cubic-bezier(0.4, 0, 0.2, 1)",
-                  transformOrigin: "center",
-                  filter: "drop-shadow(0 0 4px rgba(139, 92, 246, 0.3))",
-                }}
-              />
-            </svg>
-            <X className="absolute stroke-3 inset-0 m-auto size-6 text-white/80 group-hover:text-white opacity-0 group-hover:opacity-100 transition-all duration-200" />
+            <ProgressRing
+              progress={finishing ? 100 : progress}
+              reducedMotion={reducedMotion}
+            />
+            {/* Stop square: the ring cancels on click. */}
+            <span
+              className={`absolute inset-0 m-auto size-2.5 rounded-[2px] bg-white/80 group-hover:bg-white transition-[opacity,background-color] duration-200 ${
+                finishing ? "opacity-0" : "opacity-100"
+              }`}
+              aria-hidden
+            />
           </div>
         )}
-        {status === "downloaded" && (
+        {status === "downloaded" && !finishing && (
+          <span className="relative inline-flex">
+            {celebrate && (
+              <span className="absolute inset-0 rounded-full bg-[#8b5cf6] animate-download-ripple pointer-events-none" />
+            )}
           <svg
-            className="size-8 text-white/80 group-hover:text-white transition-colors"
+            className={`size-8 text-white/80 group-hover:text-white transition-colors ${
+              celebrate ? "animate-download-pop" : ""
+            }`}
             xmlns="http://www.w3.org/2000/svg"
             width="100"
             height="100"
@@ -187,6 +300,7 @@ export const DownloadButton = memo(
             ></circle>
             <path d="m16 12-4 4-4-4m4-4v7"></path>
           </svg>
+          </span>
         )}
         {status === "idle" && (
           <svg
