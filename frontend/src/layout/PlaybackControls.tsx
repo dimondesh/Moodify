@@ -53,6 +53,7 @@ import { useChatStore } from "../stores/useChatStore";
 
 import { getArtistNames } from "@/lib/utils";
 import { useUIStore } from "@/stores/useUIStore";
+import { useOfflineStore } from "@/stores/useOfflineStore";
 import { useAuthStore } from "../stores/useAuthStore";
 import { QueueDropdown } from "@/components/queue/QueueDropdown";
 import { QueueDrawer } from "@/components/queue/QueueDrawer";
@@ -392,6 +393,7 @@ const PlaybackControls = () => {
   const { isIosDevice, isChatConversationOpen: isChatConversation } =
     useUIStore();
   const user = useAuthStore((s) => s.user);
+  const isOffline = useOfflineStore((s) => s.isOffline);
 
   const currentSong = usePlayerStore((s) => s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -705,7 +707,7 @@ const PlaybackControls = () => {
                     song={currentSong}
                     className="size-5.5"
                     iconClassName="size-5.5"
-                    disabled={!user}
+                    disabled={!user || isOffline}
                   />
                   <Button
                     size="icon"
@@ -834,7 +836,7 @@ const PlaybackControls = () => {
                             <SaveSongToLibraryControl
                               song={currentSong}
                               iconClassName="size-7"
-                              disabled={!user}
+                              disabled={!user || isOffline}
                             />
                           </div>
                         )}
@@ -973,10 +975,14 @@ const PlaybackControls = () => {
                               instrumentalMode
                                 ? "text-violet-500"
                                 : "text-zinc-400"
-                            } ${!user ? "opacity-50 cursor-not-allowed" : ""}`}
-                            disabled={!currentSong || !user || isInstrumentalLoading}
+                            } ${!user || isOffline ? "opacity-50 cursor-not-allowed" : ""}`}
+                            disabled={
+                  !currentSong || !user || isInstrumentalLoading || isOffline
+                }
                             title={
-                              !user
+                              isOffline
+                                ? t("offline.unavailable")
+                                : !user
                                 ? t("auth.loginRequired")
                                 : isInstrumentalLoading
                                   ? t("player.instrumentalGenerating")
@@ -1001,13 +1007,17 @@ const PlaybackControls = () => {
                               size="icon"
                               variant="ghost"
                               className={`hover:text-white text-zinc-400 ${
-                                !user ? "opacity-50 cursor-not-allowed" : ""
+                                !user || isOffline
+                                  ? "opacity-50 cursor-not-allowed"
+                                  : ""
                               }`}
-                              disabled={!user}
+                              disabled={!user || isOffline}
                               title={
-                                !user
-                                  ? t("auth.loginRequired")
-                                  : t("player.share")
+                                isOffline
+                                  ? t("offline.unavailable")
+                                  : !user
+                                    ? t("auth.loginRequired")
+                                    : t("player.share")
                               }
                             >
                               <Share className="size-5" />
@@ -1101,7 +1111,7 @@ const PlaybackControls = () => {
                   </div>
                   <SaveSongToLibraryControl
                     song={currentSong}
-                    disabled={!user}
+                    disabled={!user || isOffline}
                   />
                 </>
               )}
@@ -1207,10 +1217,14 @@ const PlaybackControls = () => {
                 variant="ghost"
                 className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
                   instrumentalMode ? "text-[#8b5cf6]" : "text-gray-400"
-                } ${!user ? "opacity-50 cursor-not-allowed" : ""}`}
-                disabled={!currentSong || !user || isInstrumentalLoading}
+                } ${!user || isOffline ? "opacity-50 cursor-not-allowed" : ""}`}
+                disabled={
+                  !currentSong || !user || isInstrumentalLoading || isOffline
+                }
                 title={
-                  !user
+                  isOffline
+                    ? t("offline.unavailable")
+                    : !user
                     ? t("auth.loginRequired")
                     : isInstrumentalLoading
                       ? t("player.instrumentalGenerating")

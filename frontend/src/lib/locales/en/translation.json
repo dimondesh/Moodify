@@ -886,7 +886,11 @@
     "title": "Offline",
     "heading": "You are offline",
     "description": "It seems you're not connected to the internet. You can still access your downloaded music.",
-    "goToLibrary": "Go to Your Library"
+    "goToLibrary": "Go to Your Library",
+    "unavailable": "Unavailable offline",
+    "needsNetwork": "Downloading needs an internet connection",
+    "storageFull": "Not enough storage on this device to download \"{{itemTitle}}\"",
+    "filesFailed": "{{failed}} of {{total}} files could not be downloaded. Check your connection and try again."
   },
   "personalMix": {
     "title": "Your Mix",

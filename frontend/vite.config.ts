@@ -17,49 +17,15 @@ export default defineConfig({
       devOptions: {
         enabled: false,
       },
-      workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,wav,mp3}"],
+      // Hand-written SW (sw/sw.ts): separate never-expiring cache for
+      // downloads, no opaque responses, ignoreVary lookups, Range support.
+      strategies: "injectManifest",
+      srcDir: "sw",
+      filename: "sw.ts",
+      injectManifest: {
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,wav,mp3,woff2}"],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
-        navigateFallback: "/index.html",
-        cleanupOutdatedCaches: true,
-        sourcemap: false,
-        runtimeCaching: [
-          {
-            // HLS manifests + segments + keys from CDN
-            urlPattern: ({ url }) =>
-              url.pathname.endsWith(".m3u8") ||
-              url.pathname.endsWith(".ts") ||
-              url.pathname.endsWith(".m4s") ||
-              url.pathname.endsWith(".aac") ||
-              url.pathname.endsWith(".key"),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "moodify-hls-assets-cache",
-              expiration: {
-                maxEntries: 5000,
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            // Images (covers, artists) for offline library
-            urlPattern: ({ request }) => request.destination === "image",
-            handler: "CacheFirst",
-            options: {
-              cacheName: "moodify-image-cache",
-              expiration: {
-                maxEntries: 2000,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-        ],
+        rollupFormat: "iife",
       },
       includeAssets: [
         "silent.mp3",

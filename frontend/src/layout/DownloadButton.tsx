@@ -1,6 +1,6 @@
 // frontend/src/components/ui/DownloadButton.tsx
 
-import React, { memo } from "react";
+import React, { memo, useRef } from "react";
 import { X } from "lucide-react";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,8 @@ export const DownloadButton = memo(
       (s) => s.downloadProgress.get(itemId) || 0,
     );
 
+    const isOffline = useOfflineStore((s) => s.isOffline);
+    const activeToastIdRef = useRef<string | null>(null);
     const { downloadItem, deleteItem, cancelDownload } = useOfflineStore(
       (s) => s.actions,
     );
@@ -54,13 +56,35 @@ export const DownloadButton = memo(
       if (disabled) return;
 
       if (status === "idle") {
-        toast.promise(downloadItem(itemId, itemType), {
-          loading: t("toasts.downloading", { itemTitle }),
-          success: t("toasts.downloadSuccess", { itemTitle }),
-          error: (err) => t("toasts.downloadError", { error: err.toString() }),
-        });
+        if (isOffline) {
+          toast(t("offline.needsNetwork"));
+          return;
+        }
+        // Unique per run: a cancelled run settling late must not close the
+        // toast of a retry.
+        const toastId = `download-${itemId}-${Date.now()}`;
+        activeToastIdRef.current = toastId;
+        toast.loading(t("toasts.downloading", { itemTitle }), { id: toastId });
+        downloadItem(itemId, itemType)
+          .then((ok) => {
+            if (ok) {
+              toast.success(t("toasts.downloadSuccess", { itemTitle }), {
+                id: toastId,
+              });
+            } else {
+              toast.dismiss(toastId);
+            }
+          })
+          .catch((err: unknown) => {
+            const message = err instanceof Error ? err.message : String(err);
+            toast.error(t("toasts.downloadError", { error: message }), {
+              id: toastId,
+            });
+          });
       } else if (status === "downloading") {
         cancelDownload(itemId);
+        if (activeToastIdRef.current) toast.dismiss(activeToastIdRef.current);
+        activeToastIdRef.current = null;
         toast.success(t("toasts.downloadCancelled", { itemTitle }));
       } else if (status === "downloaded") {
         deleteItem(itemId, itemType, itemTitle);
@@ -70,6 +94,9 @@ export const DownloadButton = memo(
     const getTooltipText = () => {
       if (disabled) {
         return disabledHint ?? t("auth.loginRequired");
+      }
+      if (isOffline && status === "idle") {
+        return t("offline.needsNetwork");
       }
 
       switch (status) {
@@ -89,7 +116,9 @@ export const DownloadButton = memo(
         variant="ghost2"
         size="icon"
         className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex-shrink-0 group ${
-          disabled ? "opacity-50 cursor-not-allowed" : ""
+          disabled || (isOffline && status === "idle")
+            ? "opacity-50 cursor-not-allowed"
+            : ""
         }`}
         disabled={disabled}
         title={getTooltipText()}

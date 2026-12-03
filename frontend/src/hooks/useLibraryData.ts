@@ -10,6 +10,36 @@ import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { useUIStore } from "@/stores/useUIStore";
 import type { LibraryItem } from "@/types";
+import type { EntityTypeFilter } from "@/lib/libraryItems";
+
+/** Filter the user had before offline auto-switched to "downloaded" (survives reloads). */
+const AUTO_FILTER_KEY = "moodify-library-filter-before-offline";
+
+const readAutoSwitchedFrom = (): EntityTypeFilter | null | undefined => {
+  try {
+    const raw = localStorage.getItem(AUTO_FILTER_KEY);
+    if (raw === null) return undefined;
+    return JSON.parse(raw) as EntityTypeFilter | null;
+  } catch {
+    return undefined;
+  }
+};
+
+const writeAutoSwitchedFrom = (filter: EntityTypeFilter | null) => {
+  try {
+    localStorage.setItem(AUTO_FILTER_KEY, JSON.stringify(filter));
+  } catch {
+    // ignore
+  }
+};
+
+const clearAutoSwitchedFrom = () => {
+  try {
+    localStorage.removeItem(AUTO_FILTER_KEY);
+  } catch {
+    // ignore
+  }
+};
 
 export function useLibraryData() {
   const { t, i18n } = useTranslation();
@@ -41,9 +71,22 @@ export function useLibraryData() {
 
   const [downloadedItems, setDownloadedItems] = useState<LibraryItem[]>([]);
 
+  // Offline forces the "downloaded" filter; coming back online restores what
+  // the user had before (unless they picked another filter meanwhile).
   useEffect(() => {
+    const current = useUIStore.getState().entityTypeFilter;
     if (isOffline) {
-      setEntityTypeFilter("downloaded");
+      if (current !== "downloaded") {
+        writeAutoSwitchedFrom(current);
+        setEntityTypeFilter("downloaded");
+      }
+      return;
+    }
+    const previous = readAutoSwitchedFrom();
+    if (previous === undefined) return;
+    clearAutoSwitchedFrom();
+    if (current === "downloaded") {
+      setEntityTypeFilter(previous);
     }
   }, [isOffline, setEntityTypeFilter]);
 

@@ -12,6 +12,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { axiosInstance } from "@/lib/axios";
 import { invalidateListenHistory } from "@/lib/invalidateQueries";
 import { useOfflineStore } from "@/stores/useOfflineStore";
+import { notifyNetworkFailure } from "@/lib/connectivity";
 
 interface CustomWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -223,7 +224,9 @@ const AudioPlayer = () => {
     }
 
     // Prefer instrumental whenever mode is on and URL exists (including track skips).
-    const useInstrumental = instrumentalMode && Boolean(instrumentalUrl);
+    // Offline: instrumentals aren't downloaded, always play the original.
+    const useInstrumental =
+      !isOffline && instrumentalMode && Boolean(instrumentalUrl);
     const effectiveUrl = useInstrumental ? instrumentalUrl : hlsUrl;
 
     if (!songId || !effectiveUrl) {
@@ -254,8 +257,14 @@ const AudioPlayer = () => {
 
     destroyHls(hlsRef);
 
+    // iOS native HLS (AVFoundation) can bypass the service worker, so
+    // downloaded tracks would not play offline. Offline we use hls.js
+    // (ManagedMediaSource, iOS 17.1+), whose XHRs the SW serves from cache.
+    const offlineMse = isOffline && Hls.isSupported();
     const preferNative =
-      (iosNativePlayback || !Hls.isSupported()) && canPlayNativeHls(audioEl);
+      (iosNativePlayback || !Hls.isSupported()) &&
+      !offlineMse &&
+      canPlayNativeHls(audioEl);
 
     const afterReady = () => {
       if (loadGen !== loadGenRef.current) return;
@@ -295,7 +304,17 @@ const AudioPlayer = () => {
         (audioEl as HTMLAudioElement & { disableRemotePlayback: boolean })
           .disableRemotePlayback = true;
       }
-      const hls = new Hls();
+      const hls = new Hls(
+        offlineMse
+          ? {
+              // Local cache: buffer the whole track at once so playback keeps
+              // going with the screen locked / app in background.
+              maxBufferLength: 600,
+              maxMaxBufferLength: 600,
+              backBufferLength: 30,
+            }
+          : undefined,
+      );
       hlsRef.current = hls;
       hls.loadSource(effectiveUrl);
       hls.attachMedia(audioEl);
@@ -306,9 +325,20 @@ const AudioPlayer = () => {
         handleTrackEnd(audioEl);
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (!data.fatal || loadGen !== loadGenRef.current) return;
+        if (loadGen !== loadGenRef.current) return;
+        // Non-fatal load errors/timeouts (hls.js still retrying) or a buffer
+        // stall: check connectivity now instead of after all retries (~20 s).
+        if (
+          data.type === Hls.ErrorTypes.NETWORK_ERROR ||
+          data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR
+        ) {
+          notifyNetworkFailure();
+        }
+        if (!data.fatal) return;
         console.error("HLS Fatal Error:", data.details);
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          // Lost connection mid-stream: confirm and switch to offline mode now.
+          notifyNetworkFailure();
           hls.startLoad();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           hls.recoverMediaError();
@@ -327,9 +357,26 @@ const AudioPlayer = () => {
     hlsUrl,
     instrumentalUrl,
     instrumentalMode,
+    isOffline,
     handleTrackEnd,
     setInstrumentalMode,
   ]);
+
+  // Playback waiting for data (buffer ran out): maybe the network is gone.
+  // Covers native HLS (iOS) where hls.js events don't exist.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const onStall = () => {
+      if (!audio.paused && !audio.seeking) notifyNetworkFailure();
+    };
+    audio.addEventListener("waiting", onStall);
+    audio.addEventListener("stalled", onStall);
+    return () => {
+      audio.removeEventListener("waiting", onStall);
+      audio.removeEventListener("stalled", onStall);
+    };
+  }, []);
 
   // Cleanup hls on unmount
   useEffect(() => {

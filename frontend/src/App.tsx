@@ -1,8 +1,11 @@
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
+import { onlineManager } from "@tanstack/react-query";
+import { queryClient } from "./lib/queryClient";
 import { useEffect, useRef, useCallback } from "react";
 import { useAuthStore } from "./stores/useAuthStore";
 import { useOfflineStore } from "./stores/useOfflineStore";
+import { useLibraryStore } from "./stores/useLibraryStore";
 import { Helmet } from "react-helmet-async";
 import { useUIStore } from "./stores/useUIStore";
 import { isIosDevice } from "./lib/platform";
@@ -43,6 +46,10 @@ function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  /** When the app last went offline (scopes refetch on reconnect). */
+  const offlineSinceRef = useRef<number>(
+    useOfflineStore.getState().isOffline ? Date.now() : 0,
+  );
   /** Bootstrap/home data is auth-specific; refetch when guest ↔ logged-in (or user id) changes. */
   const lastBootstrapAuthKeyRef = useRef<string | null>(null);
 
@@ -57,7 +64,7 @@ function App() {
   }, [setIsIosDevice]);
 
   useEffect(() => {
-    if (!navigator.onLine) return;
+    if (isOffline) return;
     if (requiresOnboarding) return;
     if (isHomeFeedGenerating()) return;
 
@@ -72,10 +79,10 @@ function App() {
     }, 100);
 
     return () => clearTimeout(timeoutId);
-  }, [userId, requiresOnboarding]);
+  }, [userId, requiresOnboarding, isOffline]);
 
   const fetchDataForUser = useCallback(() => {
-    if (!navigator.onLine) return;
+    if (useOfflineStore.getState().isOffline) return;
     if (useAuthStore.getState().user?.requiresOnboarding) return;
     if (isHomeFeedGenerating()) return;
 
@@ -88,37 +95,52 @@ function App() {
     syncLibrary();
   }, []);
 
-  // Инициализация offline store
+  // Инициализация offline store. Онлайн/офлайн решает стор (navigator.onLine +
+  // probe), здесь только реагируем на переход offline → online.
   useEffect(() => {
-    const { init: initOffline, checkOnlineStatus } =
-      useOfflineStore.getState().actions;
+    void useOfflineStore.getState().actions.init();
+    onlineManager.setOnline(!useOfflineStore.getState().isOffline);
 
-    const handleNetworkChange = () => {
-      const isNowOnline = navigator.onLine;
-      checkOnlineStatus();
+    const unsubscribe = useOfflineStore.subscribe((state, prev) => {
+      if (state.isOffline === prev.isOffline) return;
+      // Keep React Query's notion of "online" in sync with our probe-based one.
+      onlineManager.setOnline(!state.isOffline);
+
+      if (state.isOffline) {
+        offlineSinceRef.current = Date.now();
+        // Only queries that failed or were mid-flight against the server:
+        // re-run them now so they take their IndexedDB branch. Everything
+        // else keeps its data (no request storm on a flaky network).
+        void queryClient.invalidateQueries({
+          predicate: (q) =>
+            q.state.status === "error" || q.state.fetchStatus === "fetching",
+        });
+        void useLibraryStore.getState().fetchLibrary({ silent: true });
+      }
 
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
       }
 
-      if (isNowOnline && useAuthStore.getState().user) {
+      if (!state.isOffline && useAuthStore.getState().user) {
         console.log("App is back online. Scheduling data sync in 3 seconds...");
+        const offlineSince = offlineSinceRef.current;
         reconnectTimeoutRef.current = setTimeout(() => {
-          console.log("Executing delayed data sync after reconnecting.");
+          // Refetch only what was answered from IndexedDB (or failed) while
+          // offline; data fetched from the server before stays as is.
+          void queryClient.invalidateQueries({
+            predicate: (q) =>
+              q.state.status === "error" ||
+              (offlineSince > 0 && q.state.dataUpdatedAt >= offlineSince),
+          });
           fetchDataForUser();
         }, 3000);
       }
-    };
-
-    // Инициализируем offline store асинхронно
-    initOffline();
-
-    window.addEventListener("online", handleNetworkChange);
-    window.addEventListener("offline", handleNetworkChange);
+    });
 
     return () => {
-      window.removeEventListener("online", handleNetworkChange);
-      window.removeEventListener("offline", handleNetworkChange);
+      unsubscribe();
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
       }

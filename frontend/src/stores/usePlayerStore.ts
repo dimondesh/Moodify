@@ -1132,6 +1132,12 @@ export const usePlayerStore = create<PlayerStore>()(
             return;
           }
 
+          // Instrumental stems are streamed/generated, never downloaded.
+          if (useOfflineStore.getState().isOffline) {
+            toast(i18n.t("offline.unavailable"));
+            return;
+          }
+
           if (song.instrumentalUrl) {
             set({ instrumentalMode: true });
             return;

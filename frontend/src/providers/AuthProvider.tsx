@@ -33,13 +33,31 @@ const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   useEffect(() => {
     const finish = () => setAuthReady(true);
-    const unsub = useAuthStore.persist.onFinishHydration(() => {
-      void useAuthStore.getState().bootstrapAuth().finally(finish);
-    });
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const run = () => {
+      // With a persisted user, don't block the UI on /auth/me: offline (or
+      // Wi-Fi without internet) the request fails or hangs and the downloaded
+      // library would never render. Refresh happens in the background.
+      const hasPersistedUser = Boolean(useAuthStore.getState().user);
+      if (hasPersistedUser) {
+        fallbackTimer = setTimeout(finish, navigator.onLine ? 4000 : 0);
+      }
+      void useAuthStore
+        .getState()
+        .bootstrapAuth()
+        .finally(() => {
+          if (fallbackTimer) clearTimeout(fallbackTimer);
+          finish();
+        });
+    };
+    const unsub = useAuthStore.persist.onFinishHydration(run);
     if (useAuthStore.persist.hasHydrated()) {
-      void useAuthStore.getState().bootstrapAuth().finally(finish);
+      run();
     }
-    return unsub;
+    return () => {
+      unsub();
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+    };
   }, [bootstrapAuth]);
 
   useEffect(() => {
