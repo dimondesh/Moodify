@@ -240,6 +240,29 @@ export async function fetchEntitySongsForPlay(
   entityType: "artist" | "album" | "playlist",
   entityId: string,
 ): Promise<Song[]> {
+  // Offline: play buttons (sidebar/library) must read downloads from
+  // IndexedDB; the API is unreachable and the SW doesn't cache it.
+  const { isOffline, actions } = useOfflineStore.getState();
+  if (isOffline) {
+    const userId = useAuthStore.getState().user?.id;
+    if (entityType === "artist" || !userId || !actions.isDownloaded(entityId)) {
+      return [];
+    }
+    const local = (await getUserItem(
+      entityType === "album" ? "albums" : "playlists",
+      entityId,
+      userId,
+    )) as (Album & { songsData?: Song[] }) | undefined;
+    if (!local) return [];
+    const songs = local.songs?.length ? local.songs : local.songsData || [];
+    return entityType === "album"
+      ? songs.map((song) => ({
+          ...song,
+          albumTitle: song.albumTitle || local.title,
+        }))
+      : songs;
+  }
+
   const apiEndpoint =
     entityType === "artist"
       ? `/artists/${entityId}`

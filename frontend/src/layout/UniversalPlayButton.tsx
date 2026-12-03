@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Play, Pause } from "lucide-react";
 import { usePlayerStore } from "@/stores/usePlayerStore";
+import { useOfflineStore } from "@/stores/useOfflineStore";
 import { fetchEntitySongsForPlay } from "@/lib/api/music";
 import type { Song, Album, Playlist, Artist, LibraryItem } from "@/types";
 import { useTranslation } from "react-i18next";
@@ -37,6 +38,7 @@ const UniversalPlayButton = ({
     togglePlay,
     currentPlaybackContext,
   } = usePlayerStore();
+  const isOffline = useOfflineStore((s) => s.isOffline);
   const [loadedSongs, setLoadedSongs] = useState<Song[]>([]);
   const [isLoadingSongs, setIsLoadingSongs] = useState(false);
   const loadedEntitiesRef = useRef<Set<string>>(new Set());
@@ -54,7 +56,8 @@ const UniversalPlayButton = ({
       return;
     }
 
-    const entityKey = `${entityType}-${entity._id}`;
+    // Re-resolve on connectivity change: offline reads downloads from IndexedDB.
+    const entityKey = `${entityType}-${entity._id}-${isOffline ? "offline" : "online"}`;
 
     // Если уже загружали эту сущность, не загружаем заново
     if (loadedEntitiesRef.current.has(entityKey)) {
@@ -102,6 +105,9 @@ const UniversalPlayButton = ({
         .catch((error) => {
           console.error(`Failed to load ${entityType} songs:`, error);
           setLoadedSongs([]);
+          // Mark as tried: resetting isLoadingSongs re-runs this effect and
+          // would otherwise refetch in a loop while the request keeps failing.
+          loadedEntitiesRef.current.add(entityKey);
         })
         .finally(() => {
           setIsLoadingSongs(false);
@@ -109,7 +115,7 @@ const UniversalPlayButton = ({
     } else {
       setIsLoadingSongs(false);
     }
-  }, [entityType, entity._id, isLoadingSongs, entitySongs]);
+  }, [entityType, entity._id, isLoadingSongs, entitySongs, isOffline]);
 
   const songsToPlay = useMemo((): Song[] => {
     switch (entityType) {
