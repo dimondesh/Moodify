@@ -152,6 +152,11 @@ const AudioPlayer = () => {
   useEffect(() => {
     registerAudioBridge({
       unlock: () => {
+        // A suspended graph plays silence while <audio> "plays". Only a click
+        // used to resume it, so Space after a reload toggled state but stayed
+        // silent. Resume here: every play path calls this inside the gesture.
+        const context = audioContextRef.current;
+        if (context?.state === "suspended") void context.resume();
         const audio = audioRef.current;
         if (!audio) return;
         appDrivenRef.current = true;
@@ -196,13 +201,27 @@ const AudioPlayer = () => {
       }
     }
 
-    const resumeContext = () => {
-      if (audioContextRef.current?.state === "suspended") {
-        void audioContextRef.current.resume();
+    // Any first gesture (not only clicks: keyboard shortcuts too).
+    const gestureEvents = ["pointerdown", "keydown", "click"] as const;
+    const removeListeners = () =>
+      gestureEvents.forEach((type) =>
+        document.removeEventListener(type, resumeContext, true),
+      );
+    function resumeContext() {
+      const context = audioContextRef.current;
+      if (!context) return;
+      if (context.state === "suspended") {
+        void context.resume().then(() => {
+          if (context.state === "running") removeListeners();
+        });
+      } else {
+        removeListeners();
       }
-    };
-    document.addEventListener("click", resumeContext, { once: true });
-    return () => document.removeEventListener("click", resumeContext);
+    }
+    gestureEvents.forEach((type) =>
+      document.addEventListener(type, resumeContext, true),
+    );
+    return removeListeners;
   }, []);
 
   // --- Source reconciler: only song id / playback URL ---
