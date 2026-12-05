@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Delete generated instrumental stems from Bunny and clear Song.instrumentalUrl.
+ * Delete generated instrumental stems (HLS + m4a) from Bunny and clear
+ * Song.instrumentalUrl / Song.instrumentalAudioUrl.
  *
  *   cd backend && node src/scripts/jobs/cleanupInstrumentals.js --dry-run
  *   cd backend && node src/scripts/jobs/cleanupInstrumentals.js
@@ -37,6 +38,19 @@ async function deleteInstrumentalMedia(url) {
   }
 }
 
+async function deleteInstrumentalFile(url) {
+  const remotePath = getPathFromUrl(url);
+  if (!remotePath) {
+    console.warn(`[cleanup] skip non-bunny url: ${url}`);
+    return;
+  }
+  if (dryRun) {
+    console.log(`[dry-run] would delete ${remotePath}`);
+    return;
+  }
+  await deleteFromBunny(remotePath);
+}
+
 async function main() {
   await mongoose.connect(MONGO_URI);
   const col = mongoose.connection.db.collection("songs");
@@ -44,7 +58,7 @@ async function main() {
   const songs = await col
     .find(
       { instrumentalUrl: { $type: "string", $ne: "" } },
-      { projection: { title: 1, instrumentalUrl: 1 } },
+      { projection: { title: 1, instrumentalUrl: 1, instrumentalAudioUrl: 1 } },
     )
     .toArray();
 
@@ -55,10 +69,13 @@ async function main() {
     try {
       console.log(`- ${song.title} (${song._id})`);
       await deleteInstrumentalMedia(song.instrumentalUrl);
+      if (song.instrumentalAudioUrl) {
+        await deleteInstrumentalFile(song.instrumentalAudioUrl);
+      }
       if (!dryRun) {
         await col.updateOne(
           { _id: song._id },
-          { $unset: { instrumentalUrl: "" } },
+          { $unset: { instrumentalUrl: "", instrumentalAudioUrl: "" } },
         );
       }
       ok += 1;

@@ -159,7 +159,8 @@ const assertDeezerArlValid = async (arl) => {
   }
 
   if (userId <= 0) {
-    throw new Error(
+    throw codedError(
+      DEEMIX_ARL_INVALID,
       "DEEZER_ARL is invalid or expired: Deezer did not log in with it. Update DEEZER_ARL in backend/.env.",
     );
   }
@@ -410,15 +411,78 @@ const durationMatches = (actual, expected) =>
     Math.abs(actual - expected) <= TRACK_DURATION_TOLERANCE_SEC);
 
 /**
- * @param {{ title: string, artistName?: string, jobId?: string, expectedDuration?: number }} args
+ * Error codes of downloadTrackWithDeemix, so a caller can tell "Deezer has no
+ * such track" (permanent) from a failure worth retrying (network, quota,
+ * deemix crash) or one that stops everything (ARL).
+ */
+export const DEEMIX_NO_MATCH = "DEEMIX_NO_MATCH"; // no matching track/version
+export const DEEMIX_NO_FILE = "DEEMIX_NO_FILE"; // deemix ran, wrote nothing
+export const DEEMIX_ARL_INVALID = "DEEMIX_ARL_INVALID";
+const codedError = (code, message) =>
+  Object.assign(new Error(message), { code });
+
+/** Deezer's public API answers HTTP 200 with { error } on quota/limits. */
+const deezerSearch = async (q, limit) => {
+  const { data } = await axios.get(
+    `https://api.deezer.com/search/track?q=${q}&limit=${limit}`,
+    { timeout: 15000 },
+  );
+  if (data?.error) {
+    throw new Error(
+      `Deezer API error ${data.error.code ?? ""}: ${data.error.message || data.error.type || "unknown"}`,
+    );
+  }
+  return data?.data || [];
+};
+
+// Credits and remaster tags that Spotify and Deezer spell differently.
+const FEAT_RE = String.raw`(?:feat\.?|ft\.?|featuring|with|при уч\.?|при участии)`;
+const BRACKETED_FEAT = new RegExp(String.raw`[(\[]\s*${FEAT_RE}\s[^)\]]*[)\]]`, "giu");
+// Unbracketed only for unambiguous credits: "Stay With Me" must survive.
+const TRAILING_FEAT = new RegExp(
+  String.raw`\s[-–—]?\s*(?:feat\.?|ft\.|featuring)\s.*$`,
+  "iu",
+);
+const REMASTER_RE = String.raw`(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?`;
+const BRACKETED_REMASTER = new RegExp(String.raw`[(\[]\s*${REMASTER_RE}\s*[)\]]`, "giu");
+const DASH_REMASTER = new RegExp(String.raw`\s[-–—]\s*${REMASTER_RE}\s*$`, "iu");
+
+/**
+ * Key for comparing track titles across Spotify/Deezer/our DB: drops "feat.
+ * X" / "(with X)" credits and "Remastered 2011" tags (spelled differently by
+ * each service), then case and punctuation. Version tags that change the
+ * audio (Live, Remix, Acoustic, Edit, Version, Sped Up …) are kept, so
+ * "Rust" ≠ "Rust (El Huervo Version 2)". Guarded by trackTitleKey.selfcheck.js.
+ */
+export function trackTitleKey(title) {
+  return String(title || "")
+    .replace(BRACKETED_FEAT, " ")
+    .replace(BRACKETED_REMASTER, " ")
+    .replace(DASH_REMASTER, " ")
+    .replace(TRAILING_FEAT, " ")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * @param {{ title: string, artistName?: string, jobId?: string, expectedDuration?: number, albumTitle?: string, requireTitleMatch?: boolean }} args
  *   expectedDuration (seconds): when set, only a Deezer hit and a downloaded
  *   file within ±2s are accepted, so a remix/live/sped-up version is never used.
+ *   albumTitle: when set, Deezer is also searched with the album and a hit
+ *   from the same album (any edition: "X" ↔ "X (Deluxe Edition)") is
+ *   preferred, as album ingest takes tracks from the album itself. Without
+ *   it the search is unchanged (instrumentals).
+ *   requireTitleMatch: throw instead of falling back to a hit whose title
+ *   differs (any track of the album / the first hit), so the caller can use
+ *   another source rather than risk a different song.
  */
 export const downloadTrackWithDeemix = async ({
   title,
   artistName,
   jobId,
   expectedDuration,
+  albumTitle,
+  requireTitleMatch = false,
 }) => {
   if (!title) throw new Error("Track title is required for deemix download");
 
@@ -435,14 +499,36 @@ export const downloadTrackWithDeemix = async ({
   await ensureDeemixHome(jobRoot);
 
   const q = encodeURIComponent(`${artistName || ""} ${title}`.trim());
-  const { data } = await axios.get(
-    `https://api.deezer.com/search/track?q=${q}&limit=5`,
-    { timeout: 15000 },
-  );
-  const allHits = data?.data || [];
+  let allHits;
+  try {
+    allHits = await deezerSearch(q, 5);
+  } catch (err) {
+    await cleanUpTempDir(jobRoot);
+    throw err;
+  }
+  if (albumTitle) {
+    // Same plain search with the album name added: Deezer then ranks that
+    // album (that edition) first. Its hits go first, plain ones after.
+    // (Deezer's advanced artist:"…" track:"…" syntax returns nothing now.)
+    const aq = encodeURIComponent(
+      `${artistName || ""} ${title} ${albumTitle}`.trim(),
+    );
+    try {
+      const albumHits = await deezerSearch(aq, 10);
+      const seenIds = new Set();
+      allHits = [...albumHits, ...allHits].filter((t) => {
+        if (seenIds.has(t.id)) return false;
+        seenIds.add(t.id);
+        return true;
+      });
+    } catch (err) {
+      console.warn(`[Deemix] album search failed: ${err.message}`);
+    }
+  }
   if (allHits.length === 0) {
     await cleanUpTempDir(jobRoot);
-    throw new Error(
+    throw codedError(
+      DEEMIX_NO_MATCH,
       `No Deezer track found for "${artistName || "?"} - ${title}"`,
     );
   }
@@ -457,7 +543,8 @@ export const downloadTrackWithDeemix = async ({
     const seen = allHits
       .map((t) => `${t.artist?.name} - ${t.title} (${t.duration}s)`)
       .join("; ");
-    throw new Error(
+    throw codedError(
+      DEEMIX_NO_MATCH,
       `No Deezer track within ±${TRACK_DURATION_TOLERANCE_SEC}s of ${expected}s for "${artistName || "?"} - ${title}". Hits: ${seen}`,
     );
   }
@@ -466,18 +553,43 @@ export const downloadTrackWithDeemix = async ({
     String(s || "")
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]/gu, "");
-  const wantTitle = normalize(title);
+  const wantTitle = trackTitleKey(title);
   const wantArtist = normalize(artistName);
 
-  const exact = hits.find(
-    (t) =>
-      normalize(t.title) === wantTitle &&
-      (!wantArtist || normalize(t.artist?.name).includes(wantArtist)),
-  );
-  const byTitle = hits.find((t) => normalize(t.title) === wantTitle);
-  const hit = exact || byTitle || hits[0];
+  const wantAlbum = normalize(albumTitle);
+  // Same album in any edition: one normalized title contains the other.
+  const sameAlbum = (t) => {
+    if (!wantAlbum) return false;
+    const got = normalize(t.album?.title);
+    return Boolean(got) && (got.includes(wantAlbum) || wantAlbum.includes(got));
+  };
+  const isTitle = (t) => trackTitleKey(t.title) === wantTitle;
+  const isExact = (t) =>
+    isTitle(t) &&
+    (!wantArtist || normalize(t.artist?.name).includes(wantArtist));
 
-  console.log(`[Deemix] Track: ${hit.artist?.name} - ${hit.title}`);
+  const titled =
+    hits.find((t) => isExact(t) && sameAlbum(t)) ||
+    hits.find((t) => isTitle(t) && sameAlbum(t)) ||
+    hits.find(isExact) ||
+    hits.find(isTitle);
+  if (!titled && requireTitleMatch) {
+    await cleanUpTempDir(jobRoot);
+    const seen = hits
+      .map((t) => `"${t.artist?.name} - ${t.title}" [${t.album?.title}]`)
+      .join(", ");
+    throw codedError(
+      DEEMIX_NO_MATCH,
+      `No Deezer track with the same title "${title}" (within duration). Hits: ${seen}`,
+    );
+  }
+  const hit = titled || hits.find(sameAlbum) || hits[0];
+
+  console.log(
+    `[Deemix] Track: ${hit.artist?.name} - ${hit.title}` +
+      (hit.album?.title ? ` [${hit.album.title}]` : "") +
+      (wantAlbum ? (sameAlbum(hit) ? " (same album)" : " (other album)") : ""),
+  );
 
   try {
     await runDeemix(hit.link, downloadDir, jobRoot, jobId);
@@ -494,7 +606,8 @@ export const downloadTrackWithDeemix = async ({
 
   if (!audioPath) {
     await cleanUpTempDir(jobRoot);
-    throw new Error(
+    throw codedError(
+      DEEMIX_NO_FILE,
       `Deemix finished but no audio file found for "${artistName} - ${title}"`,
     );
   }
@@ -508,7 +621,8 @@ export const downloadTrackWithDeemix = async ({
     }
     if (!durationMatches(fileDuration, expected)) {
       await cleanUpTempDir(jobRoot);
-      throw new Error(
+      throw codedError(
+        DEEMIX_NO_MATCH,
         `Deemix file is ${fileDuration?.toFixed?.(1) ?? "?"}s, expected ${expected}s ±${TRACK_DURATION_TOLERANCE_SEC}s for "${artistName} - ${title}"`,
       );
     }

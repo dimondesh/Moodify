@@ -30,7 +30,9 @@
     "migrate:song-explicit": "node src/scripts/migrations/migrateSongExplicit.js",
     "migrate:dedupe-album-songs": "node src/scripts/migrations/dedupeAlbumSongs.js",
     "migrate:system-cover-variants": "node src/scripts/migrations/migrateSystemCoverVariants.js",
+    "migrate:backfill-m4a": "node src/scripts/migrations/backfill-m4a.js",
     "cleanup:instrumentals": "node src/scripts/jobs/cleanupInstrumentals.js",
+    "verify:m4a": "node src/scripts/jobs/verifyM4a.js",
     "translate:mix-locales": "node src/scripts/jobs/translateMixLocales.js",
     "strip:category-mix-suffixes": "node src/scripts/migrations/stripCategoryMixSuffixes.js",
     "strip:playlist-searchable-names": "node src/scripts/migrations/removePlaylistSearchableNames.js"

@@ -4,10 +4,10 @@ import { Album } from "../models/album.model.js";
 import { Artist } from "../models/artist.model.js";
 import { Playlist } from "../models/playlist.model.js";
 import {
-  deleteFromBunny,
-  getPathFromUrl,
-} from "../lib/media/bunny.service.js";
-import { processAndUploadSong } from "../lib/media/songUpload.service.js";
+  processAndUploadSong,
+  deleteSongAudioMedia,
+  deleteSongInstrumentalMedia,
+} from "../lib/media/songUpload.service.js";
 
 import path from "path";
 import fs from "fs/promises";
@@ -40,7 +40,7 @@ import { getCachedEmbeddingMap } from "../lib/embeddings/embeddingMap.service.js
 
 // List endpoints must not ship lyrics / beats / embeddings — those dominate payload size.
 const ADMIN_SONG_LIST_SELECT =
-  "_id title artist albumId images coverAccentHex duration playCount explicit genres moods hlsUrl trackNumber discNumber canvasUrl createdAt updatedAt audioFeatures.bpm audioFeatures.camelot";
+  "_id title artist albumId images coverAccentHex duration playCount explicit genres moods hlsUrl audioUrl trackNumber discNumber canvasUrl createdAt updatedAt audioFeatures.bpm audioFeatures.camelot";
 const ADMIN_ALBUM_LIST_SELECT =
   "_id title artist images coverAccentHex releaseYear type status ingestJobId spotifyAlbumUrl upload createdAt updatedAt";
 const ADMIN_ARTIST_LIST_SELECT =
@@ -66,7 +66,7 @@ export const createSong = async (req, res, next) => {
       explicit: explicitRaw,
     } = req.body;
 
-    const { hlsUrl, duration } =
+    const { hlsUrl, audioUrl, duration } =
       await processAndUploadSong(req.files.audioFile.tempFilePath);
 
     let imageFields = {
@@ -136,6 +136,7 @@ export const createSong = async (req, res, next) => {
       ...imageFields,
       coverAccentHex: songCoverAccentHex,
       hlsUrl,
+      audioUrl,
       duration,
       lyrics: lyrics || null,
       genres: genreIdsJson ? JSON.parse(genreIdsJson) : [],
@@ -206,16 +207,11 @@ export const updateSong = async (req, res, next) => {
     }
 
     if (audioFile) {
-      if (song.hlsUrl) {
-        const hlsPath = getPathFromUrl(song.hlsUrl);
-        if (hlsPath) {
-          const hlsDir = path.dirname(hlsPath);
-          await deleteFromBunny(hlsDir + "/");
-        }
-      }
-      const { hlsUrl, duration } =
+      await deleteSongAudioMedia(song);
+      const { hlsUrl, audioUrl, duration } =
         await processAndUploadSong(audioFile.tempFilePath);
       song.hlsUrl = hlsUrl;
+      song.audioUrl = audioUrl;
       song.duration = duration;
 
       try {
@@ -286,27 +282,9 @@ export const deleteSong = async (req, res, next) => {
 
     if (!song) return res.status(404).json({ message: "Song not found." });
 
-    // Удаляем HLS файлы из Bunny CDN
-    if (song.hlsUrl) {
-      const hlsPath = getPathFromUrl(song.hlsUrl);
-      if (hlsPath) {
-        // Удаляем master.m3u8 файл
-        await deleteFromBunny(hlsPath);
-
-        // Удаляем директорию HLS (включая все .ts сегменты)
-        const hlsDir = hlsPath.replace("/master.m3u8", "");
-        await deleteFromBunny(hlsDir + "/");
-      }
-    }
-
-    if (song.instrumentalUrl) {
-      const instrPath = getPathFromUrl(song.instrumentalUrl);
-      if (instrPath) {
-        await deleteFromBunny(instrPath);
-        const instrDir = instrPath.replace("/master.m3u8", "");
-        await deleteFromBunny(instrDir + "/");
-      }
-    }
+    // HLS + m4a (original and instrumental) on Bunny CDN
+    await deleteSongAudioMedia(song);
+    await deleteSongInstrumentalMedia(song);
 
     if (song.albumId) {
       const album = await Album.findById(song.albumId);
@@ -468,23 +446,8 @@ export const deleteAlbum = async (req, res, next) => {
 
     const songsInAlbum = await Song.find({ albumId: id });
     for (const song of songsInAlbum) {
-      if (song.hlsUrl) {
-        const hlsPath = getPathFromUrl(song.hlsUrl);
-        if (hlsPath) {
-          await deleteFromBunny(hlsPath);
-          const hlsDir = hlsPath.replace("/master.m3u8", "");
-          await deleteFromBunny(hlsDir + "/");
-        }
-      }
-
-      if (song.instrumentalUrl) {
-        const instrPath = getPathFromUrl(song.instrumentalUrl);
-        if (instrPath) {
-          await deleteFromBunny(instrPath);
-          const instrDir = instrPath.replace("/master.m3u8", "");
-          await deleteFromBunny(instrDir + "/");
-        }
-      }
+      await deleteSongAudioMedia(song);
+      await deleteSongInstrumentalMedia(song);
 
       const sameCover =
         song.imagePublicId &&

@@ -49,6 +49,8 @@
     "instrumental": "Інструментал",
     "instrumentalGenerating": "Генерація інструменталу…",
     "instrumentalFailed": "Не вдалося згенерувати інструментал",
+    "trackUnavailable": "Трек зараз недоступний",
+    "offlineDownloadOutdated": "Завантаження застаріло. Очистіть усі завантаження в налаштуваннях і завантажте знову",
     "reverb": "Реверб",
     "lyricsPreview": "Текст пісні",
     "showFullLyrics": "Показати повний текст",

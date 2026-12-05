@@ -14,9 +14,9 @@
 import "dotenv/config";
 import mongoose from "mongoose";
 import {
-  deleteFromBunny,
-  getPathFromUrl,
-} from "../../lib/media/bunny.service.js";
+  deleteSongAudioMedia,
+  deleteSongInstrumentalMedia,
+} from "../../lib/media/songUpload.service.js";
 
 const dryRun = process.argv.includes("--dry-run");
 const skipCdn = process.argv.includes("--skip-cdn");
@@ -29,14 +29,8 @@ const maskMongoUri = (uri) =>
 
 async function deleteSongMedia(song, albumImagePublicId) {
   if (skipCdn) return;
-  if (song.hlsUrl) {
-    const hlsPath = getPathFromUrl(song.hlsUrl);
-    if (hlsPath) {
-      await deleteFromBunny(hlsPath);
-      const hlsDir = hlsPath.replace("/master.m3u8", "");
-      await deleteFromBunny(hlsDir + "/");
-    }
-  }
+  await deleteSongAudioMedia(song);
+  await deleteSongInstrumentalMedia(song);
   // Covers are usually shared with the album — leave album art alone.
   void albumImagePublicId;
 }
@@ -84,6 +78,9 @@ async function findDuplicateGroups(songsCol) {
               createdAt: "$createdAt",
               title: "$title",
               hlsUrl: "$hlsUrl",
+              audioUrl: "$audioUrl",
+              instrumentalUrl: "$instrumentalUrl",
+              instrumentalAudioUrl: "$instrumentalAudioUrl",
               imagePublicId: "$imagePublicId",
             },
           },

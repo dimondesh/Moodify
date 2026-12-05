@@ -6,6 +6,10 @@ import {
   getPathFromUrl,
 } from "../media/bunny.service.js";
 import {
+  deleteSongAudioMedia,
+  deleteSongInstrumentalMedia,
+} from "./songUpload.service.js";
+import {
   getAlbumDataFromSpotify,
   getArtistDataFromSpotify,
 } from "../integrations/spotifyService.js";
@@ -160,22 +164,8 @@ export const createQueuedAlbumStubFromSpotify = async (spotifyAlbumUrl) => {
 export const deleteAlbumSongsAndMedia = async (album) => {
   const songsInAlbum = await Song.find({ albumId: album._id });
   for (const song of songsInAlbum) {
-    if (song.hlsUrl) {
-      const hlsPath = getPathFromUrl(song.hlsUrl);
-      if (hlsPath) {
-        await deleteFromBunny(hlsPath);
-        const hlsDir = hlsPath.replace("/master.m3u8", "");
-        await deleteFromBunny(hlsDir + "/");
-      }
-    }
-    if (song.instrumentalUrl) {
-      const instrPath = getPathFromUrl(song.instrumentalUrl);
-      if (instrPath) {
-        await deleteFromBunny(instrPath);
-        const instrDir = instrPath.replace("/master.m3u8", "");
-        await deleteFromBunny(instrDir + "/");
-      }
-    }
+    await deleteSongAudioMedia(song);
+    await deleteSongInstrumentalMedia(song);
     const sameCover =
       song.imagePublicId &&
       album.imagePublicId &&

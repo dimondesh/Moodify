@@ -59,6 +59,14 @@ const songSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    audioUrl: {
+      type: String,
+      default: null,
+    },
+    instrumentalAudioUrl: {
+      type: String,
+      default: null,
+    },
     duration: {
       type: Number,
       required: true,

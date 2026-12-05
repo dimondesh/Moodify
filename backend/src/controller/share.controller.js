@@ -3,7 +3,7 @@ import { Album } from "../models/album.model.js";
 import { Playlist } from "../models/playlist.model.js";
 
 const SHARED_SONG_SELECT =
-  "title duration images artist albumId hlsUrl playCount genres moods explicit";
+  "title duration images artist albumId hlsUrl audioUrl playCount genres moods explicit";
 
 const playlistSongPopulateOptions = {
   path: "songs",

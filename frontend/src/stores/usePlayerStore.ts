@@ -357,6 +357,8 @@ export const usePlayerStore = create<PlayerStore>()(
             genres: fullData.genres,
             moods: fullData.moods,
             instrumentalUrl: fullData.instrumentalUrl ?? null,
+            audioUrl: fullData.audioUrl ?? null,
+            instrumentalAudioUrl: fullData.instrumentalAudioUrl ?? null,
             // Если song уже пришёл с populated artist (name), не затираем его
             artist:
               Array.isArray((song as any).artist) &&
@@ -1173,6 +1175,7 @@ export const usePlayerStore = create<PlayerStore>()(
               const updated: Song = {
                 ...get().currentSong!,
                 instrumentalUrl: result.instrumentalUrl,
+                instrumentalAudioUrl: result.instrumentalAudioUrl ?? null,
               };
               set({
                 currentSong: updated,

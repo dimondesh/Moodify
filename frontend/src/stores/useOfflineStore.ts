@@ -18,6 +18,7 @@ import { axiosInstance } from "@/lib/axios";
 import toast from "react-hot-toast";
 import { useAuthStore } from "./useAuthStore";
 import { invalidateArtists } from "@/lib/invalidateQueries";
+import { pickM4aUrl } from "@/lib/audioFormat";
 import i18n from "@/lib/i18n";
 import { getLargeCoverUrl } from "@/lib/imageUrl";
 import { getPlaylistDisplayTitle } from "@/lib/entitySection";
@@ -726,10 +727,11 @@ export const useOfflineStore = create<OfflineState>()(
               if (!fullSong.hlsUrl) {
                 throw new Error(`Song ${song._id} has no hlsUrl`);
               }
-              const offlineAssets = await collectHlsAssetUrls(
-                fullSong.hlsUrl,
-                signal,
-              );
+              // Spike: one .m4a per track instead of manifest + segments.
+              const m4aUrl = pickM4aUrl(fullSong, false);
+              const offlineAssets = m4aUrl
+                ? [m4aUrl]
+                : await collectHlsAssetUrls(fullSong.hlsUrl, signal);
               resolvedSongs[i] = { ...fullSong, offlineAssets };
               resolvedCount++;
               setProgress(5 + Math.round((resolvedCount / sourceSongs.length) * 20));

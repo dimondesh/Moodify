@@ -16,13 +16,6 @@ import { processAndUploadSong } from "./songUpload.service.js";
 
 const QUEUE_NAME = "instrumental-separate";
 
-/**
- * Modal returns lossless FLAC, so this is the only lossy encode of the stem.
- * Higher than the 128k used for songs: the source is already a lossy MP3 and
- * separation artifacts suffer most from a second low-bitrate generation.
- */
-const INSTRUMENTAL_HLS_BITRATE = "192k";
-
 const getRedisConnection = () => ({
   url: process.env.REDIS_URL || "redis://localhost:6379",
 });
@@ -163,12 +156,14 @@ export const createInstrumentalWorker = () => {
 
         console.log(`[instrumentalQueue] Modal demucs for ${songId}`);
         await separateInstrumentalFromUrl(source.audioUrl, outFlac);
-        const { hlsUrl } = await processAndUploadSong(outFlac, {
-          bitrate: INSTRUMENTAL_HLS_BITRATE,
-        });
+        // Modal returns lossless FLAC: this is the stem's only lossy encode.
+        const { hlsUrl, audioUrl } = await processAndUploadSong(outFlac);
 
-        await Song.findByIdAndUpdate(songId, { instrumentalUrl: hlsUrl });
-        return { instrumentalUrl: hlsUrl };
+        await Song.findByIdAndUpdate(songId, {
+          instrumentalUrl: hlsUrl,
+          instrumentalAudioUrl: audioUrl,
+        });
+        return { instrumentalUrl: hlsUrl, instrumentalAudioUrl: audioUrl };
       } finally {
         await fs.rm(outFlac, { force: true }).catch(() => {});
         if (deemixJobRoot) await cleanupDeemixJob(deemixJobRoot);

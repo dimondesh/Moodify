@@ -50,6 +50,8 @@
     "instrumental": "Instrumental",
     "instrumentalGenerating": "Generating instrumental…",
     "instrumentalFailed": "Could not generate instrumental",
+    "trackUnavailable": "This track is unavailable right now",
+    "offlineDownloadOutdated": "This download is outdated. Clear all downloads in Settings and download it again",
     "reverb": "Reverb",
     "lyricsPreview": "Lyrics Preview",
     "showFullLyrics": "Show full lyrics",

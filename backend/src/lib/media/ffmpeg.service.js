@@ -154,8 +154,15 @@ export async function probeMediaDuration(mediaUrl) {
  * @param {string} outputDir - The directory where HLS files will be created.
  * @returns {Promise<string>} Path to the master HLS manifest file.
  */
-/** @param {{ bitrate?: string }} [options] AAC bitrate, default "128k". */
-export const transcodeToHls = (inputPath, outputDir, { bitrate = "128k" } = {}) => {
+/**
+ * AAC bitrate for songs and instrumentals (HLS and m4a). The source is a
+ * lossy MP3 (deemix 128k): at 128k a second AAC generation audibly smears
+ * highs, at 192k it adds almost nothing on top of the source.
+ */
+export const DEFAULT_AAC_BITRATE = "192k";
+
+/** @param {{ bitrate?: string }} [options] AAC bitrate, default DEFAULT_AAC_BITRATE. */
+export const transcodeToHls = (inputPath, outputDir, { bitrate = DEFAULT_AAC_BITRATE } = {}) => {
   return new Promise(async (resolve, reject) => {
     try {
       await fs.mkdir(outputDir, { recursive: true });
@@ -208,3 +215,112 @@ export const transcodeToHls = (inputPath, outputDir, { bitrate = "128k" } = {}) 
     }
   });
 };
+
+function runFfmpeg(label, command) {
+  return new Promise((resolve, reject) => {
+    command
+      .on("start", (commandLine) => console.log(`[FFMPEG] ${commandLine}`))
+      .on("end", () => resolve())
+      .on("error", (err, _stdout, stderr) => {
+        console.error(`[FFMPEG] ${label} failed:`, err.message);
+        if (stderr) console.error(`[FFMPEG] stderr:`, stderr);
+        reject(err);
+      })
+      .run();
+  });
+}
+
+/**
+ * Encode once to AAC-LC in MP4 with moov up front (+faststart), so a browser
+ * <audio> / mobile player can start and seek by HTTP Range.
+ * @param {{ bitrate?: string }} [options] AAC bitrate, default DEFAULT_AAC_BITRATE.
+ */
+export async function encodeToM4a(inputPath, outPath, { bitrate = DEFAULT_AAC_BITRATE } = {}) {
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+  await runFfmpeg(
+    "M4A encode",
+    ffmpeg(inputPath)
+      .outputOptions([
+        "-vn",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "aac",
+        "-b:a",
+        bitrate,
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+        "-profile:a",
+        "aac_low",
+        "-movflags",
+        "+faststart",
+      ])
+      .format("mp4")
+      .output(outPath),
+  );
+  return outPath;
+}
+
+/**
+ * Cut HLS from an already-encoded .m4a without re-encoding: HLS and m4a carry
+ * the same AAC frames (one encode, not two independent AAC copies).
+ */
+export async function segmentM4aToHls(m4aPath, outputDir) {
+  await fs.mkdir(outputDir, { recursive: true });
+  const manifestPath = path.join(outputDir, "master.m3u8");
+  await runFfmpeg(
+    "HLS segment",
+    ffmpeg(m4aPath)
+      .outputOptions([
+        "-map",
+        "0:a:0",
+        "-c",
+        "copy",
+        "-hls_time",
+        "10",
+        "-hls_playlist_type",
+        "vod",
+        "-hls_list_size",
+        "0",
+        "-hls_segment_filename",
+        `${outputDir}/segment%03d.ts`,
+      ])
+      .format("hls")
+      .output(manifestPath),
+  );
+  return manifestPath;
+}
+
+/**
+ * Repack an existing HLS rendition (local path or https URL) into a single
+ * +faststart .m4a without re-encoding. Used by the catalog backfill.
+ */
+export async function remuxHlsToM4a(manifestPathOrUrl, outPath) {
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+  await runFfmpeg(
+    "HLS→M4A remux",
+    ffmpeg(manifestPathOrUrl)
+      .inputOptions([
+        "-protocol_whitelist",
+        "file,http,https,tcp,tls,crypto",
+        // A stalled CDN read fails after 30s instead of hanging the backfill.
+        "-rw_timeout",
+        "30000000",
+      ])
+      .outputOptions([
+        "-map",
+        "0:a:0",
+        "-c",
+        "copy",
+        "-bsf:a",
+        "aac_adtstoasc",
+        "-movflags",
+        "+faststart",
+      ])
+      .format("mp4")
+      .output(outPath),
+  );
+  return outPath;
+}

@@ -13,6 +13,10 @@ import { axiosInstance } from "@/lib/axios";
 import { invalidateListenHistory } from "@/lib/invalidateQueries";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { notifyNetworkFailure } from "@/lib/connectivity";
+import { pickM4aUrl } from "@/lib/audioFormat";
+import { OFFLINE_MEDIA_CACHE } from "@/lib/offlineCacheNames";
+import toast from "react-hot-toast";
+import i18n from "@/lib/i18n";
 
 interface CustomWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -68,6 +72,31 @@ function destroyHls(hlsRef: { current: Hls | null }) {
   hlsRef.current = null;
 }
 
+type BlobSource = { url: string; src: string };
+
+function revokeBlobSource(ref: { current: BlobSource | null }) {
+  if (!ref.current) return;
+  URL.revokeObjectURL(ref.current.src);
+  ref.current = null;
+}
+
+/** Downloaded .m4a from the offline cache, typed so Safari accepts the blob. */
+async function readOfflineAudioBlob(url: string): Promise<Blob | null> {
+  try {
+    if (!("caches" in window) || !(await caches.has(OFFLINE_MEDIA_CACHE))) {
+      return null;
+    }
+    const cache = await caches.open(OFFLINE_MEDIA_CACHE);
+    const hit = await cache.match(url, { ignoreVary: true });
+    if (!hit || !hit.ok) return null;
+    const blob = await hit.blob();
+    return blob.slice(0, blob.size, "audio/mp4");
+  } catch (error) {
+    console.warn("[m4a] offline blob read failed", error);
+    return null;
+  }
+}
+
 /** Source reload (HLS/src swap) resets HTMLMediaElement.playbackRate to 1. */
 function applyPlaybackRate(audio: HTMLAudioElement) {
   const { playbackRateEnabled, playbackRatePreset, playbackRate } =
@@ -85,6 +114,21 @@ function applyPlaybackRate(audio: HTMLAudioElement) {
 const AudioPlayer = () => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  /** Object URL of a downloaded .m4a currently on the element (offline). */
+  const blobSourceRef = useRef<BlobSource | null>(null);
+  /**
+   * i18n key of why the current m4a can't play (missing file, outdated
+   * download). Play then re-shows it instead of "playing" in silence.
+   * Cleared when a new source is loaded.
+   */
+  const m4aStopReasonRef = useRef<string | null>(null);
+  /**
+   * Set by the m4a retry effect: a fresh load attempt of the failed network
+   * m4a (counters reset). Returns false when there is nothing to retry.
+   */
+  const m4aRetryNowRef = useRef<(() => boolean) | null>(null);
+  /** loadedmetadata handler of the current plain-src load, until it fires. */
+  const pendingReadyRef = useRef<(() => void) | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaElementSourceRef = useRef<MediaElementAudioSourceNode | null>(
     null,
@@ -106,6 +150,10 @@ const AudioPlayer = () => {
   const hlsUrl = usePlayerStore((s) => s.currentSong?.hlsUrl ?? null);
   const instrumentalUrl = usePlayerStore(
     (s) => s.currentSong?.instrumentalUrl ?? null,
+  );
+  const audioUrl = usePlayerStore((s) => s.currentSong?.audioUrl ?? null);
+  const instrumentalAudioUrl = usePlayerStore(
+    (s) => s.currentSong?.instrumentalAudioUrl ?? null,
   );
   const songDuration = usePlayerStore((s) => s.currentSong?.duration);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -246,29 +294,35 @@ const AudioPlayer = () => {
     // Offline: instrumentals aren't downloaded, always play the original.
     const useInstrumental =
       !isOffline && instrumentalMode && Boolean(instrumentalUrl);
-    const effectiveUrl = useInstrumental ? instrumentalUrl : hlsUrl;
+    const hlsEffectiveUrl = useInstrumental ? instrumentalUrl : hlsUrl;
+    // Spike: single-file .m4a behind a flag (lib/audioFormat.ts).
+    const m4aUrl = pickM4aUrl({ audioUrl, instrumentalAudioUrl }, useInstrumental);
+    const effectiveUrl = m4aUrl ?? hlsEffectiveUrl;
 
     if (!songId || !effectiveUrl) {
       loadGenRef.current += 1;
       sourceLoadingRef.current = false;
       destroyHls(hlsRef);
+      revokeBlobSource(blobSourceRef);
       audioEl.removeAttribute("src");
       audioEl.removeAttribute("data-moodify-url");
       audioEl.removeAttribute("data-moodify-song-id");
+      audioEl.removeAttribute("data-moodify-kind");
       audioEl.load();
       return;
     }
 
+    // Same track, same URL: keep whatever is playing (a downloaded blob or the
+    // network stream). Cache vs network is decided once, when a source starts;
+    // never switched mid-track (e.g. when isOffline flips).
     const prevUrl = audioEl.dataset.moodifyUrl ?? "";
     if (!songChanged && prevUrl === effectiveUrl) {
       return;
     }
 
     const loadGen = ++loadGenRef.current;
-    const resumeAt =
-      !songChanged && prevUrl && prevUrl !== effectiveUrl
-        ? audioEl.currentTime || 0
-        : 0;
+    const resumeAt = !songChanged && prevUrl ? audioEl.currentTime || 0 : 0;
+    m4aStopReasonRef.current = null;
 
     audioEl.dataset.moodifySongId = songId;
     audioEl.dataset.moodifyUrl = effectiveUrl;
@@ -276,16 +330,8 @@ const AudioPlayer = () => {
 
     destroyHls(hlsRef);
 
-    // iOS native HLS (AVFoundation) can bypass the service worker, so
-    // downloaded tracks would not play offline. Offline we use hls.js
-    // (ManagedMediaSource, iOS 17.1+), whose XHRs the SW serves from cache.
-    const offlineMse = isOffline && Hls.isSupported();
-    const preferNative =
-      (iosNativePlayback || !Hls.isSupported()) &&
-      !offlineMse &&
-      canPlayNativeHls(audioEl);
-
     const afterReady = () => {
+      if (pendingReadyRef.current === afterReady) pendingReadyRef.current = null;
       if (loadGen !== loadGenRef.current) return;
       sourceLoadingRef.current = false;
       // Re-apply after load: instrumental toggle swaps URL without songId change,
@@ -306,18 +352,37 @@ const AudioPlayer = () => {
       }
     };
 
-    if (preferNative) {
+    const loadPlainSrc = (src: string) => {
       if ("disableRemotePlayback" in audioEl) {
         (audioEl as HTMLAudioElement & { disableRemotePlayback: boolean })
           .disableRemotePlayback = false;
       }
-      audioEl.src = effectiveUrl;
+      audioEl.src = src;
       audioEl.load();
+      if (pendingReadyRef.current) {
+        audioEl.removeEventListener("loadedmetadata", pendingReadyRef.current);
+      }
+      pendingReadyRef.current = afterReady;
       audioEl.addEventListener("loadedmetadata", afterReady, { once: true });
-      return;
-    }
+    };
 
-    if (Hls.isSupported()) {
+    const loadHls = (url: string) => {
+      revokeBlobSource(blobSourceRef);
+      audioEl.dataset.moodifyKind = "hls";
+      // iOS native HLS (AVFoundation) can bypass the service worker, so
+      // downloaded tracks would not play offline. Offline we use hls.js
+      // (ManagedMediaSource, iOS 17.1+), whose XHRs the SW serves from cache.
+      const offlineMse = isOffline && Hls.isSupported();
+      const preferNative =
+        (iosNativePlayback || !Hls.isSupported()) &&
+        !offlineMse &&
+        canPlayNativeHls(audioEl);
+
+      if (preferNative || !Hls.isSupported()) {
+        loadPlainSrc(url);
+        return;
+      }
+
       // ManagedMediaSource on iOS 17+ requires this for stable MSE + AirPlay picker
       if ("disableRemotePlayback" in audioEl) {
         (audioEl as HTMLAudioElement & { disableRemotePlayback: boolean })
@@ -335,7 +400,7 @@ const AudioPlayer = () => {
           : undefined,
       );
       hlsRef.current = hls;
-      hls.loadSource(effectiveUrl);
+      hls.loadSource(url);
       hls.attachMedia(audioEl);
 
       hls.on(Hls.Events.MANIFEST_PARSED, afterReady);
@@ -365,21 +430,268 @@ const AudioPlayer = () => {
           usePlayerStore.setState({ isPlaying: false });
         }
       });
+    };
+
+    if (!m4aUrl) {
+      loadHls(effectiveUrl);
       return;
     }
 
-    audioEl.src = effectiveUrl;
-    audioEl.load();
-    audioEl.addEventListener("loadedmetadata", afterReady, { once: true });
+    const loadNetworkM4a = () => {
+      revokeBlobSource(blobSourceRef);
+      audioEl.dataset.moodifyKind = "m4a";
+      loadPlainSrc(m4aUrl);
+    };
+
+    // Instrumentals are never downloaded: straight to the network.
+    if (useInstrumental) {
+      loadNetworkM4a();
+      return;
+    }
+
+    // Downloaded = the .m4a is in the downloads cache. Then the track starts
+    // from a blob of that file, online too (HLS gets the same from the service
+    // worker, cache first): no traffic, and no dependency on the downloads
+    // list being loaded yet. Works without the SW (Chrome, Firefox, Safari/iOS).
+    //
+    // New track: drop the previous source now, before the async cache read,
+    // like every other branch replaces it synchronously. Otherwise the old
+    // file stays on the element (and plays on Play) until a new src is set.
+    if (songChanged) {
+      revokeBlobSource(blobSourceRef);
+      audioEl.removeAttribute("src");
+      delete audioEl.dataset.moodifyKind;
+      audioEl.load();
+    }
+
+    void readOfflineAudioBlob(m4aUrl).then((blob) => {
+      if (loadGen !== loadGenRef.current) return;
+      if (blob) {
+        revokeBlobSource(blobSourceRef);
+        blobSourceRef.current = { url: m4aUrl, src: URL.createObjectURL(blob) };
+        audioEl.dataset.moodifyKind = "m4a";
+        loadPlainSrc(blobSourceRef.current.src);
+        return;
+      }
+      // No m4a in the cache (not downloaded, or an older HLS download).
+      // Online: stream it. No HLS fallback: old downloads are re-downloaded
+      // after Settings → Clear All Downloads.
+      if (!isOffline) {
+        loadNetworkM4a();
+        return;
+      }
+      // Offline and nothing to play: drop the previous source, or Play would
+      // resume it under this track's title.
+      sourceLoadingRef.current = false;
+      revokeBlobSource(blobSourceRef);
+      audioEl.removeAttribute("src");
+      delete audioEl.dataset.moodifyKind;
+      audioEl.load();
+      // Listed as downloaded but no m4a: an older HLS download.
+      m4aStopReasonRef.current = useOfflineStore
+        .getState()
+        .actions.isSongDownloaded(songId)
+        ? "player.offlineDownloadOutdated"
+        : "player.trackUnavailable";
+      usePlayerStore.setState({ isPlaying: false });
+      toast.error(i18n.t(m4aStopReasonRef.current), {
+        id: m4aStopReasonRef.current,
+      });
+    });
   }, [
     songId,
     hlsUrl,
     instrumentalUrl,
+    audioUrl,
+    instrumentalAudioUrl,
     instrumentalMode,
     isOffline,
     handleTrackEnd,
     setInstrumentalMode,
   ]);
+
+  // m4a over the network: Chrome rides out short drops by itself, but a long
+  // one ends in an error (HLS has hls.js retries). Reload the same URL and
+  // seek back. A drop before metadata is reported as MEDIA_ERR_SRC_NOT_SUPPORTED,
+  // so for that code probe the URL first to tell "offline" from a bad file.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    let attempts = 0;
+    /** Source that already got its one reload after a 2xx probe; reset on playing. */
+    let reachableRetrySrc: string | null = null;
+    /** Source the counters above belong to: another track starts from zero. */
+    let countedSrc: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    /** 5xx/429 retries before giving up (~1+2+4+8+10 s). */
+    const MAX_SERVER_RETRIES = 5;
+
+    const isNetworkM4a = () =>
+      audio.dataset.moodifyKind === "m4a" &&
+      Boolean(audio.currentSrc) &&
+      !audio.currentSrc.startsWith("blob:");
+
+    // At most one pending "resume after reload" handler: a failed attempt's
+    // handler never fires, so it is replaced by the next one instead of piling
+    // up (they would all run on success: several seeks + play()).
+    let pendingResume: (() => void) | null = null;
+    const clearPendingResume = () => {
+      if (pendingResume) audio.removeEventListener("loadedmetadata", pendingResume);
+      pendingResume = null;
+    };
+
+    const reload = () => {
+      timer = null;
+      if (!isNetworkM4a() || !audio.error) return;
+      const loadGen = loadGenRef.current;
+      clearPendingResume();
+      // The original load's handler never fired (that load failed): this
+      // reload's handler replaces it, only the latest one runs.
+      if (pendingReadyRef.current) {
+        audio.removeEventListener("loadedmetadata", pendingReadyRef.current);
+        pendingReadyRef.current = null;
+      }
+      const resume = () => {
+        pendingResume = null;
+        if (loadGen !== loadGenRef.current) return;
+        sourceLoadingRef.current = false;
+        // Loaded after all (e.g. recovered on "online"): playable again.
+        m4aStopReasonRef.current = null;
+        applyPlaybackRate(audio);
+        // Store position = the user's last seek (any made during the failed
+        // loads wins) or the last played second (synced every ~0.5 s).
+        const state = usePlayerStore.getState();
+        const at = Number.isFinite(state.currentTime)
+          ? state.currentTime
+          : lastPlaybackTimeRef.current;
+        try {
+          audio.currentTime = at;
+        } catch {
+          /* ignore */
+        }
+        if (state.isPlaying) {
+          appDrivenRef.current = true;
+          void audio.play().finally(() => {
+            appDrivenRef.current = false;
+          });
+        }
+      };
+      pendingResume = resume;
+      sourceLoadingRef.current = true;
+      audio.load();
+      audio.addEventListener("loadedmetadata", resume, { once: true });
+    };
+
+    const schedule = () => {
+      if (timer) return;
+      // Offline: wait for the "online" event instead of polling.
+      if (!navigator.onLine) return;
+      const delay = Math.min(1000 * 2 ** attempts, 10000);
+      attempts += 1;
+      timer = setTimeout(reload, delay);
+    };
+
+    const resetCounters = () => {
+      attempts = 0;
+      reachableRetrySrc = null;
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+
+    const onError = () => {
+      if (!isNetworkM4a()) return;
+      // First error of another source (track changed): its own budget.
+      if (audio.currentSrc !== countedSrc) {
+        countedSrc = audio.currentSrc;
+        resetCounters();
+      }
+      const code = audio.error?.code;
+      if (code === MediaError.MEDIA_ERR_NETWORK) {
+        console.warn("[m4a] network error, retrying", audio.error?.message);
+        notifyNetworkFailure();
+        schedule();
+        return;
+      }
+      if (code !== MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) return;
+      const src = audio.currentSrc;
+      void fetch(src, {
+        headers: { Range: "bytes=0-1" },
+        cache: "no-store",
+        credentials: "omit",
+      }).then(
+        (resp) => {
+          if (audio.currentSrc !== src) return;
+          // A temporary CDN/server failure: retry with backoff, a few times.
+          const transient = resp.status >= 500 || resp.status === 429;
+          if (transient && attempts < MAX_SERVER_RETRIES) {
+            console.warn(`[m4a] HTTP ${resp.status}, retrying`);
+            schedule();
+            return;
+          }
+          // The file is reachable now. The failure may have been a network
+          // drop that already recovered: reload once. Reachable again after
+          // that reload failed too → a real format problem.
+          if (resp.ok && reachableRetrySrc !== src) {
+            reachableRetrySrc = src;
+            console.warn("[m4a] reachable again, reloading once");
+            schedule();
+            return;
+          }
+          // Missing file (404/403), a real format problem, or the server
+          // keeps failing: retrying won't help, stop.
+          console.error(
+            `[m4a] source unavailable (HTTP ${resp.status})`,
+            audio.error?.message,
+          );
+          if (timer) clearTimeout(timer);
+          timer = null;
+          m4aStopReasonRef.current = "player.trackUnavailable";
+          usePlayerStore.setState({ isPlaying: false });
+          toast.error(i18n.t(m4aStopReasonRef.current), {
+            id: m4aStopReasonRef.current,
+          });
+        },
+        () => {
+          if (audio.currentSrc !== src) return;
+          console.warn("[m4a] unreachable before metadata, retrying");
+          notifyNetworkFailure();
+          schedule();
+        },
+      );
+    };
+    const onPlaying = () => {
+      attempts = 0;
+      reachableRetrySrc = null;
+    };
+    const onOnline = () => {
+      if (audio.error && isNetworkM4a()) {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        reload();
+      }
+    };
+
+    // Play after "track unavailable": try loading again from scratch (the CDN
+    // may be back), instead of only repeating the error.
+    m4aRetryNowRef.current = () => {
+      if (!isNetworkM4a() || !audio.error) return false;
+      resetCounters();
+      reload();
+      return true;
+    };
+
+    audio.addEventListener("error", onError);
+    audio.addEventListener("playing", onPlaying);
+    window.addEventListener("online", onOnline);
+    return () => {
+      if (timer) clearTimeout(timer);
+      m4aRetryNowRef.current = null;
+      clearPendingResume();
+      audio.removeEventListener("error", onError);
+      audio.removeEventListener("playing", onPlaying);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
 
   // Playback waiting for data (buffer ran out): maybe the network is gone.
   // Covers native HLS (iOS) where hls.js events don't exist.
@@ -402,6 +714,7 @@ const AudioPlayer = () => {
     return () => {
       loadGenRef.current += 1;
       destroyHls(hlsRef);
+      revokeBlobSource(blobSourceRef);
     };
   }, []);
 
@@ -411,6 +724,25 @@ const AudioPlayer = () => {
     if (!audio) return;
 
     if (isPlaying) {
+      // This m4a can't play (missing file / outdated download): say so again
+      // instead of "playing" in silence. play() on an empty or failed element
+      // hangs or is swallowed above, so the state would stay "playing".
+      const stopReason = m4aStopReasonRef.current;
+      if (
+        stopReason === "player.trackUnavailable" &&
+        m4aRetryNowRef.current?.()
+      ) {
+        // Reloading; it plays once loaded (isPlaying stays true), or stops
+        // again with the error if the file is still unavailable.
+        m4aStopReasonRef.current = null;
+        return;
+      }
+      if (stopReason) {
+        audio.pause();
+        usePlayerStore.setState({ isPlaying: false });
+        toast.error(i18n.t(stopReason), { id: stopReason });
+        return;
+      }
       appDrivenRef.current = true;
       void audio
         .play()
@@ -420,6 +752,14 @@ const AudioPlayer = () => {
               ? String((e as { name: string }).name)
               : "";
           console.error("Play command failed", e);
+          // Network m4a that failed to load: the retry effect decides
+          // (reload when reachable again, or stop on a real format error).
+          const m4aRetrying =
+            name === "NotSupportedError" &&
+            audio.dataset.moodifyKind === "m4a" &&
+            Boolean(audio.currentSrc) &&
+            !audio.currentSrc.startsWith("blob:");
+          if (m4aRetrying) return;
           if (name === "NotAllowedError" || name === "NotSupportedError") {
             usePlayerStore.setState({ isPlaying: false });
           }
@@ -498,6 +838,16 @@ const AudioPlayer = () => {
     };
     const onError = () => {
       console.error("Audio element error", audio.error);
+      // m4a network drop: the retry effect reloads it (or stops on a real
+      // format error), keep "playing" meanwhile.
+      if (
+        audio.dataset.moodifyKind === "m4a" &&
+        !audio.currentSrc.startsWith("blob:") &&
+        (audio.error?.code === MediaError.MEDIA_ERR_NETWORK ||
+          audio.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED)
+      ) {
+        return;
+      }
       if (!appDrivenRef.current) {
         usePlayerStore.setState({ isPlaying: false });
       }

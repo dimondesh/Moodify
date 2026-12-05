@@ -20,12 +20,16 @@ const SONG_MINIMAL_SELECT =
 const instrumentalPayload = async (song) => {
   const instrumentalUrl = song?.instrumentalUrl || null;
   if (instrumentalUrl) {
-    return { status: "ready", instrumentalUrl };
+    return {
+      status: "ready",
+      instrumentalUrl,
+      instrumentalAudioUrl: song.instrumentalAudioUrl || null,
+    };
   }
   if (song?._id && (await hasActiveInstrumentalJob(song._id))) {
-    return { status: "pending", instrumentalUrl: null };
+    return { status: "pending", instrumentalUrl: null, instrumentalAudioUrl: null };
   }
-  return { status: "none", instrumentalUrl: null };
+  return { status: "none", instrumentalUrl: null, instrumentalAudioUrl: null };
 };
 
 export const getAllSongs = async (req, res, next) => {
@@ -376,7 +380,7 @@ export const getSongInstrumental = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid song id" });
     }
 
-    const song = await Song.findById(id).select("instrumentalUrl");
+    const song = await Song.findById(id).select("instrumentalUrl instrumentalAudioUrl");
     if (!song) return res.status(404).json({ message: "Song not found" });
 
     res.status(200).json(await instrumentalPayload(song));
@@ -392,7 +396,7 @@ export const requestSongInstrumental = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid song id" });
     }
 
-    const song = await Song.findById(id).select("hlsUrl instrumentalUrl");
+    const song = await Song.findById(id).select("hlsUrl instrumentalUrl instrumentalAudioUrl");
     if (!song) return res.status(404).json({ message: "Song not found" });
     if (!song.hlsUrl) {
       return res.status(400).json({ message: "Song has no audio" });

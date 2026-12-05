@@ -35,6 +35,8 @@ export interface Song {
   images?: ImageVariant[];
   hlsUrl?: string;
   instrumentalUrl?: string | null;
+  audioUrl?: string | null;
+  instrumentalAudioUrl?: string | null;
   canvasUrl?: string;
   duration: number;
   playCount: number;

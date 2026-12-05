@@ -8,3 +8,5 @@ temp_jamendo_import
 tmp
 plan.txt
 src/scripts/jobs/skipped_canvases.json
+# script reports and run logs (backfill-m4a, verify:m4a, …)
+logs/
