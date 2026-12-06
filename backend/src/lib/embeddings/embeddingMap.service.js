@@ -3,6 +3,8 @@ import { Song } from "../../models/song.model.js";
 import { Album } from "../../models/album.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { Playlist } from "../../models/playlist.model.js";
+import "../../models/genre.model.js";
+import "../../models/mood.model.js";
 import { EmbeddingMap } from "../../models/embeddingMap.model.js";
 import { projectEmbeddingsTo2d } from "./projectTo2d.js";
 
@@ -35,7 +37,10 @@ async function projectEmbeddings(embeddings) {
         maxContentLength: Infinity,
       },
     );
-    if (!Array.isArray(data?.points) || data.points.length !== embeddings.length) {
+    if (
+      !Array.isArray(data?.points) ||
+      data.points.length !== embeddings.length
+    ) {
       throw new Error(
         `bad project-2d response (got ${data?.points?.length ?? 0}, expected ${embeddings.length})`,
       );
