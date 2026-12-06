@@ -853,14 +853,31 @@ export const getMoods = async (req, res, next) => {
   }
 };
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Builds a case-insensitive filter on `field`, optionally also matching docs
+// whose `artist` array contains an artist whose name matches the query.
+const buildAdminSearchFilter = async (rawQuery, field, withArtist) => {
+  const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 100) : "";
+  if (!q) return {};
+  const regex = new RegExp(escapeRegex(q), "i");
+  const or = [{ [field]: regex }];
+  if (withArtist) {
+    const artistIds = await Artist.find({ name: regex }).distinct("_id");
+    if (artistIds.length) or.push({ artist: { $in: artistIds } });
+  }
+  return { $or: or };
+};
+
 export const getPaginatedSongs = async (req, res, next) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
     const skip = (page - 1) * limit;
+    const filter = await buildAdminSearchFilter(req.query.q, "title", true);
 
     const [songs, totalSongs] = await Promise.all([
-      Song.find()
+      Song.find(filter)
         .select(ADMIN_SONG_LIST_SELECT)
         .populate("artist", "name images")
         .sort({ createdAt: -1 })
@@ -868,7 +885,7 @@ export const getPaginatedSongs = async (req, res, next) => {
         .limit(limit)
         .lean()
         .exec(),
-      Song.countDocuments().exec(),
+      Song.countDocuments(filter).exec(),
     ]);
 
     const formattedSongs = songs.map(song => ({
@@ -896,9 +913,10 @@ export const getPaginatedAlbums = async (req, res, next) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
     const skip = (page - 1) * limit;
+    const filter = await buildAdminSearchFilter(req.query.q, "title", true);
 
     const [albums, totalAlbums] = await Promise.all([
-      Album.find()
+      Album.find(filter)
         .setOptions({ includeQueued: true })
         .select(ADMIN_ALBUM_LIST_SELECT)
         .populate("artist", "name images")
@@ -907,7 +925,7 @@ export const getPaginatedAlbums = async (req, res, next) => {
         .limit(limit)
         .lean()
         .exec(),
-      Album.countDocuments().setOptions({ includeQueued: true }).exec(),
+      Album.countDocuments(filter).setOptions({ includeQueued: true }).exec(),
     ]);
 
     // List UI only needs a count — shipping every track doc dominates latency.
@@ -951,16 +969,17 @@ export const getPaginatedArtists = async (req, res, next) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
     const skip = (page - 1) * limit;
+    const filter = await buildAdminSearchFilter(req.query.q, "name", false);
 
     const [artists, totalArtists] = await Promise.all([
-      Artist.find()
+      Artist.find(filter)
         .select(ADMIN_ARTIST_LIST_SELECT)
         .sort({ name: 1 })
         .skip(skip)
         .limit(limit)
         .lean()
         .exec(),
-      Artist.countDocuments().exec(),
+      Artist.countDocuments(filter).exec(),
     ]);
 
     const artistIds = artists.map((artist) => artist._id);
