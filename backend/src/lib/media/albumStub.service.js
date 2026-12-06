@@ -160,7 +160,7 @@ export const createQueuedAlbumStubFromSpotify = async (spotifyAlbumUrl) => {
   }
 };
 
-/** Delete all songs for an album (HLS + non-shared covers). Exported for idempotent re-ingest. */
+/** Delete all songs for an album (audio + non-shared covers). Exported for idempotent re-ingest. */
 export const deleteAlbumSongsAndMedia = async (album) => {
   const songsInAlbum = await Song.find({ albumId: album._id });
   for (const song of songsInAlbum) {
@@ -178,7 +178,7 @@ export const deleteAlbumSongsAndMedia = async (album) => {
 };
 
 /**
- * Wipe partial ingest (songs + HLS) but keep the queued album stub.
+ * Wipe partial ingest (songs + audio) but keep the queued album stub.
  * Resets upload progress so recovery can restart from scratch.
  * @returns {boolean} false if stub missing or not queued
  */

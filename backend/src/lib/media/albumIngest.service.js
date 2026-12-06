@@ -318,10 +318,9 @@ export const ingestAlbumFromSpotify = async ({
         throw new Error(`Файл для трека "${songName}" не найден`);
       }
 
-      const { hlsUrl, hlsRemotePath, audioUrl, audioRemotePath, duration } =
+      const { audioUrl, audioRemotePath, duration } =
         await processAndUploadSong(filesForTrack.audioPath);
-      uploadedBunnyPaths.push(hlsRemotePath + "/");
-      if (audioRemotePath) uploadedBunnyPaths.push(audioRemotePath);
+      uploadedBunnyPaths.push(audioRemotePath);
 
       const songArtistIds = [];
       for (const spotifyTrackArtist of spotifyTrack.artists || []) {
@@ -378,7 +377,6 @@ export const ingestAlbumFromSpotify = async ({
         trackNumber: spotifyTrack.track_number || trackIndex,
         discNumber: spotifyTrack.disc_number || 1,
         explicit: Boolean(spotifyTrack.explicit),
-        hlsUrl,
         audioUrl,
         lyrics: lrcText || "",
         duration,

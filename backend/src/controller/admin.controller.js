@@ -40,7 +40,7 @@ import { getCachedEmbeddingMap } from "../lib/embeddings/embeddingMap.service.js
 
 // List endpoints must not ship lyrics / beats / embeddings — those dominate payload size.
 const ADMIN_SONG_LIST_SELECT =
-  "_id title artist albumId images coverAccentHex duration playCount explicit genres moods hlsUrl audioUrl trackNumber discNumber canvasUrl createdAt updatedAt audioFeatures.bpm audioFeatures.camelot";
+  "_id title artist albumId images coverAccentHex duration playCount explicit genres moods audioUrl trackNumber discNumber canvasUrl createdAt updatedAt audioFeatures.bpm audioFeatures.camelot";
 const ADMIN_ALBUM_LIST_SELECT =
   "_id title artist images coverAccentHex releaseYear type status ingestJobId spotifyAlbumUrl upload createdAt updatedAt";
 const ADMIN_ARTIST_LIST_SELECT =
@@ -66,7 +66,7 @@ export const createSong = async (req, res, next) => {
       explicit: explicitRaw,
     } = req.body;
 
-    const { hlsUrl, audioUrl, duration } =
+    const { audioUrl, duration } =
       await processAndUploadSong(req.files.audioFile.tempFilePath);
 
     let imageFields = {
@@ -135,7 +135,6 @@ export const createSong = async (req, res, next) => {
       explicit: explicitRaw === "true" || explicitRaw === true,
       ...imageFields,
       coverAccentHex: songCoverAccentHex,
-      hlsUrl,
       audioUrl,
       duration,
       lyrics: lyrics || null,
@@ -207,12 +206,36 @@ export const updateSong = async (req, res, next) => {
     }
 
     if (audioFile) {
-      await deleteSongAudioMedia(song);
-      const { hlsUrl, audioUrl, duration } =
+      // Upload first: if it fails, the song keeps its current (only) audio.
+      const { audioUrl, duration } =
         await processAndUploadSong(audioFile.tempFilePath);
-      song.hlsUrl = hlsUrl;
+      const oldMedia = {
+        hlsUrl: song.hlsUrl,
+        audioUrl: song.audioUrl,
+        instrumentalUrl: song.instrumentalUrl,
+        instrumentalAudioUrl: song.instrumentalAudioUrl,
+      };
+      song.hlsUrl = undefined;
       song.audioUrl = audioUrl;
       song.duration = duration;
+      // The stem was separated from the old recording.
+      song.instrumentalUrl = undefined;
+      song.instrumentalAudioUrl = null;
+      try {
+        await song.save();
+      } catch (err) {
+        await deleteSongAudioMedia({ audioUrl }).catch(() => {});
+        throw err;
+      }
+      try {
+        await deleteSongAudioMedia(oldMedia);
+        await deleteSongInstrumentalMedia(oldMedia);
+      } catch (err) {
+        console.warn(
+          `[Admin] Old media cleanup failed for ${song._id}:`,
+          err.message,
+        );
+      }
 
       try {
         const audioFeatures = await analyzeAudioFeatures(
@@ -282,7 +305,6 @@ export const deleteSong = async (req, res, next) => {
 
     if (!song) return res.status(404).json({ message: "Song not found." });
 
-    // HLS + m4a (original and instrumental) on Bunny CDN
     await deleteSongAudioMedia(song);
     await deleteSongInstrumentalMedia(song);
 
@@ -1002,11 +1024,14 @@ export const analyzeSongAudio = async (req, res, next) => {
     }
 
     // Получаем аудио файл из Bunny CDN
-    const audioUrl = song.hlsUrl.replace("/master.m3u8", "");
+    const audioUrl = song.audioUrl;
+    if (!audioUrl) {
+      return res.status(400).json({ message: "Song has no audioUrl." });
+    }
     const audioFilePath = path.join(
       process.cwd(),
       "temp",
-      `temp_audio_${songId}.mp3`,
+      `temp_audio_${songId}.m4a`,
     );
 
     try {

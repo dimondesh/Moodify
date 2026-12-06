@@ -124,7 +124,17 @@ function probeWithFfprobe(url) {
   });
 }
 
-/** Resolve duration from a remote HLS URL (for backfill jobs). */
+export async function probeLocalDuration(filePath) {
+  try {
+    const seconds = await probeWithFfprobe(filePath);
+    return seconds ? roundTrackDuration(seconds) : null;
+  } catch (error) {
+    console.warn(`[FFMPEG] ffprobe failed for ${filePath}:`, error.message);
+    return null;
+  }
+}
+
+/** Resolve duration from a remote media URL (HLS playlist or file). */
 export async function probeMediaDuration(mediaUrl) {
   if (!mediaUrl) return null;
 

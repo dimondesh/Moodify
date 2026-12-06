@@ -5,7 +5,7 @@ import path from "path";
 
 /**
  * Send an audio URL to Modal Demucs; write the instrumental (24-bit FLAC) to destPath.
- * @param {string} audioUrl - public HTTPS URL (deemix MP3 on Bunny, or song HLS)
+ * @param {string} audioUrl - public HTTPS URL (deemix MP3 on Bunny, or the song .m4a)
  * @param {string} destPath
  */
 export async function separateInstrumentalFromUrl(audioUrl, destPath) {

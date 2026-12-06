@@ -33,8 +33,6 @@ export interface Song {
   discNumber?: number | null;
   explicit?: boolean;
   images?: ImageVariant[];
-  hlsUrl?: string;
-  instrumentalUrl?: string | null;
   audioUrl?: string | null;
   instrumentalAudioUrl?: string | null;
   canvasUrl?: string;

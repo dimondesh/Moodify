@@ -18,7 +18,6 @@ import { axiosInstance } from "@/lib/axios";
 import toast from "react-hot-toast";
 import { useAuthStore } from "./useAuthStore";
 import { invalidateArtists } from "@/lib/invalidateQueries";
-import { pickM4aUrl } from "@/lib/audioFormat";
 import i18n from "@/lib/i18n";
 import { getLargeCoverUrl } from "@/lib/imageUrl";
 import { getPlaylistDisplayTitle } from "@/lib/entitySection";
@@ -138,49 +137,6 @@ const fetchWithRetry = async (
   throw lastErr instanceof Error ? lastErr : new Error("Failed to fetch");
 };
 
-/** All URLs of one HLS stream (manifests, variants, segments, keys, init maps). */
-const collectHlsAssetUrls = async (
-  hlsUrl: string,
-  signal?: AbortSignal,
-): Promise<string[]> => {
-  const maxDepth = 3;
-  const maxManifests = 25;
-  const visitedManifests = new Set<string>();
-  const assetUrls = new Set<string>();
-  const queue: Array<{ url: string; depth: number }> = [
-    { url: hlsUrl, depth: 0 },
-  ];
-
-  while (queue.length > 0) {
-    const { url, depth } = queue.shift()!;
-    if (visitedManifests.has(url)) continue;
-    visitedManifests.add(url);
-    assetUrls.add(url);
-
-    if (visitedManifests.size > maxManifests) {
-      throw new Error("Too many HLS manifests (possible loop)");
-    }
-    if (depth > maxDepth) continue;
-
-    const resp = await fetchWithRetry(url, { retries: 2, signal });
-    const text = await resp.text();
-    const baseUrl = new URL(url);
-
-    for (const uri of parseM3u8KeyUris(text)) {
-      assetUrls.add(new URL(uri, baseUrl).href);
-    }
-    for (const uri of parseM3u8Uris(text)) {
-      const absolute = new URL(uri, baseUrl).href;
-      assetUrls.add(absolute);
-      if (new URL(absolute).pathname.endsWith(".m3u8")) {
-        queue.push({ url: absolute, depth: depth + 1 });
-      }
-    }
-  }
-
-  return Array.from(assetUrls);
-};
-
 /** Every size variant of an entity's cover (UI uses srcset, any size may be asked). */
 const collectImageUrls = (entity: unknown): string[] => {
   const out = new Set<string>();
@@ -240,7 +196,11 @@ const releaseUrls = (urls: string[]) =>
     else inFlightUrls.delete(u);
   });
 
-type StoredOfflineSong = Song & { offlineAssets?: string[] };
+type StoredOfflineSong = Song & {
+  offlineAssets?: string[];
+  /** Only on pre-m4a (HLS) downloads; used to find their cached segments. */
+  hlsUrl?: string;
+};
 type StoredOfflineItem = {
   _id: string;
   songsData?: StoredOfflineSong[];
@@ -260,7 +220,7 @@ const urlsOfStoredItem = async (
     if (song.offlineAssets?.length) {
       song.offlineAssets.forEach((u) => urls.add(u));
     } else if (song.hlsUrl) {
-      // Legacy download without an asset list: walk the cached manifests.
+      // Oldest HLS download without an asset list: walk the cached manifests.
       urls.add(song.hlsUrl);
       try {
         const queue = [song.hlsUrl];
@@ -702,7 +662,7 @@ export const useOfflineStore = create<OfflineState>()(
             checkCancelled();
             setProgress(5);
 
-            // 1. Resolve full songs (lists often omit hlsUrl) + their HLS asset lists.
+            // 1. Resolve full songs (lists often omit audioUrl); one .m4a each.
             const sourceSongs = serverItemData.songs as Song[];
             const resolvedSongs: StoredOfflineSong[] = new Array(
               sourceSongs.length,
@@ -711,7 +671,7 @@ export const useOfflineStore = create<OfflineState>()(
             await runPool(sourceSongs, 4, async (song, i) => {
               checkCancelled();
               let fullSong: Song = song;
-              if (!fullSong.hlsUrl) {
+              if (!fullSong.audioUrl) {
                 const fullResp = await axiosInstance.get(`/songs/${song._id}`, {
                   signal,
                 });
@@ -724,15 +684,10 @@ export const useOfflineStore = create<OfflineState>()(
                     : fullResp.data.artist,
                 };
               }
-              if (!fullSong.hlsUrl) {
-                throw new Error(`Song ${song._id} has no hlsUrl`);
+              if (!fullSong.audioUrl) {
+                throw new Error(`Song ${song._id} has no audioUrl`);
               }
-              // Spike: one .m4a per track instead of manifest + segments.
-              const m4aUrl = pickM4aUrl(fullSong, false);
-              const offlineAssets = m4aUrl
-                ? [m4aUrl]
-                : await collectHlsAssetUrls(fullSong.hlsUrl, signal);
-              resolvedSongs[i] = { ...fullSong, offlineAssets };
+              resolvedSongs[i] = { ...fullSong, offlineAssets: [fullSong.audioUrl] };
               resolvedCount++;
               setProgress(5 + Math.round((resolvedCount / sourceSongs.length) * 20));
             });

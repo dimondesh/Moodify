@@ -582,7 +582,7 @@ export const createAlbumIngestWorker = () => {
     {
       connection: getRedisConnection(),
       concurrency: 1,
-      // Album deemix + per-track HLS can run 10–40+ min; default 30s lock dies mid-job.
+      // Album deemix + per-track m4a encode can run 10–40+ min; default 30s lock dies mid-job.
       lockDuration: 30 * 60 * 1000,
       stalledInterval: 60 * 1000,
       maxStalledCount: 1,

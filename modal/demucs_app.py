@@ -1,11 +1,11 @@
 """Demucs instrumental separation on Modal (T4).
 
 POST JSON: { "secret": "...", "audio_url": "https://..." }
-(audio_url = deemix MP3 on Bunny, or any ffmpeg-readable URL)
+(audio_url = deemix MP3 on Bunny, the song .m4a, or any ffmpeg-readable URL)
 
 Returns the instrumental as 24-bit FLAC. The chain stays float until the
 final peak limiter so nothing clips, and there is no lossy step here: the
-backend does the single AAC encode for HLS.
+backend does the single AAC encode to .m4a.
 
 Deploy:
   modal deploy modal/demucs_app.py
@@ -61,7 +61,7 @@ def separate(item: dict):
     if not expected or provided != expected:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
-    audio_url = (item or {}).get("audio_url") or (item or {}).get("hls_url")
+    audio_url = (item or {}).get("audio_url")
     if not audio_url or not isinstance(audio_url, str):
         raise HTTPException(status_code=400, detail="audio_url required")
 

@@ -108,7 +108,6 @@ interface PlayerStore {
   autoplayPlayedIds: string[];
   /** Entity context active when autoplay was triggered (for shuffle UI). */
   autoplaySourceContext: PlayerStore["currentPlaybackContext"];
-  /** Play instrumental HLS when available. */
   instrumentalMode: boolean;
   isInstrumentalLoading: boolean;
 
@@ -133,7 +132,7 @@ interface PlayerStore {
   isActiveEntityContext: (type: EntityType, entityId: string) => boolean;
   isCurrentSongFromSmartShuffle: () => boolean;
   initializeQueue: (songs: Song[]) => void;
-  /** Fetches missing hlsUrl/lyrics for the persisted or queue-seeded current track. */
+  /** Fetches missing audioUrl/lyrics for the persisted or queue-seeded current track. */
   hydrateCurrentSong: () => Promise<void>;
   mixSmartShuffleTracksIntoQueue: () => Promise<void>;
   stripSmartShuffleTracksFromQueue: () => void;
@@ -274,13 +273,13 @@ function mergeSongIntoQueueCache(queue: Song[], song: Song): Song[] {
   return [...queue, song];
 }
 
-/** Stay on across skips; break when the next song has no instrumentalUrl (or user toggles off). */
+/** Stay on across skips; break when the next song has no instrumental (or user toggles off). */
 function nextInstrumentalMode(
   wasOn: boolean,
-  song: { instrumentalUrl?: string | null } | null | undefined,
+  song: { instrumentalAudioUrl?: string | null } | null | undefined,
 ): boolean {
   if (!wasOn) return false;
-  return Boolean(song?.instrumentalUrl);
+  return Boolean(song?.instrumentalAudioUrl);
 }
 
 export const usePlayerStore = create<PlayerStore>()(
@@ -321,7 +320,7 @@ export const usePlayerStore = create<PlayerStore>()(
         }
       };
 
-      // Умная функция подгрузки недостающих данных трека (HLS, Canvas, Lyrics)
+      // Умная функция подгрузки недостающих данных трека (audio, Canvas, Lyrics)
       const ensureSongData = async (song: Song): Promise<Song | null> => {
         // Онлайн: догружаем с сервера
         // Оффлайн: пытаемся взять из IndexedDB (songs), иначе возвращаем как есть
@@ -331,14 +330,14 @@ export const usePlayerStore = create<PlayerStore>()(
           return null;
         }
 
-        if (song.hlsUrl && song.lyrics !== undefined) return song;
+        if (song.audioUrl && song.lyrics !== undefined) return song;
 
         if (useOfflineStore.getState().isOffline) {
           try {
             const userId = useAuthStore.getState().user?.id;
             if (!userId) return song;
             const localSong = await getUserItem("songs", song._id, userId);
-            if (localSong?.hlsUrl) return { ...song, ...localSong };
+            if (localSong?.audioUrl) return { ...song, ...localSong };
             return song;
           } catch {
             return song;
@@ -351,12 +350,10 @@ export const usePlayerStore = create<PlayerStore>()(
 
           const completeSong = {
             ...song,
-            hlsUrl: fullData.hlsUrl,
             canvasUrl: fullData.canvasUrl,
             lyrics: fullData.lyrics ?? "",
             genres: fullData.genres,
             moods: fullData.moods,
-            instrumentalUrl: fullData.instrumentalUrl ?? null,
             audioUrl: fullData.audioUrl ?? null,
             instrumentalAudioUrl: fullData.instrumentalAudioUrl ?? null,
             // Если song уже пришёл с populated artist (name), не затираем его
@@ -665,7 +662,7 @@ export const usePlayerStore = create<PlayerStore>()(
 
         // Первоначальный запуск автоплея (первый раз перешли из обычной очереди)
         const firstTrack = await ensureSongData(queueCache[0]);
-        if (!firstTrack?.hlsUrl) {
+        if (!firstTrack?.audioUrl) {
           await pauseAtEntityFirstTrack();
           return;
         }
@@ -909,7 +906,7 @@ export const usePlayerStore = create<PlayerStore>()(
               smartTracks,
             );
 
-            if (!fullSong || !fullSong.hlsUrl) {
+            if (!fullSong || !fullSong.audioUrl) {
               toast.error("Cannot start playback: missing audio file");
               return;
             }
@@ -970,7 +967,7 @@ export const usePlayerStore = create<PlayerStore>()(
           const songToPlay = queueSongs[targetIndexInQueue];
           const fullSong = await ensureSongData(songToPlay);
 
-          if (!fullSong || !fullSong.hlsUrl) {
+          if (!fullSong || !fullSong.audioUrl) {
             console.error(
               "Cannot start playback: missing audio file",
               fullSong,
@@ -1033,9 +1030,9 @@ export const usePlayerStore = create<PlayerStore>()(
           const prevId = get().currentSong?._id;
           const fullSong = await ensureSongData(song);
 
-          if (!fullSong || !fullSong.hlsUrl) {
+          if (!fullSong || !fullSong.audioUrl) {
             console.error(
-              "Song has no hlsUrl, cannot start playback:",
+              "Song has no audioUrl, cannot start playback:",
               fullSong,
             );
             toast.error("Cannot start playback: missing audio file");
@@ -1120,7 +1117,7 @@ export const usePlayerStore = create<PlayerStore>()(
 
         setInstrumentalMode: (enabled) => {
           const song = get().currentSong;
-          if (enabled && !song?.instrumentalUrl) return;
+          if (enabled && !song?.instrumentalAudioUrl) return;
           set({ instrumentalMode: enabled });
         },
 
@@ -1140,7 +1137,7 @@ export const usePlayerStore = create<PlayerStore>()(
             return;
           }
 
-          if (song.instrumentalUrl) {
+          if (song.instrumentalAudioUrl) {
             set({ instrumentalMode: true });
             return;
           }
@@ -1171,11 +1168,10 @@ export const usePlayerStore = create<PlayerStore>()(
               return;
             }
 
-            if (result.status === "ready" && result.instrumentalUrl) {
+            if (result.status === "ready" && result.instrumentalAudioUrl) {
               const updated: Song = {
                 ...get().currentSong!,
-                instrumentalUrl: result.instrumentalUrl,
-                instrumentalAudioUrl: result.instrumentalAudioUrl ?? null,
+                instrumentalAudioUrl: result.instrumentalAudioUrl,
               };
               set({
                 currentSong: updated,
@@ -1208,12 +1204,12 @@ export const usePlayerStore = create<PlayerStore>()(
           const willPlay = !state.isPlaying;
           unlockAudioElement();
 
-          if (willPlay && state.currentSong && !state.currentSong.hlsUrl) {
+          if (willPlay && state.currentSong && !state.currentSong.audioUrl) {
             void get()
               .hydrateCurrentSong()
               .then(() => {
                 const latest = get();
-                if (!latest.currentSong?.hlsUrl) return;
+                if (!latest.currentSong?.audioUrl) return;
                 silentAudioService.play();
                 set({ isPlaying: true });
               });
@@ -1506,7 +1502,7 @@ export const usePlayerStore = create<PlayerStore>()(
             const [nextSong, ...remainingUserQueue] = userQueue;
             const fullNextSong = await ensureSongData(nextSong);
 
-            if (!fullNextSong || !fullNextSong.hlsUrl) {
+            if (!fullNextSong || !fullNextSong.audioUrl) {
               toast.error("Cannot load audio for next song");
               set({ userQueue: remainingUserQueue });
               return;
@@ -1560,7 +1556,7 @@ export const usePlayerStore = create<PlayerStore>()(
                   state.queue,
                   state.queue,
                 );
-                if (fullNextSong?.hlsUrl) {
+                if (fullNextSong?.audioUrl) {
                   resolvedPtr = ptr;
                   break;
                 }
@@ -1703,7 +1699,7 @@ export const usePlayerStore = create<PlayerStore>()(
           const nextSong = queue[nextIndex];
           const fullNextSong = await ensureSongData(nextSong);
 
-          if (!fullNextSong || !fullNextSong.hlsUrl) {
+          if (!fullNextSong || !fullNextSong.audioUrl) {
             toast.error("Cannot load audio for next song");
             return;
           }
@@ -1782,7 +1778,7 @@ export const usePlayerStore = create<PlayerStore>()(
                   queue,
                   queue,
                 );
-                if (fullPrevSong?.hlsUrl) {
+                if (fullPrevSong?.audioUrl) {
                   resolvedPtr = ptr;
                   break;
                 }
@@ -1875,7 +1871,7 @@ export const usePlayerStore = create<PlayerStore>()(
           const prevSong = queue[prevIndex];
           const fullPrevSong = await ensureSongData(prevSong);
 
-          if (!fullPrevSong || !fullPrevSong.hlsUrl) {
+          if (!fullPrevSong || !fullPrevSong.audioUrl) {
             toast.error("Cannot load audio for previous song");
             return;
           }

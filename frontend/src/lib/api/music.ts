@@ -157,8 +157,7 @@ export type InstrumentalStatus = "none" | "pending" | "ready" | "failed";
 
 export interface InstrumentalResponse {
   status: InstrumentalStatus;
-  instrumentalUrl: string | null;
-  instrumentalAudioUrl?: string | null;
+  instrumentalAudioUrl: string | null;
   error?: string | null;
 }
 

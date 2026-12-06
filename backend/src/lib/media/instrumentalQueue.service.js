@@ -77,7 +77,7 @@ export const enqueueInstrumentalJob = async (songId) => {
 };
 
 /**
- * Prefer deemix MP3 staged on Bunny; fall back to song HLS if deemix misses,
+ * Prefer deemix MP3 staged on Bunny; fall back to the song m4a if deemix misses,
  * including when Deezer only has a version whose duration differs from ours.
  * @returns {Promise<{ audioUrl: string, deemixJobRoot: string|null, tempBunnyPath: string|null }>}
  */
@@ -108,16 +108,16 @@ const resolveSourceAudio = async (song, songId, artistName) => {
     }
   } catch (err) {
     console.warn(
-      `[instrumentalQueue] Deemix failed ${songId}, HLS fallback:`,
+      `[instrumentalQueue] Deemix failed ${songId}, m4a fallback:`,
       err.message,
     );
-    if (!song.hlsUrl) {
+    if (!song.audioUrl) {
       throw new Error(
-        `Deemix failed and song has no hlsUrl: ${err.message}`,
+        `Deemix failed and song has no audioUrl: ${err.message}`,
       );
     }
     return {
-      audioUrl: song.hlsUrl,
+      audioUrl: song.audioUrl,
       deemixJobRoot: null,
       tempBunnyPath: null,
     };
@@ -136,8 +136,8 @@ export const createInstrumentalWorker = () => {
       const song = await Song.findById(songId).populate("artist", "name");
       if (!song) throw new Error(`Song ${songId} not found`);
 
-      if (song.instrumentalUrl) {
-        return { skipped: true, instrumentalUrl: song.instrumentalUrl };
+      if (song.instrumentalAudioUrl) {
+        return { skipped: true, instrumentalAudioUrl: song.instrumentalAudioUrl };
       }
 
       const artistName = Array.isArray(song.artist)
@@ -157,13 +157,12 @@ export const createInstrumentalWorker = () => {
         console.log(`[instrumentalQueue] Modal demucs for ${songId}`);
         await separateInstrumentalFromUrl(source.audioUrl, outFlac);
         // Modal returns lossless FLAC: this is the stem's only lossy encode.
-        const { hlsUrl, audioUrl } = await processAndUploadSong(outFlac);
+        const { audioUrl } = await processAndUploadSong(outFlac);
 
         await Song.findByIdAndUpdate(songId, {
-          instrumentalUrl: hlsUrl,
           instrumentalAudioUrl: audioUrl,
         });
-        return { instrumentalUrl: hlsUrl, instrumentalAudioUrl: audioUrl };
+        return { instrumentalAudioUrl: audioUrl };
       } finally {
         await fs.rm(outFlac, { force: true }).catch(() => {});
         if (deemixJobRoot) await cleanupDeemixJob(deemixJobRoot);

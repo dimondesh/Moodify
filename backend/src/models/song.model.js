@@ -52,16 +52,13 @@ const songSchema = new mongoose.Schema(
     },
     hlsUrl: {
       type: String,
-      required: true,
     },
-    /** Bunny HLS URL for Demucs instrumental stem (lazy-generated). */
     instrumentalUrl: {
       type: String,
-      default: null,
     },
     audioUrl: {
       type: String,
-      default: null,
+      required: true,
     },
     instrumentalAudioUrl: {
       type: String,

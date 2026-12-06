@@ -1,5 +1,4 @@
 import { useEffect, useRef, useCallback } from "react";
-import Hls from "hls.js";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import {
   webAudioService,
@@ -13,7 +12,6 @@ import { axiosInstance } from "@/lib/axios";
 import { invalidateListenHistory } from "@/lib/invalidateQueries";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { notifyNetworkFailure } from "@/lib/connectivity";
-import { pickM4aUrl } from "@/lib/audioFormat";
 import { OFFLINE_MEDIA_CACHE } from "@/lib/offlineCacheNames";
 import toast from "react-hot-toast";
 import i18n from "@/lib/i18n";
@@ -27,10 +25,6 @@ const iosNativePlayback = isIosDevice();
 const END_TOLERANCE_SEC = 0.25;
 const STALL_NEAR_END_SEC = 2;
 const STALL_TIMEOUT_MS = 1500;
-
-function canPlayNativeHls(audio: HTMLAudioElement): boolean {
-  return Boolean(audio.canPlayType("application/vnd.apple.mpegurl"));
-}
 
 function getEffectiveDuration(
   audio: HTMLAudioElement,
@@ -66,12 +60,6 @@ function isAtEndOfTrack(
   return false;
 }
 
-function destroyHls(hlsRef: { current: Hls | null }) {
-  if (!hlsRef.current) return;
-  hlsRef.current.destroy();
-  hlsRef.current = null;
-}
-
 type BlobSource = { url: string; src: string };
 
 function revokeBlobSource(ref: { current: BlobSource | null }) {
@@ -97,7 +85,7 @@ async function readOfflineAudioBlob(url: string): Promise<Blob | null> {
   }
 }
 
-/** Source reload (HLS/src swap) resets HTMLMediaElement.playbackRate to 1. */
+/** Source reload (src swap) resets HTMLMediaElement.playbackRate to 1. */
 function applyPlaybackRate(audio: HTMLAudioElement) {
   const { playbackRateEnabled, playbackRatePreset, playbackRate } =
     useAudioSettingsStore.getState();
@@ -113,7 +101,6 @@ function applyPlaybackRate(audio: HTMLAudioElement) {
 
 const AudioPlayer = () => {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const hlsRef = useRef<Hls | null>(null);
   /** Object URL of a downloaded .m4a currently on the element (offline). */
   const blobSourceRef = useRef<BlobSource | null>(null);
   /**
@@ -143,14 +130,10 @@ const AudioPlayer = () => {
   const lastPlaybackProgressAtRef = useRef(Date.now());
   /** Suppress element→store sync while we drive play/pause from the store. */
   const appDrivenRef = useRef(false);
-  /** True while a new HLS/src load is in flight — ignore spurious pause events. */
+  /** True while a new src load is in flight — ignore spurious pause events. */
   const sourceLoadingRef = useRef(false);
 
   const songId = usePlayerStore((s) => s.currentSong?._id ?? null);
-  const hlsUrl = usePlayerStore((s) => s.currentSong?.hlsUrl ?? null);
-  const instrumentalUrl = usePlayerStore(
-    (s) => s.currentSong?.instrumentalUrl ?? null,
-  );
   const audioUrl = usePlayerStore((s) => s.currentSong?.audioUrl ?? null);
   const instrumentalAudioUrl = usePlayerStore(
     (s) => s.currentSong?.instrumentalAudioUrl ?? null,
@@ -280,7 +263,7 @@ const AudioPlayer = () => {
     const songChanged = audioEl.dataset.moodifySongId !== (songId ?? "");
     if (songChanged) {
       // Chain break: sticky instrumental ends when the new track has no stem.
-      if (instrumentalMode && !instrumentalUrl) {
+      if (instrumentalMode && !instrumentalAudioUrl) {
         setInstrumentalMode(false);
       }
       listenRecordedRef.current = false;
@@ -293,16 +276,12 @@ const AudioPlayer = () => {
     // Prefer instrumental whenever mode is on and URL exists (including track skips).
     // Offline: instrumentals aren't downloaded, always play the original.
     const useInstrumental =
-      !isOffline && instrumentalMode && Boolean(instrumentalUrl);
-    const hlsEffectiveUrl = useInstrumental ? instrumentalUrl : hlsUrl;
-    // Spike: single-file .m4a behind a flag (lib/audioFormat.ts).
-    const m4aUrl = pickM4aUrl({ audioUrl, instrumentalAudioUrl }, useInstrumental);
-    const effectiveUrl = m4aUrl ?? hlsEffectiveUrl;
+      !isOffline && instrumentalMode && Boolean(instrumentalAudioUrl);
+    const m4aUrl = useInstrumental ? instrumentalAudioUrl : audioUrl;
 
-    if (!songId || !effectiveUrl) {
+    if (!songId || !m4aUrl) {
       loadGenRef.current += 1;
       sourceLoadingRef.current = false;
-      destroyHls(hlsRef);
       revokeBlobSource(blobSourceRef);
       audioEl.removeAttribute("src");
       audioEl.removeAttribute("data-moodify-url");
@@ -316,7 +295,7 @@ const AudioPlayer = () => {
     // network stream). Cache vs network is decided once, when a source starts;
     // never switched mid-track (e.g. when isOffline flips).
     const prevUrl = audioEl.dataset.moodifyUrl ?? "";
-    if (!songChanged && prevUrl === effectiveUrl) {
+    if (!songChanged && prevUrl === m4aUrl) {
       return;
     }
 
@@ -325,10 +304,8 @@ const AudioPlayer = () => {
     m4aStopReasonRef.current = null;
 
     audioEl.dataset.moodifySongId = songId;
-    audioEl.dataset.moodifyUrl = effectiveUrl;
+    audioEl.dataset.moodifyUrl = m4aUrl;
     sourceLoadingRef.current = true;
-
-    destroyHls(hlsRef);
 
     const afterReady = () => {
       if (pendingReadyRef.current === afterReady) pendingReadyRef.current = null;
@@ -366,77 +343,6 @@ const AudioPlayer = () => {
       audioEl.addEventListener("loadedmetadata", afterReady, { once: true });
     };
 
-    const loadHls = (url: string) => {
-      revokeBlobSource(blobSourceRef);
-      audioEl.dataset.moodifyKind = "hls";
-      // iOS native HLS (AVFoundation) can bypass the service worker, so
-      // downloaded tracks would not play offline. Offline we use hls.js
-      // (ManagedMediaSource, iOS 17.1+), whose XHRs the SW serves from cache.
-      const offlineMse = isOffline && Hls.isSupported();
-      const preferNative =
-        (iosNativePlayback || !Hls.isSupported()) &&
-        !offlineMse &&
-        canPlayNativeHls(audioEl);
-
-      if (preferNative || !Hls.isSupported()) {
-        loadPlainSrc(url);
-        return;
-      }
-
-      // ManagedMediaSource on iOS 17+ requires this for stable MSE + AirPlay picker
-      if ("disableRemotePlayback" in audioEl) {
-        (audioEl as HTMLAudioElement & { disableRemotePlayback: boolean })
-          .disableRemotePlayback = true;
-      }
-      const hls = new Hls(
-        offlineMse
-          ? {
-              // Local cache: buffer the whole track at once so playback keeps
-              // going with the screen locked / app in background.
-              maxBufferLength: 600,
-              maxMaxBufferLength: 600,
-              backBufferLength: 30,
-            }
-          : undefined,
-      );
-      hlsRef.current = hls;
-      hls.loadSource(url);
-      hls.attachMedia(audioEl);
-
-      hls.on(Hls.Events.MANIFEST_PARSED, afterReady);
-      hls.on(Hls.Events.MEDIA_ENDED, () => {
-        if (loadGen !== loadGenRef.current) return;
-        handleTrackEnd(audioEl);
-      });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (loadGen !== loadGenRef.current) return;
-        // Non-fatal load errors/timeouts (hls.js still retrying) or a buffer
-        // stall: check connectivity now instead of after all retries (~20 s).
-        if (
-          data.type === Hls.ErrorTypes.NETWORK_ERROR ||
-          data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR
-        ) {
-          notifyNetworkFailure();
-        }
-        if (!data.fatal) return;
-        console.error("HLS Fatal Error:", data.details);
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          // Lost connection mid-stream: confirm and switch to offline mode now.
-          notifyNetworkFailure();
-          hls.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls.recoverMediaError();
-        } else {
-          usePlayerStore.setState({ isPlaying: false });
-        }
-      });
-    };
-
-    if (!m4aUrl) {
-      loadHls(effectiveUrl);
-      return;
-    }
-
     const loadNetworkM4a = () => {
       revokeBlobSource(blobSourceRef);
       audioEl.dataset.moodifyKind = "m4a";
@@ -450,8 +356,7 @@ const AudioPlayer = () => {
     }
 
     // Downloaded = the .m4a is in the downloads cache. Then the track starts
-    // from a blob of that file, online too (HLS gets the same from the service
-    // worker, cache first): no traffic, and no dependency on the downloads
+    // from a blob of that file, online too: no traffic, and no dependency on the downloads
     // list being loaded yet. Works without the SW (Chrome, Firefox, Safari/iOS).
     //
     // New track: drop the previous source now, before the async cache read,
@@ -473,9 +378,9 @@ const AudioPlayer = () => {
         loadPlainSrc(blobSourceRef.current.src);
         return;
       }
-      // No m4a in the cache (not downloaded, or an older HLS download).
-      // Online: stream it. No HLS fallback: old downloads are re-downloaded
-      // after Settings → Clear All Downloads.
+      // No m4a in the cache (not downloaded, or a pre-m4a HLS download).
+      // Online: stream it. Old HLS downloads are not played: they need a
+      // re-download (Settings → Clear All Downloads, then download again).
       if (!isOffline) {
         loadNetworkM4a();
         return;
@@ -487,7 +392,7 @@ const AudioPlayer = () => {
       audioEl.removeAttribute("src");
       delete audioEl.dataset.moodifyKind;
       audioEl.load();
-      // Listed as downloaded but no m4a: an older HLS download.
+      // Listed as downloaded but no m4a: a pre-m4a HLS download.
       m4aStopReasonRef.current = useOfflineStore
         .getState()
         .actions.isSongDownloaded(songId)
@@ -500,8 +405,6 @@ const AudioPlayer = () => {
     });
   }, [
     songId,
-    hlsUrl,
-    instrumentalUrl,
     audioUrl,
     instrumentalAudioUrl,
     instrumentalMode,
@@ -511,7 +414,7 @@ const AudioPlayer = () => {
   ]);
 
   // m4a over the network: Chrome rides out short drops by itself, but a long
-  // one ends in an error (HLS has hls.js retries). Reload the same URL and
+  // one ends in an error. Reload the same URL and
   // seek back. A drop before metadata is reported as MEDIA_ERR_SRC_NOT_SUPPORTED,
   // so for that code probe the URL first to tell "offline" from a bad file.
   useEffect(() => {
@@ -694,7 +597,6 @@ const AudioPlayer = () => {
   }, []);
 
   // Playback waiting for data (buffer ran out): maybe the network is gone.
-  // Covers native HLS (iOS) where hls.js events don't exist.
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -709,11 +611,9 @@ const AudioPlayer = () => {
     };
   }, []);
 
-  // Cleanup hls on unmount
   useEffect(() => {
     return () => {
       loadGenRef.current += 1;
-      destroyHls(hlsRef);
       revokeBlobSource(blobSourceRef);
     };
   }, []);

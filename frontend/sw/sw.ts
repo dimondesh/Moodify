@@ -7,11 +7,13 @@
  *   ever expires. Before, they shared the streaming cache and Workbox
  *   expiration (maxEntries / maxAgeSeconds by `Date` header) evicted them.
  * - Opaque (status 0) responses are never stored. A cached opaque response
- *   served to a CORS request (hls.js XHR, fetch) is a network error
+ *   served to a CORS request (fetch) is a network error
  *   ("response served by service worker is opaque").
  * - Lookups use ignoreVary: CDN `Vary: Origin` made <img> (no Origin header)
  *   miss entries stored by fetch()/XHR, especially in Safari.
- * - Range requests get a 206 sliced from the cached body (Safari media).
+ * - Range requests get a 206 sliced from the cached body.
+ * - Audio (.m4a) is not routed here: the player streams it straight from the
+ *   CDN and reads downloads from OFFLINE_MEDIA_CACHE itself (as a blob).
  */
 import {
   precacheAndRoute,
@@ -25,10 +27,9 @@ import { createPartialResponse } from "workbox-range-requests";
 import {
   OFFLINE_MEDIA_CACHE,
   LEGACY_HLS_CACHE,
-  STREAM_HLS_CACHE,
+  LEGACY_STREAM_HLS_CACHE,
   IMAGE_CACHE,
   LEGACY_IMAGE_CACHE,
-  isHlsAssetPath,
 } from "../src/lib/offlineCacheNames";
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -42,15 +43,15 @@ clientsClaim();
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.delete(LEGACY_STREAM_HLS_CACHE).catch(() => false));
+});
+
 // SPA: every navigation gets the precached shell, online or offline.
 registerRoute(new NavigationRoute(createHandlerBoundToURL("/index.html")));
 
 const MATCH_OPTS: CacheQueryOptions = { ignoreVary: true };
 
-const streamExpiration = new CacheExpiration(STREAM_HLS_CACHE, {
-  maxEntries: 3000,
-  maxAgeSeconds: 14 * 24 * 60 * 60,
-});
 const imageExpiration = new CacheExpiration(IMAGE_CACHE, {
   maxEntries: 1500,
   maxAgeSeconds: 30 * 24 * 60 * 60,
@@ -70,8 +71,8 @@ async function matchIn(
 
 /**
  * First hit across caches. Opaque entries (legacy caches stored some) are only
- * usable by no-cors requests (<img>); handing one to a cors request (hls.js,
- * fetch) is a network error, so skip them there.
+ * usable by no-cors requests (<img>); handing one to a cors request (fetch)
+ * is a network error, so skip them there.
  */
 async function matchFirst(
   cacheNames: string[],
@@ -153,49 +154,39 @@ async function respond(request: Request, hit: Response): Promise<Response> {
   return hit;
 }
 
-async function handleMedia(
-  event: FetchEvent,
-  kind: "hls" | "image",
-): Promise<Response> {
+async function handleImage(event: FetchEvent): Promise<Response> {
   const { request } = event;
   const url = request.url;
-  const readCaches =
-    kind === "hls"
-      ? [OFFLINE_MEDIA_CACHE, LEGACY_HLS_CACHE, STREAM_HLS_CACHE]
-      : // LEGACY_IMAGE_CACHE: covers of downloads made before the SW rewrite.
-        [OFFLINE_MEDIA_CACHE, IMAGE_CACHE, LEGACY_IMAGE_CACHE, LEGACY_HLS_CACHE];
+  // LEGACY_*: covers of downloads made before the SW rewrite / the m4a switch.
+  const readCaches = [
+    OFFLINE_MEDIA_CACHE,
+    IMAGE_CACHE,
+    LEGACY_IMAGE_CACHE,
+    LEGACY_HLS_CACHE,
+  ];
 
   const hit = await matchFirst(readCaches, url, request.mode);
-  if (hit) {
-    if (kind === "hls" && (await caches.has(STREAM_HLS_CACHE))) {
-      event.waitUntil(streamExpiration.updateTimestamp(url).catch(() => {}));
-    }
-    return respond(request, hit);
-  }
+  if (hit) return respond(request, hit);
 
   try {
     const { response, cacheable } = await fetchCacheable(request);
     if (cacheable && !request.headers.has("range")) {
-      const cacheName = kind === "hls" ? STREAM_HLS_CACHE : IMAGE_CACHE;
-      const expiration = kind === "hls" ? streamExpiration : imageExpiration;
       const copy = response.clone();
       event.waitUntil(
         (async () => {
-          const cache = await caches.open(cacheName);
+          const cache = await caches.open(IMAGE_CACHE);
           await cache.put(url, copy);
-          await expiration.updateTimestamp(url);
-          await expiration.expireEntries();
+          await imageExpiration.updateTimestamp(url);
+          await imageExpiration.expireEntries();
         })().catch(() => {}),
       );
     }
     return response;
   } catch (err) {
     event.waitUntil(reportNetworkFailure(event.clientId));
-    if (kind === "image") {
-      for (const alt of sizeVariants(url)) {
-        const altHit = await matchFirst(readCaches, alt, request.mode);
-        if (altHit) return altHit;
-      }
+    for (const alt of sizeVariants(url)) {
+      const altHit = await matchFirst(readCaches, alt, request.mode);
+      if (altHit) return altHit;
     }
     throw err;
   }
@@ -205,8 +196,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   // Downloader / connectivity probes (fetch with cache: "no-store"): straight
-  // to the network. Otherwise every downloaded segment was also copied into
-  // the streaming cache and occupied storage twice.
+  // to the network.
   if (request.cache === "no-store") return;
   let url: URL;
   try {
@@ -216,11 +206,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return;
 
-  if (isHlsAssetPath(url.pathname) && url.origin !== self.location.origin) {
-    event.respondWith(handleMedia(event, "hls"));
-    return;
-  }
   if (request.destination === "image" && url.origin !== self.location.origin) {
-    event.respondWith(handleMedia(event, "image"));
+    event.respondWith(handleImage(event));
   }
 });
