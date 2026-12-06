@@ -16,7 +16,7 @@
 
 ## Overview
 
-**Moodify Music** is a production-grade streaming app built with **React**, **Express**, and **HLS.js**. It combines catalog browsing, a personalized home feed, smart playlists, offline playback, and a social layer inspired by Spotify Friend Activity — all optimized for performance and mobile use.
+**Moodify Music** is a production-grade streaming app built with **React** and **Express**, streaming one `.m4a` per track from a CDN. It combines catalog browsing, a personalized home feed, smart playlists, offline playback, and a social layer inspired by Spotify Friend Activity — all optimized for performance and mobile use.
 
 The repository is a monorepo:
 
@@ -33,7 +33,7 @@ The repository is a monorepo:
 
 ### Playback
 
-- **Adaptive HLS streaming** via `hls.js` and CDN-hosted segments
+- **Single-file streaming** — one AAC `.m4a` per track, played by `<audio>` over HTTP Range from the CDN
 - **Queue management** — user queue, drag-and-drop reorder, repeat/shuffle, smart shuffle for large playlists
 - **Web Audio effects** — 6-band parametric EQ with presets, convolution reverb, loudness normalization, playback speed
 - **Waveform analyzer** — real-time oscilloscope-style visualization
@@ -56,7 +56,7 @@ The repository is a monorepo:
 
 ### Offline & Privacy
 
-- **Offline mode** — download albums and playlists to IndexedDB; HLS segments and covers cached by the Service Worker
+- **Offline mode** — download albums and playlists to IndexedDB; tracks (`.m4a`) and covers kept in Cache Storage
 - **Anonymous mode** — hides you from friend activity and skips listen-history recording
 - **PWA** — installable app with Workbox runtime caching
 
@@ -64,7 +64,7 @@ The repository is a monorepo:
 
 - **Authentication** — email/password with verification codes (Resend), Google OAuth, password reset
 - **Internationalization** — English, Russian, and Ukrainian (`i18next`)
-- **Admin API** — album/song upload, HLS transcoding pipeline, catalog maintenance
+- **Admin API** — album/song upload, AAC/m4a encoding pipeline, catalog maintenance
 
 ---
 
@@ -76,7 +76,7 @@ The repository is a monorepo:
 - Tailwind CSS 4, Radix UI / shadcn-style components
 - Zustand (player, auth, offline, chat, UI state)
 - TanStack React Query (server data)
-- HLS.js, Web Audio API
+- HTML `<audio>` (m4a over HTTP Range), Web Audio API
 - Socket.IO client, i18next
 - vite-plugin-pwa + Workbox
 
@@ -87,7 +87,7 @@ The repository is a monorepo:
 - Socket.IO (chat + friend activity)
 - JWT sessions, bcrypt, Resend
 - FFmpeg / fluent-ffmpeg for media processing
-- Bunny CDN for HLS delivery and image variants
+- Bunny CDN for audio (.m4a) delivery and image variants
 - Google Gemini (playlist locale translation, AI helpers)
 - Spotify API (optional — mainly admin album import metadata and cover art)
 
@@ -104,7 +104,7 @@ The repository is a monorepo:
 flowchart TB
   subgraph client [Frontend PWA]
     React[React + Zustand + React Query]
-    HLS[HLS.js Player]
+    Player[Audio Player m4a]
     SW[Service Worker / IndexedDB]
   end
 
@@ -127,7 +127,7 @@ flowchart TB
 
   React --> Express
   React --> Socket
-  HLS --> CDN
+  Player --> CDN
   SW --> CDN
   Express --> Mongo
   Express --> Redis

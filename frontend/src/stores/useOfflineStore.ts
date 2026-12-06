@@ -84,26 +84,6 @@ const requestPersistentStorage = async () => {
   }
 };
 
-const parseM3u8KeyUris = (manifestText: string): string[] => {
-  const out: string[] = [];
-  // #EXT-X-KEY:METHOD=AES-128,URI="key.key",IV=0x... / #EXT-X-MAP:URI="init.mp4"
-  const re = /#EXT-X-(?:KEY|MAP|SESSION-KEY):.*?URI="([^"]+)"/g;
-  for (;;) {
-    const m = re.exec(manifestText);
-    if (!m) break;
-    out.push(m[1]);
-  }
-  return out;
-};
-
-const parseM3u8Uris = (manifestText: string): string[] => {
-  return manifestText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .filter((l) => !l.startsWith("#"));
-};
-
 const fetchWithRetry = async (
   url: string,
   opts?: { retries?: number; backoffMs?: number; signal?: AbortSignal },
@@ -196,11 +176,7 @@ const releaseUrls = (urls: string[]) =>
     else inFlightUrls.delete(u);
   });
 
-type StoredOfflineSong = Song & {
-  offlineAssets?: string[];
-  /** Only on pre-m4a (HLS) downloads; used to find their cached segments. */
-  hlsUrl?: string;
-};
+type StoredOfflineSong = Song & { offlineAssets?: string[] };
 type StoredOfflineItem = {
   _id: string;
   songsData?: StoredOfflineSong[];
@@ -219,29 +195,6 @@ const urlsOfStoredItem = async (
     const urls = new Set<string>(collectImageUrls(song));
     if (song.offlineAssets?.length) {
       song.offlineAssets.forEach((u) => urls.add(u));
-    } else if (song.hlsUrl) {
-      // Oldest HLS download without an asset list: walk the cached manifests.
-      urls.add(song.hlsUrl);
-      try {
-        const queue = [song.hlsUrl];
-        const seen = new Set<string>();
-        while (queue.length) {
-          const m = queue.shift()!;
-          if (seen.has(m)) continue;
-          seen.add(m);
-          const resp =
-            (await caches.match(m, { ignoreVary: true })) ?? null;
-          if (!resp) continue;
-          const text = await resp.text();
-          for (const uri of [...parseM3u8Uris(text), ...parseM3u8KeyUris(text)]) {
-            const abs = new URL(uri, m).href;
-            urls.add(abs);
-            if (new URL(abs).pathname.endsWith(".m3u8")) queue.push(abs);
-          }
-        }
-      } catch {
-        // best effort
-      }
     }
     bySong.set(song._id, urls);
   }

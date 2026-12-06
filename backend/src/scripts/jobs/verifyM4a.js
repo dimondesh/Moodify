@@ -48,7 +48,7 @@ async function main() {
   }
   await mongoose.connect(uri);
 
-  const withAudio = { hlsUrl: { $type: "string", $ne: "" } };
+  const withAudio = {};
   const total = await Song.countDocuments(withAudio);
   const missing = await Song.find({
     ...withAudio,

@@ -210,16 +210,12 @@ export const updateSong = async (req, res, next) => {
       const { audioUrl, duration } =
         await processAndUploadSong(audioFile.tempFilePath);
       const oldMedia = {
-        hlsUrl: song.hlsUrl,
         audioUrl: song.audioUrl,
-        instrumentalUrl: song.instrumentalUrl,
         instrumentalAudioUrl: song.instrumentalAudioUrl,
       };
-      song.hlsUrl = undefined;
       song.audioUrl = audioUrl;
       song.duration = duration;
       // The stem was separated from the old recording.
-      song.instrumentalUrl = undefined;
       song.instrumentalAudioUrl = null;
       try {
         await song.save();

@@ -1,5 +1,5 @@
 /**
- * Guards the m4a migration's Deezer title match (backfill-m4a): feat/remaster
+ * Guards the Deezer title match used by deemix downloads: feat/remaster
  * spelling must not matter, version tags must.
  *
  *   cd backend && node src/lib/integrations/trackTitleKey.selfcheck.js

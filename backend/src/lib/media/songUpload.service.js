@@ -7,21 +7,7 @@ import {
   deleteFromBunny,
   getPathFromUrl,
 } from "./bunny.service.js";
-import {
-  encodeToM4a,
-  probeLocalDuration,
-  roundTrackDuration,
-} from "./ffmpeg.service.js";
-
-/**
- * Legacy HLS dir and m4a share one id: songs/hls/<id>/ ↔ songs/audio/<id>.m4a.
- * Only the m4a backfill / HLS removal scripts need this.
- */
-export const m4aRemotePathForHlsUrl = (hlsUrl) => {
-  const hlsPath = getPathFromUrl(hlsUrl);
-  const m = hlsPath?.match(/^songs\/hls\/([^/]+)\/master\.m3u8$/);
-  return m ? `songs/audio/${m[1]}.m4a` : null;
-};
+import { encodeToM4a, roundTrackDuration } from "./ffmpeg.service.js";
 
 export const bunnyUrlForPath = (remotePath) =>
   `https://${process.env.BUNNY_PULL_ZONE_HOSTNAME}/${remotePath}`;
@@ -36,11 +22,9 @@ export const processAndUploadSong = async (audioFilePath, options = {}) => {
     const m4aPath = path.join(workDir, "audio.m4a");
     await encodeToM4a(audioFilePath, m4aPath, options);
 
-    let duration = await probeLocalDuration(m4aPath);
-    if (!duration) {
-      const metadata = await mm.parseFile(audioFilePath);
-      duration = roundTrackDuration(metadata.format.duration || 0);
-    }
+    const { format } = await mm.parseFile(m4aPath, { duration: true });
+    const duration = roundTrackDuration(format.duration || 0);
+    if (!duration) throw new Error("Could not read duration of the encoded m4a");
 
     const audioRemotePath = audioRemotePathForId(mediaId);
     await putFileToBunny(m4aPath, audioRemotePath, "audio/mp4");
@@ -59,15 +43,6 @@ export const processAndUploadSong = async (audioFilePath, options = {}) => {
   }
 };
 
-/** Delete an HLS rendition (master.m3u8 + its directory of segments). */
-export const deleteHlsByUrl = async (hlsUrl) => {
-  const hlsPath = getPathFromUrl(hlsUrl);
-  if (!hlsPath) return;
-  await deleteFromBunny(hlsPath);
-  const hlsDir = hlsPath.replace(/\/master\.m3u8$/, "");
-  if (hlsDir && hlsDir !== hlsPath) await deleteFromBunny(`${hlsDir}/`);
-};
-
 /** Delete a single CDN file (e.g. .m4a) by its pull-zone URL. */
 export const deleteFileByUrl = async (url) => {
   const remotePath = getPathFromUrl(url);
@@ -75,12 +50,10 @@ export const deleteFileByUrl = async (url) => {
 };
 
 export const deleteSongAudioMedia = async (song) => {
-  if (song?.hlsUrl) await deleteHlsByUrl(song.hlsUrl);
   if (song?.audioUrl) await deleteFileByUrl(song.audioUrl);
 };
 
 export const deleteSongInstrumentalMedia = async (song) => {
-  if (song?.instrumentalUrl) await deleteHlsByUrl(song.instrumentalUrl);
   if (song?.instrumentalAudioUrl) {
     await deleteFileByUrl(song.instrumentalAudioUrl);
   }

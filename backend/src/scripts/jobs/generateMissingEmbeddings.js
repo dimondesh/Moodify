@@ -57,8 +57,8 @@ async function getEmbedding(filePath) {
   return response.data.embedding;
 }
 
-async function downloadHlsAndMerge(hlsUrl, tempPath) {
-  const command = `ffmpeg -y -i "${hlsUrl}" -c:a libmp3lame -q:a 2 "${tempPath}"`;
+async function downloadAudio(audioUrl, tempPath) {
+  const command = `ffmpeg -y -i "${audioUrl}" -c:a libmp3lame -q:a 2 "${tempPath}"`;
   await execPromise(command);
 }
 
@@ -88,8 +88,8 @@ async function runEmbeddingMigration() {
     let updatedCount = 0;
 
     for (const song of songs) {
-      if (!song.hlsUrl) {
-        console.warn(`[embed] Skip ${song._id}: no hlsUrl`);
+      if (!song.audioUrl) {
+        console.warn(`[embed] Skip ${song._id}: no audioUrl`);
         continue;
       }
 
@@ -97,8 +97,8 @@ async function runEmbeddingMigration() {
       const tempFilePath = path.join(tempDir, `embed_${song._id}.mp3`);
 
       try {
-        console.log("[embed] Downloading HLS...");
-        await downloadHlsAndMerge(song.hlsUrl, tempFilePath);
+        console.log("[embed] Downloading audio...");
+        await downloadAudio(song.audioUrl, tempFilePath);
 
         console.log("[embed] Sending to embedding service...");
         const embeddingVector = await getEmbedding(tempFilePath);

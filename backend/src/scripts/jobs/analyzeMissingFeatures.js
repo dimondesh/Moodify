@@ -65,8 +65,8 @@ async function analyzeAudio(filePath) {
   return response.data;
 }
 
-async function downloadHlsAndMerge(hlsUrl, tempPath) {
-  const command = `ffmpeg -y -i "${hlsUrl}" -c:a libmp3lame -q:a 2 "${tempPath}"`;
+async function downloadAudio(audioUrl, tempPath) {
+  const command = `ffmpeg -y -i "${audioUrl}" -c:a libmp3lame -q:a 2 "${tempPath}"`;
   await execPromise(command);
 }
 
@@ -95,8 +95,8 @@ async function runAnalysisMigration() {
     let updatedCount = 0;
 
     for (const song of songs) {
-      if (!song.hlsUrl) {
-        console.warn(`[analyze] Skip ${song._id}: no hlsUrl`);
+      if (!song.audioUrl) {
+        console.warn(`[analyze] Skip ${song._id}: no audioUrl`);
         continue;
       }
 
@@ -104,9 +104,9 @@ async function runAnalysisMigration() {
       const tempFilePath = path.join(tempDir, `${song._id}.mp3`);
 
       try {
-        // 1. Скачиваем HLS поток и склеиваем в один файл
-        console.log("[analyze] Downloading HLS...");
-        await downloadHlsAndMerge(song.hlsUrl, tempFilePath);
+        // 1. Скачиваем m4a и перекодируем в mp3 для анализатора
+        console.log("[analyze] Downloading audio...");
+        await downloadAudio(song.audioUrl, tempFilePath);
 
         // 2. Отправляем в Python-анализатор
         console.log("[analyze] Sending to analyzer...");
