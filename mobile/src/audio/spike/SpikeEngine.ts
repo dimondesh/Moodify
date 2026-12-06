@@ -73,6 +73,13 @@ export class Deck {
   private label: string | undefined;
   /** Position sampled from JS; on END_OF_STREAM the native currentTime jumps to duration. */
   private lastPos = 0;
+  /**
+   * seekToTime() is applied by the decoder thread a moment later; until then
+   * currentTime still reports the old position and every slider (in-app,
+   * Control Center, lock screen) flickers back. Report the target meanwhile.
+   */
+  private seekTarget: number | null = null;
+  private seekAt = 0;
   private sampler: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private recoverDeadline = 0;
@@ -103,6 +110,7 @@ export class Deck {
 
   private open(source: string | ArrayBuffer, label?: string) {
     this.unload();
+    this.seekTarget = null;
     this.source = source;
     this.label = label;
     this.url = label ?? (typeof source === 'string' ? source : `memory:${source.byteLength}`);
@@ -217,7 +225,12 @@ export class Deck {
   }
 
   seek(seconds: number) {
-    this.raw?.seekToTime(Math.max(0, Math.min(seconds, this.duration)));
+    if (!this.raw) return;
+    const target = Math.max(0, Math.min(seconds, this.duration));
+    this.raw.seekToTime(target);
+    this.seekTarget = target;
+    this.seekAt = Date.now();
+    this.onChange();
   }
 
   setRate(rate: number) {
@@ -229,7 +242,17 @@ export class Deck {
   }
 
   get position(): number {
-    return this.raw?.currentTime ?? 0;
+    const p = this.raw?.currentTime ?? 0;
+    if (this.seekTarget === null) return p;
+    // Done once the decoder reports the target. While paused the seek may only
+    // apply on play, so the 3 s safety timeout runs only during playback.
+    const landed = Math.abs(p - this.seekTarget) < 0.75;
+    const timedOut = this.state === 'playing' && Date.now() - this.seekAt > 3000;
+    if (landed || timedOut) {
+      this.seekTarget = null;
+      return p;
+    }
+    return this.seekTarget;
   }
 
   get duration(): number {
@@ -298,9 +321,19 @@ export class SpikeEngine {
     this.master.connect(this.analyser);
     this.analyser.connect(this.ctx.destination);
 
+    // iOS decides "playing" for Control Center by whether the app outputs audio.
+    // A running context renders silence while both decks are paused, so iOS keeps
+    // showing "playing" and the next tap sends pause again. Suspend the context
+    // when nothing plays; Deck.play() resumes it.
+    const changed = () => {
+      if (this.ctx.state === 'running' && !this.decks.some((d) => d.state === 'playing')) {
+        void this.ctx.suspend().catch(() => {});
+      }
+      onChange();
+    };
     this.decks = [
-      new Deck(this.ctx, 'A', this.eq[0], onChange),
-      new Deck(this.ctx, 'B', this.eq[0], onChange),
+      new Deck(this.ctx, 'A', this.eq[0], changed),
+      new Deck(this.ctx, 'B', this.eq[0], changed),
     ];
     this.decks[1].gain.gain.value = 0;
   }

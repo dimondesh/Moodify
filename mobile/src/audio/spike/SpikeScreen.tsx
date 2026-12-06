@@ -153,6 +153,16 @@ export default function SpikeScreen() {
   );
 
   // Latest callbacks for the autotest script, which outlives renders.
+  // In-app seeks push the new position to Now Playing right away (otherwise the
+  // lock screen / Control Center would wait for the 5 s refresh).
+  const seekTo = useCallback(
+    (pos: number) => {
+      engine.current.seek(pos);
+      updateNowPlaying();
+    },
+    [engine, updateNowPlaying],
+  );
+
   const actions = useRef({ playIndex, startCrossfade, toggleInstrumental, applyRate, togglePlay });
   useEffect(() => {
     actions.current = { playIndex, startCrossfade, toggleInstrumental, applyRate, togglePlay };
@@ -281,6 +291,10 @@ export default function SpikeScreen() {
         updateNowPlaying();
       }),
     ];
+    // The library enables ±15 s skip by default; iOS then shows podcast-style
+    // skip buttons instead of next/previous. A music player wants next/previous.
+    void PlaybackNotificationManager.enableControl('skipForward', false);
+    void PlaybackNotificationManager.enableControl('skipBackward', false);
     void PlaybackNotificationManager.enableControl('nextTrack', true);
     void PlaybackNotificationManager.enableControl('previousTrack', true);
     void PlaybackNotificationManager.enableControl('seekTo', true);
@@ -355,7 +369,7 @@ export default function SpikeScreen() {
         <Pressable
           style={styles.progress}
           onPress={(e) => {
-            if (progressWidth.current > 0) deck.seek((e.nativeEvent.locationX / progressWidth.current) * dur);
+            if (progressWidth.current > 0) seekTo((e.nativeEvent.locationX / progressWidth.current) * dur);
           }}
           onLayout={(e) => {
             progressWidth.current = e.nativeEvent.layout.width;
@@ -369,13 +383,13 @@ export default function SpikeScreen() {
         </Text>
         <View style={styles.row}>
           <Btn label="⏮" onPress={() => skip(-1)} testID="prev" />
-          <Btn label="−15" onPress={() => deck.seek(deck.position - 15)} />
+          <Btn label="−15" onPress={() => seekTo(deck.position - 15)} />
           <Btn label={deck.state === 'playing' ? 'Pause' : 'Play'} onPress={togglePlay} primary testID="play" />
-          <Btn label="+15" onPress={() => deck.seek(deck.position + 15)} />
+          <Btn label="+15" onPress={() => seekTo(deck.position + 15)} />
           <Btn label="⏭" onPress={() => skip(1)} testID="next" />
         </View>
         <View style={styles.row}>
-          <Btn label="→ end −20s" onPress={() => deck.seek(dur - 20)} testID="near-end" />
+          <Btn label="→ end −20s" onPress={() => seekTo(dur - 20)} testID="near-end" />
           <Btn label={`Crossfade ${CROSSFADE_SECONDS}s`} onPress={startCrossfade} testID="crossfade" />
           <Btn label={instrumental ? 'Vocals' : 'Instr.'} onPress={toggleInstrumental} testID="instrumental" />
         </View>
