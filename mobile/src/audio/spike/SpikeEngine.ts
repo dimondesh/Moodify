@@ -94,7 +94,7 @@ export class Deck {
     this.gain.connect(destination);
   }
 
-  /** `source`: an HLS/HTTP URL, a file path, or encoded bytes (e.g. joined .ts segments). */
+  /** `source`: an HTTP(S) .m4a URL, a file path, or encoded bytes (e.g. a downloaded .m4a). */
   load(source: string | ArrayBuffer, label?: string) {
     this.cancelRecovery();
     this.reconnects = 0;
@@ -173,7 +173,6 @@ export class Deck {
       this.resumeOnEarlyEnd &&
       typeof this.source === 'string' &&
       /^https?:/.test(this.source) &&
-      !this.source.split('?')[0].endsWith('.m3u8') &&
       this.lastPos < this.duration - 1.5
     );
   }

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
 import * as Linking from 'expo-linking';
 
-import { runAutotest, runDropTest, runM4aMemoryTest, runMemoryAutotest, runSlowNetworkTest } from './autotest';
+import { runAutotest, runDropTest, runM4aMemoryTest, runSlowNetworkTest } from './autotest';
 
 import { EQ_FREQUENCIES, SpikeEngine, type Deck } from './SpikeEngine';
 import { API_URL, loadSpikeTracks, type SpikeTrack } from './tracks';
@@ -70,7 +70,7 @@ export default function SpikeScreen() {
   }, [engine, tracks, instrumental, rate, note]);
 
   const urlFor = useCallback(
-    (t: SpikeTrack) => (instrumental && t.instrumentalUrl ? t.instrumentalUrl : t.hlsUrl),
+    (t: SpikeTrack) => (instrumental && t.instrumentalUrl ? t.instrumentalUrl : t.audioUrl),
     [instrumental],
   );
 
@@ -137,7 +137,7 @@ export default function SpikeScreen() {
     // Same switch the web player does: keep position, swap source.
     const pos = deck.position;
     const wasPlaying = deck.state === 'playing';
-    deck.load(nextMode && t.instrumentalUrl ? t.instrumentalUrl : t.hlsUrl);
+    deck.load(nextMode && t.instrumentalUrl ? t.instrumentalUrl : t.audioUrl);
     deck.seek(pos);
     if (wasPlaying) deck.play();
     note(`instrumental=${nextMode} at ${pos.toFixed(1)}s open=${deck.openMs}ms`);
@@ -171,37 +171,39 @@ export default function SpikeScreen() {
   // Same trigger without the "Open in Moodify?" system prompt that simctl openurl
   // raises: in dev, poll a local command server (scripts/spike-cmd.mjs).
   useEffect(() => {
-    if (!__DEV__ || !tracks.length) return;
-    log('spike-cmd polling on :8099');
+    // Opt-in: only agents running autotests need it (EXPO_PUBLIC_SPIKE_CMD=1 npx expo start).
+    if (!__DEV__ || !tracks.length || process.env.EXPO_PUBLIC_SPIKE_CMD !== '1') return;
+    log('spike-cmd polling on :8099 (start scripts/spike-cmd.mjs to run autotests)');
+    let failLogged = false;
     const id = setInterval(() => {
       fetch('http://localhost:8099/spike-cmd')
         .then((r) => (r.ok ? r.text() : ''))
         .then((cmd) => {
+          failLogged = false;
           const run = cmd.trim();
           if (!run || autotestRan.current === run) return;
           autotestRan.current = run;
           if (run.startsWith('m4amem')) {
             void runM4aMemoryTest(engine, `http://localhost:8098/${tracks[0].id}.m4a`, tracks[0].duration, note);
           } else if (run.startsWith('drop')) {
-            const file = run.startsWith('drophls') ? 'hls.m3u8' : `${tracks[1].id}.m4a`;
-            void runDropTest(engine, `http://localhost:8098/${file}`, note);
-          } else if (run.startsWith('slowhls')) {
-            // Same track as HLS from the local server, for an equal-network comparison.
-            void runSlowNetworkTest(engine, [{ ...tracks[1], hlsUrl: 'http://localhost:8098/hls.m3u8' }], note);
+            void runDropTest(engine, `http://localhost:8098/${tracks[1].id}.m4a`, note);
           } else if (run.startsWith('m4a') || run.startsWith('slow')) {
             // Same tracks as .m4a files from scripts/m4a-server.mjs (prepared by the host).
             const m4a = tracks.slice(0, 3).map((t, i) => ({
               ...t,
-              hlsUrl: `http://localhost:8098/${t.id}.m4a`,
+              audioUrl: `http://localhost:8098/${t.id}.m4a`,
               instrumentalUrl: i === 0 ? `http://localhost:8098/${t.id}-instr.m4a` : undefined,
             }));
             pendingRun.current = run.startsWith('slow') ? 'slow' : 'm4a';
             setTracks(m4a);
           } else if (run.startsWith('play')) actions.current.playIndex(0);
-          else if (run.startsWith('mem')) void runMemoryAutotest(engine, tracks, note);
           else void runAutotest(engine, () => actions.current, tracks, note);
         })
-        .catch((e) => log(`spike-cmd poll failed: ${String(e)}`));
+        .catch((e) => {
+          // No command server is the normal case; log once, not every 2 s.
+          if (!failLogged) log(`spike-cmd not running (${String(e)}), polling quietly`);
+          failLogged = true;
+        });
     }, 2000);
     return () => clearInterval(id);
   }, [tracks, engine, note]);
@@ -210,10 +212,10 @@ export default function SpikeScreen() {
   // screen's callbacks (playIndex, crossfade…) see the new URLs.
   useEffect(() => {
     const run = pendingRun.current;
-    if (!run || !tracks[0]?.hlsUrl.endsWith('.m4a')) return;
+    if (!run || !tracks[0]?.audioUrl.startsWith('http://localhost:8098/')) return;
     pendingRun.current = null;
     if (run === 'slow') void runSlowNetworkTest(engine, tracks, note);
-    else void runAutotest(engine, () => actions.current, tracks, note, 'm4a');
+    else void runAutotest(engine, () => actions.current, tracks, note);
   }, [tracks, engine, note]);
 
   // Load tracks once.

@@ -1,10 +1,10 @@
 // Dev helper for the phase-0 audio spike: serves a run id the spike screen polls;
-// a new id starts src/audio/spike/autotest.ts (ids starting with "mem" run only the
-// memory-source steps, "m4a" the same suite on .m4a files from m4a-server.mjs, "slow"
-// the throttled-network test, "slowhls" the same test on a local HLS copy, "dropm4a"/"drophls"
-// a connection-drop test (host restarts m4a-server.mjs mid-play), "m4amem" the .m4a
-// played from memory (system decoder, offline path), "play" just
+// a new id starts src/audio/spike/autotest.ts (ids starting with "m4a" run the suite on .m4a
+// files from m4a-server.mjs, "slow" the throttled-network test, "drop" a connection-drop test
+// (host restarts m4a-server.mjs mid-play), "m4amem" the .m4a played from memory (offline path),
+// "play" just
 // starts track 1). Usage: node scripts/spike-cmd.mjs [runId]
+// The app polls only when Metro was started with EXPO_PUBLIC_SPIKE_CMD=1.
 import { createServer } from 'node:http';
 
 const run = process.argv[2] ?? String(Date.now());

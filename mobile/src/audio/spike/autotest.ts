@@ -5,7 +5,7 @@
  * to Metro, so the result is readable from the bundler log.
  */
 import type { SpikeEngine } from './SpikeEngine';
-import { downloadHlsAsTs, tsToAdts, type SpikeTrack } from './tracks';
+import type { SpikeTrack } from './tracks';
 
 type Actions = {
   playIndex: (i: number) => void;
@@ -17,77 +17,11 @@ type Actions = {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function runMemoryAutotest(
-  engine: SpikeEngine,
-  tracks: SpikeTrack[],
-  note: (msg: string) => void,
-) {
-  let failed = 0;
-  let total = 0;
-  const check = (step: string, ok: boolean, detail: string) => {
-    total++;
-    if (!ok) failed++;
-    note(`AUTOTEST ${step} ${ok ? 'PASS' : 'FAIL'} ${detail}`);
-  };
-  note('AUTOTEST start (memory only)');
-  await runMemorySteps(engine, tracks, check);
-  engine.current.pause();
-  note(`AUTOTEST done: ${total - failed}/${total} passed`);
-}
-
-/** Joined-.ts-in-memory source: the workaround for rate and `ended`. */
-async function runMemorySteps(
-  engine: SpikeEngine,
-  tracks: SpikeTrack[],
-  check: (step: string, ok: boolean, detail: string) => void,
-) {
-  engine.next.unload();
-  const deck = engine.current;
-  deck.gain.gain.cancelScheduledValues(0);
-  deck.gain.gain.value = 1;
-  const t = tracks[0];
-  const dl = await downloadHlsAsTs(t.hlsUrl);
-  const td = Date.now();
-  const adts = tsToAdts(dl.data);
-  const demuxMs = Date.now() - td;
-  deck.setRate(1);
-  deck.load(adts, `memory:${t.title}`);
-  check(
-    'memory-load',
-    deck.state === 'ready' && Math.abs(deck.duration - t.duration) < 1,
-    `download=${dl.ms}ms segments=${dl.segments} ts=${dl.data.byteLength} adts=${adts.byteLength} demux=${demuxMs}ms open=${deck.openMs}ms dur=${deck.duration.toFixed(2)} expected≈${t.duration}`,
-  );
-  deck.play();
-  await wait(2000);
-  deck.setRate(1.25);
-  await wait(300);
-  const r1 = deck.position;
-  const w1 = performance.now();
-  const a1 = engine.ctx.currentTime;
-  await wait(4000);
-  const r2 = deck.position;
-  const wall = (performance.now() - w1) / 1000;
-  const audio = engine.ctx.currentTime - a1;
-  check(
-    'memory-rate',
-    (r2 - r1) / wall > 1.15 && (r2 - r1) / wall < 1.35,
-    `media Δ=${(r2 - r1).toFixed(4)} /4s nominal=${((r2 - r1) / 4).toFixed(4)} /wall ${wall.toFixed(4)}s=${((r2 - r1) / wall).toFixed(4)} /audioClock ${audio.toFixed(4)}s=${((r2 - r1) / audio).toFixed(4)} (expect 1.25)`,
-  );
-  deck.setRate(1);
-  deck.seek(40);
-  await wait(1500);
-  check('memory-seek', deck.position > 40 && deck.position < 43, `pos=${deck.position.toFixed(2)} after seek(40)+1.5s`);
-  deck.seek(deck.duration - 2);
-  await wait(4000);
-  check('memory-ended', deck.state === 'ended' || deck.url !== `memory:${t.title}`, `state=${deck.state} url=${deck.url} pos=${deck.position.toFixed(2)}`);
-}
-
 export async function runAutotest(
   engine: SpikeEngine,
   actions: () => Actions,
   tracks: SpikeTrack[],
   note: (msg: string) => void,
-  kind: 'hls' | 'm4a' = 'hls',
 ) {
   const results: string[] = [];
   const check = (step: string, ok: boolean, detail: string) => {
@@ -101,9 +35,9 @@ export async function runAutotest(
     return buf.reduce((s, v) => s + v, 0);
   };
 
-  note(`AUTOTEST start (${kind}) ${tracks[0].hlsUrl}`);
+  note(`AUTOTEST start ${tracks[0].audioUrl}`);
 
-  // 1. HLS playback starts and position advances.
+  // 1. Playback starts and position advances.
   actions().playIndex(0);
   const d = () => engine.current;
   check('load', d().state === 'playing', `state=${d().state} open=${d().openMs}ms dur=${d().duration.toFixed(2)} expected≈${tracks[0].duration}`);
@@ -117,7 +51,7 @@ export async function runAutotest(
   const s = spectrumSum();
   check('analyser', s > 0, `spectrumSum=${s}`);
 
-  // 3. Seek inside a later HLS segment.
+  // 3. Seek into a not-yet-downloaded part of the file.
   d().seek(60);
   await wait(2500);
   const ps = d().position;
@@ -190,19 +124,13 @@ export async function runAutotest(
     `active=${d().name} from=${from.state} to=${to.state} toPos=${to.position.toFixed(2)} gTo=${to.gain.gain.value.toFixed(2)}`,
   );
 
-  // 9. End of stream. In 1.0.2 the FFmpeg backend treats every HLS input as
-  // live and never reports END_OF_STREAM; a plain remote file must end.
+  // 9. End of stream reports `ended` and advances to the next track.
   const endDeck = d();
   const urlBefore = endDeck.url;
   endDeck.seek(endDeck.duration - 3);
   await wait(6000);
   const advanced = endDeck.url !== urlBefore;
-  if (kind === 'hls') {
-    check('hls-ended(known-limitation)', true, `ended=${advanced} state=${endDeck.state} pos=${endDeck.position.toFixed(2)} dur=${endDeck.duration.toFixed(2)}`);
-    await runMemorySteps(engine, tracks, check);
-  } else {
-    check('ended-advance', advanced && endDeck.state === 'playing', `advanced=${advanced} url=${endDeck.url} pos=${endDeck.position.toFixed(2)}`);
-  }
+  check('ended-advance', advanced && endDeck.state === 'playing', `advanced=${advanced} url=${endDeck.url} pos=${endDeck.position.toFixed(2)}`);
 
   actions().togglePlay();
   const failed = results.filter((r) => r.includes(' FAIL ')).length;
@@ -228,7 +156,7 @@ export async function runSlowNetworkTest(engine: SpikeEngine, tracks: SpikeTrack
   ];
   const t = tracks.length === 1 ? tracks[0] : tracks[1];
   engine.next.unload();
-  note(`AUTOTEST start (slow network) ${t.hlsUrl} dur=${t.duration}`);
+  note(`AUTOTEST start (slow network) ${t.audioUrl} dur=${t.duration}`);
   for (const p of profiles) {
     await fetch(`${NET}?kbps=${p.kbps}&latency=${p.latency}`);
     const deck = engine.current;
@@ -237,7 +165,7 @@ export async function runSlowNetworkTest(engine: SpikeEngine, tracks: SpikeTrack
     deck.gain.gain.value = 1;
     let stalls = 0;
     let wasBuffering = false;
-    deck.load(t.hlsUrl);
+    deck.load(t.audioUrl);
     deck.play();
     const tPlay = Date.now();
     let firstAudio = -1;
