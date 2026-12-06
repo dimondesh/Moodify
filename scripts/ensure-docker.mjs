@@ -9,6 +9,7 @@
  * requirements.txt), not on every npm run dev.
  */
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,8 +74,25 @@ function removeIfLegacy(name) {
   run("docker", ["rm", "-f", name]);
 }
 
+// docker-compose bind-mounts ./embedding over /app, which hides the weights
+// downloaded at image build time, so make sure they exist on the host too.
+const MUSICNN_URL =
+  "https://essentia.upf.edu/models/feature-extractors/musicnn/msd-musicnn-1.pb";
+
+function ensureMusicnnWeights() {
+  const file = path.join(root, "embedding", "msd-musicnn-1.pb");
+  if (fs.existsSync(file) && fs.statSync(file).size > 0) return;
+  console.log("Downloading msd-musicnn-1.pb...");
+  const res = run("curl", ["-fL", "-o", file, MUSICNN_URL]);
+  if (res.status !== 0) {
+    fs.rmSync(file, { force: true });
+    process.exit(res.status ?? 1);
+  }
+}
+
 function upWithCompose() {
   for (const { name } of SERVICES) removeIfLegacy(name);
+  ensureMusicnnWeights();
   const up = run("docker", ["compose", "up", "-d", "--build"]);
   if (up.status !== 0) process.exit(up.status ?? 1);
 }
@@ -89,7 +107,7 @@ function ensureService(svc) {
   removeIfLegacy(svc.name);
 
   console.log(`Building ${svc.name}...`);
-  const build = run("docker", ["build", "-t", svc.name, path.join(root, svc.context)]);
+  const build = run("docker", ["build", "--platform", "linux/amd64", "-t", svc.name, path.join(root, svc.context)]);
   if (build.status !== 0) process.exit(build.status ?? 1);
 
   const imageId = out("docker", ["image", "inspect", "-f", "{{.Id}}", svc.name]);
@@ -122,6 +140,8 @@ function ensureService(svc) {
     "-d",
     "--name",
     svc.name,
+    "--platform",
+    "linux/amd64",
     "--restart",
     "unless-stopped",
     "--label",
@@ -148,6 +168,7 @@ function ensureService(svc) {
 }
 
 function upWithDocker() {
+  ensureMusicnnWeights();
   for (const svc of SERVICES) ensureService(svc);
 }
 

@@ -2,6 +2,7 @@ services:
   analyzer:
     build: ./analyzer
     image: moodify-analyzer
+    platform: linux/amd64
     container_name: moodify-analyzer
     ports:
       - "5001:5001"
@@ -13,6 +14,7 @@ services:
   embedding:
     build: ./embedding
     image: moodify-embedding
+    platform: linux/amd64
     container_name: moodify-embedding
     ports:
       - "5006:5006"
