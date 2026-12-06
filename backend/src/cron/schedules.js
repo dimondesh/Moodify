@@ -13,6 +13,7 @@ import { User } from "../models/user.model.js";
 import { cleanAllTempDirectories } from "../lib/media/tempCleanup.service.js";
 import { runCategoryEmbeddingsAndHubs } from "../lib/recommendations/hubGenerator.service.js";
 import { refreshEmbeddingMapsIfNeeded } from "../lib/embeddings/embeddingMap.service.js";
+import { generateMissingTrackEmbeddings } from "../lib/embeddings/missingTrackEmbeddings.service.js";
 
 export const PERSONAL_MIX_MIN_LISTENS = 10;
 const HOME_FEED_BATCH_SIZE = 20;
@@ -112,6 +113,10 @@ export async function runEmbeddingMapRefresh() {
   return refreshEmbeddingMapsIfNeeded();
 }
 
+export async function runMissingTrackEmbeddings() {
+  return generateMissingTrackEmbeddings();
+}
+
 export function registerCronJobs() {
   const tasks = [];
 
@@ -202,6 +207,26 @@ export function registerCronJobs() {
         );
       } catch (error) {
         console.error("CRON JOB: Error refreshing embedding maps:", error);
+      }
+    }),
+  );
+
+  // Every 30 min — embed new tracks without a vector, only if the embedding service is up
+  tasks.push(
+    cron.schedule("*/30 * * * *", async () => {
+      try {
+        const result = await runMissingTrackEmbeddings();
+        if (result.skipped) {
+          if (result.skipped !== "nothing to do") {
+            console.log(`CRON JOB: Track embeddings skipped (${result.skipped}).`);
+          }
+          return;
+        }
+        console.log(
+          `CRON JOB: Track embeddings done (ok=${result.processed}, failed=${result.failed}, remaining=${result.remaining}).`,
+        );
+      } catch (error) {
+        console.error("CRON JOB: Error embedding missing tracks:", error);
       }
     }),
   );
