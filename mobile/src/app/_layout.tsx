@@ -4,10 +4,12 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { AccountDrawer } from '@/components/AccountDrawer';
 import { Toaster } from '@/components/Toaster';
 import { queryClient } from '@/lib/queryClient';
 import { maybeRunPlayerAutotest } from '@/dev/playerAutotest';
 import { startPlayerController } from '@/player/controller';
+import { startChat } from '@/stores/useChatStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, navigationTheme } from '@/theme';
 
@@ -21,6 +23,9 @@ const OPEN_SPIKE = __DEV__ && process.env.EXPO_PUBLIC_SPIKE_CMD === '1';
 
 export default function RootLayout() {
   const status = useAuthStore((s) => s.status);
+  const needsOnboarding = useAuthStore(
+    (s) => Boolean(s.user?.requiresOnboarding) || s.isBuildingFeed,
+  );
 
   useEffect(() => {
     void useAuthStore.getState().hydrate();
@@ -30,8 +35,12 @@ export default function RootLayout() {
   // playback itself on sign-out).
   useEffect(() => {
     const stop = startPlayerController();
+    const stopChat = startChat();
     maybeRunPlayerAutotest();
-    return stop;
+    return () => {
+      stopChat();
+      stop();
+    };
   }, []);
 
   useEffect(() => {
@@ -49,9 +58,14 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />
+        <AccountDrawer enabled={signedIn && !needsOnboarding}>
         <Stack
           screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-          <Stack.Protected guard={signedIn}>
+          {/* New accounts pick their artists before anything else. */}
+          <Stack.Protected guard={signedIn && needsOnboarding}>
+            <Stack.Screen name="onboarding" />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn && !needsOnboarding}>
             <Stack.Screen name="(tabs)" />
             {/* The system's slide-up modal over the whole screen (a plain modal
                 is a sheet with a gap on top). The screen drags itself down. */}
@@ -77,17 +91,23 @@ export default function RootLayout() {
             <Stack.Screen name="playlist-add-songs" options={{ presentation: 'modal' }} />
             <Stack.Screen name="lyrics" options={{ presentation: 'modal' }} />
             <Stack.Screen name="track/[id]" />
+            <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="share" options={{ presentation: 'modal' }} />
+            {/* Over the tabs: the web also hides its bottom bar in a conversation. */}
+            <Stack.Screen name="conversation/[userId]" />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="login" />
           </Stack.Protected>
-          <Stack.Protected guard={__DEV__}>
+          {/* Not during onboarding or sign-in: it would be picked as the first screen. */}
+          <Stack.Protected guard={__DEV__ && signedIn && !needsOnboarding}>
             <Stack.Screen
               name="dev/spike"
               options={{ headerShown: true, title: 'Audio spike', headerBackTitle: 'Back' }}
             />
           </Stack.Protected>
         </Stack>
+        </AccountDrawer>
         <Toaster />
       </ThemeProvider>
     </QueryClientProvider>

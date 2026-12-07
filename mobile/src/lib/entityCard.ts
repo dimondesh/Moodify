@@ -1,9 +1,7 @@
 /** How a feed item (song, album, artist, playlist, user) shows and opens as a card. */
 import type { DisplayItem } from '@moodify/shared/types';
 import { DEFAULT_ARTIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
-import i18n from '@/lib/i18n';
-import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
-import { toast } from '@/stores/useToastStore';
+import { openAlbum, openArtist, openPlaylist, openUser } from '@/lib/navigation';
 
 export function openEntity(item: DisplayItem) {
   switch (item.itemType) {
@@ -20,8 +18,7 @@ export function openEntity(item: DisplayItem) {
       openPlaylist(item._id);
       break;
     case 'user':
-      // ProfilePage is phase 3c.
-      toast.show(i18n.t('mobile.comingSoon'));
+      openUser(item._id);
       break;
   }
 }

@@ -2,19 +2,16 @@
 
 import { HeadphonesIcon, Users } from "lucide-react";
 import { LiveListeningIndicator } from "@/components/LiveListeningIndicator";
-import { useChatStore, type UserActivity } from "../stores/useChatStore";
+import { useChatStore } from "../stores/useChatStore";
 import { useEffect, useMemo } from "react";
 import { ScrollArea } from "../components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { useAuthStore } from "../stores/useAuthStore";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
-import { formatShortRelativeTime } from "../lib/formatShortRelativeTime";
 import {
-  getEffectiveActivity,
+  getFriendStatus,
   getFriendsActivitySortTime,
-  isLiveListening,
-  isUserListening,
   shouldShowInFriendsActivity,
 } from "../lib/friendsActivityUtils";
 import type { User } from "@moodify/shared/types";
@@ -101,12 +98,7 @@ const FriendsActivity = () => {
                 key={userObj._id}
                 userObj={userObj}
                 isOnline={onlineUsers.has(userObj._id)}
-                activity={getEffectiveActivity(
-                  userObj._id,
-                  userObj,
-                  onlineUsers,
-                  userActivities,
-                )}
+                status={getFriendStatus(userObj, onlineUsers, userActivities)}
                 onSongClick={handleSongClick}
                 onArtistClick={handleArtistClick}
                 idleLabel={t("friendsActivity.idle")}
@@ -124,7 +116,7 @@ export default FriendsActivity;
 interface FriendActivityCardProps {
   userObj: User;
   isOnline: boolean;
-  activity: UserActivity | "Idle" | null;
+  status: ReturnType<typeof getFriendStatus>;
   onSongClick: (e: React.MouseEvent, albumId: string) => void;
   onArtistClick: (e: React.MouseEvent, artistId: string) => void;
   idleLabel: string;
@@ -133,30 +125,25 @@ interface FriendActivityCardProps {
 function FriendActivityCard({
   userObj,
   isOnline,
-  activity,
+  status,
   onSongClick,
   onArtistClick,
   idleLabel,
 }: FriendActivityCardProps) {
-  const isPlaying = isUserListening(activity);
-  const isLivePlaying = isLiveListening(isOnline, activity);
-  const offlineBadge =
-    !isOnline && userObj.lastActivityAt
-      ? formatShortRelativeTime(userObj.lastActivityAt)
-      : null;
-  const topRightSlot = offlineBadge || isLivePlaying;
+  const { track, isLive, ago } = status;
+  const topRightSlot = ago || isLive;
 
   return (
     <Link
       to={`/users/${userObj._id}`}
       className="relative block hover:bg-zinc-800/50 px-2 py-1.5 rounded-md transition-colors group"
     >
-      {offlineBadge && (
+      {ago && (
         <span className="absolute top-1.5 right-2 text-[10px] font-medium tabular-nums text-zinc-500">
-          {offlineBadge}
+          {ago}
         </span>
       )}
-      {isLivePlaying && (
+      {isLive && (
         <span className="absolute top-1.5 right-2">
           <LiveListeningIndicator className="size-3" />
         </span>
@@ -187,17 +174,17 @@ function FriendActivityCard({
             </span>
           </div>
 
-          {isPlaying ? (
+          {track ? (
             <div>
               <button
                 type="button"
                 className="inline-block max-w-full truncate text-xs text-white font-medium text-left hover:text-[#8b5cf6]"
-                onClick={(e) => onSongClick(e, activity.albumId)}
+                onClick={(e) => onSongClick(e, track.albumId)}
               >
-                {activity.songTitle}
+                {track.songTitle}
               </button>
               <div className="text-[11px] text-gray-400 truncate leading-snug">
-                {activity.artists.map((artist, index) => (
+                {track.artists.map((artist, index) => (
                   <span key={artist.artistId}>
                     <button
                       type="button"
@@ -206,7 +193,7 @@ function FriendActivityCard({
                     >
                       {artist.artistName}
                     </button>
-                    {index < activity.artists.length - 1 && ", "}
+                    {index < track.artists.length - 1 && ", "}
                   </span>
                 ))}
               </div>

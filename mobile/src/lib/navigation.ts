@@ -26,6 +26,16 @@ export function openPlaylist(playlistId: string, { fromModal = false } = {}) {
   open({ pathname: '/playlist/[id]', params: { id: playlistId } }, fromModal);
 }
 
+export function openUser(userId: string, { fromModal = false } = {}) {
+  open({ pathname: '/users/[userId]', params: { userId } }, fromModal);
+}
+
+export type UserListKind = 'followers' | 'following' | 'playlists';
+
+export function openUserList(userId: string, kind: UserListKind) {
+  router.push({ pathname: '/users/[userId]/list', params: { userId, kind } });
+}
+
 export function openHub(hubId: string) {
   router.push({ pathname: '/hub/[id]', params: { id: hubId } });
 }
@@ -41,9 +51,16 @@ export function openAllSongs(title: string, songs: Song[]) {
 }
 
 const SHARE_PATHS = { song: 'track', album: 'albums', playlist: 'playlists' } as const;
+export type ShareType = keyof typeof SHARE_PATHS;
 
-/** Native share sheet with the web link (sending to chat comes with ChatPage). */
-export function shareEntity(type: keyof typeof SHARE_PATHS, id: string) {
+/** Send to a friend in chat, or hand the web link to the system (web: ShareDialog). */
+export function shareEntity(type: ShareType, id: string, { replace = false } = {}) {
+  const href = { pathname: '/share', params: { type, id } } as const;
+  if (replace) router.replace(href);
+  else router.push(href);
+}
+
+export function shareLink(type: ShareType, id: string) {
   const url = `${SITE_URL}${SHARE_PATHS[type]}/${id}`;
   void Share.share({ url, message: url }).catch(() => {});
 }

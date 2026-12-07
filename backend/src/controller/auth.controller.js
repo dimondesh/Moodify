@@ -627,12 +627,9 @@ export const deleteAccount = async (req, res) => {
 
     await deleteUserAccount(userId);
 
-    const socketId = req.userSockets?.get(String(userId));
-    if (socketId && req.io) {
-      req.io.sockets.sockets.get(socketId)?.disconnect(true);
-      req.userSockets.delete(String(userId));
-      req.userActivities?.delete(String(userId));
-    }
+    req.userSockets?.delete(String(userId));
+    req.userActivities?.delete(String(userId));
+    req.io?.in(String(userId)).disconnectSockets(true);
 
     res.status(204).send();
   } catch (error) {

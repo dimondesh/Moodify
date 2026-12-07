@@ -10,7 +10,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Link } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
 import { getArtistNames, normalizeAlbumKind } from '@moodify/shared/lib/format';
@@ -20,8 +19,7 @@ import {
   type EntityTypeFilter,
 } from '@moodify/shared/lib/libraryItems';
 import type { LibraryItem, Playlist } from '@moodify/shared/types';
-import { translate } from '@/lib/i18n';
-import { Button } from '@/components/Button';
+import { useTranslate } from '@/hooks/useTranslate';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { MediaCard } from '@/components/MediaCard';
@@ -34,7 +32,6 @@ import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
 import { quickCreatePlaylist } from '@/lib/playlists';
 import { kvStorage } from '@/lib/storage';
 import { useMyPlaylists } from '@/player/hooks';
-import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const VIEW_KEY = 'moodify-library-view';
@@ -48,8 +45,8 @@ const FILTERS: { key: EntityTypeFilter; label: string }[] = [
 
 export default function LibraryScreen() {
   const { t, i18n } = useTranslation();
+  const translate = useTranslate();
   const { width } = useWindowDimensions();
-  const logout = useAuthStore((s) => s.logout);
   const library = useLibrarySummary();
   const myPlaylists = useMyPlaylists();
   const { data: artists = [] } = useArtists();
@@ -77,7 +74,7 @@ export default function LibraryScreen() {
         lang: i18n.language,
         likedImages: LIKED_PLAYLIST_IMAGES,
       }),
-    [library.data, myPlaylists.data, i18n.language],
+    [library.data, myPlaylists.data, translate, i18n.language],
   );
   const shown = filterLibraryItems({
     libraryItems: items,
@@ -238,24 +235,6 @@ export default function LibraryScreen() {
               />
             )
           }
-          // Temporary until SettingsPage (3c).
-          ListFooterComponent={
-            <View style={styles.footer}>
-              {__DEV__ ? (
-                <Link href="/dev/spike" asChild>
-                  <Pressable testID="open-spike" style={styles.devLink}>
-                    <Text style={styles.muted}>Audio spike (dev)</Text>
-                  </Pressable>
-                </Link>
-              ) : null}
-              <Button
-                testID="logout"
-                variant="secondary"
-                title={t('topbar.logout')}
-                onPress={() => void logout()}
-              />
-            </View>
-          }
         />
       )}
     </Screen>
@@ -288,7 +267,4 @@ const styles = StyleSheet.create({
   },
   list: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
   columns: { gap: spacing.md, marginBottom: spacing.lg },
-  muted: { ...typography.body, color: colors.mutedForeground },
-  footer: { gap: spacing.lg, marginTop: spacing.xl },
-  devLink: { paddingVertical: spacing.sm },
 });

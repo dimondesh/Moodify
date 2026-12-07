@@ -255,15 +255,17 @@ export const updateUserPrivacy = async (req, res, next) => {
     );
     const { io, userSockets, userActivities } = req;
     const userIdStr = userId.toString();
+    const sockets = Array.from(io.sockets.sockets.values()).filter(
+      (s) => s.userId === userIdStr,
+    );
+    for (const s of sockets) s.data.isAnonymous = isAnonymous;
 
     if (isAnonymous) {
       userSockets.delete(userIdStr);
       userActivities.delete(userIdStr);
       io.emit("user_disconnected", userIdStr);
     } else {
-      const socket = Array.from(io.sockets.sockets.values()).find(
-        (s) => s.userId === userIdStr,
-      );
+      const [socket] = sockets;
       if (socket) {
         userSockets.set(userIdStr, socket.id);
         userActivities.set(userIdStr, "Idle");

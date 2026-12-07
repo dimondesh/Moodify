@@ -934,6 +934,15 @@
     "gridView": "Сітка",
     "listView": "Список",
     "clearSearch": "Очистити пошук",
-    "remove": "Видалити"
+    "remove": "Видалити",
+    "account": "Обліковий запис",
+    "connecting": "Підключення…",
+    "messageNotSent": "Повідомлення не надіслано",
+    "shareLink": "Поділитися посиланням",
+    "profileUpdated": "Профіль оновлено",
+    "profileUpdateFailed": "Не вдалося оновити профіль",
+    "decrease": "Зменшити",
+    "increase": "Збільшити",
+    "typing": "Друкує…"
   }
 }

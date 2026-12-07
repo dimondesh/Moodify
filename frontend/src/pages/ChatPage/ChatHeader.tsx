@@ -11,11 +11,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { LiveListeningIndicator } from "@/components/LiveListeningIndicator";
-import {
-  getEffectiveActivity,
-  isLiveListening,
-  isUserListening,
-} from "../../lib/friendsActivityUtils";
+import { getFriendStatus } from "../../lib/friendsActivityUtils";
 import { getUserAvatarUrl } from "@/lib/cdn";
 
 interface ChatHeaderProps {
@@ -25,19 +21,17 @@ interface ChatHeaderProps {
 
 const ChatHeader = ({ showBackButton = false, onBack }: ChatHeaderProps) => {
   const { t } = useTranslation();
-  const { selectedUser, onlineUsers, userActivities } = useChatStore();
+  const { selectedUser, users, onlineUsers, userActivities } = useChatStore();
 
   if (!selectedUser) return null;
 
   const isOnline = onlineUsers.has(selectedUser._id);
-  const activity = getEffectiveActivity(
-    selectedUser._id,
-    selectedUser,
+  // The list entry follows live changes; selectedUser is a copy from the click.
+  const { track, isLive, ago } = getFriendStatus(
+    users.find((u) => u._id === selectedUser._id) ?? selectedUser,
     onlineUsers,
     userActivities,
   );
-  const isPlaying = isUserListening(activity);
-  const isLivePlaying = isLiveListening(isOnline, activity);
 
   return (
     <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-zinc-800/80 bg-zinc-900/40 backdrop-blur-sm flex items-center gap-3">
@@ -65,15 +59,16 @@ const ChatHeader = ({ showBackButton = false, onBack }: ChatHeaderProps) => {
         <div className="min-w-0">
           <h2 className="font-medium text-white text-base group-hover:underline flex items-center gap-1.5 min-w-0">
             <span className="truncate">{selectedUser.fullName}</span>
-            {isLivePlaying && (
+            {isLive && (
               <LiveListeningIndicator className="size-3.5 md:hidden" />
             )}
           </h2>
-          {isPlaying ? (
+          {track ? (
             <p className="text-sm text-zinc-500 truncate">
-              {activity.songTitle}
-              {activity.artists.length > 0 &&
-                ` · ${activity.artists.map((a) => a.artistName).join(", ")}`}
+              {track.songTitle}
+              {track.artists.length > 0 &&
+                ` · ${track.artists.map((a) => a.artistName).join(", ")}`}
+              {ago && ` · ${ago}`}
             </p>
           ) : (
             <p className="text-sm text-zinc-400">

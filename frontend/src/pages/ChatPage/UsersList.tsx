@@ -11,14 +11,9 @@ import { useChatStore, UserActivity } from "../../stores/useChatStore";
 import { useAuthStore } from "../../stores/useAuthStore";
 import type { User } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
-import { formatShortRelativeTime } from "../../lib/formatShortRelativeTime";
 import { getUserAvatarUrl } from "@/lib/cdn";
 import { LiveListeningIndicator } from "@/components/LiveListeningIndicator";
-import {
-  getEffectiveActivity,
-  isLiveListening,
-  isUserListening,
-} from "../../lib/friendsActivityUtils";
+import { getFriendStatus } from "../../lib/friendsActivityUtils";
 
 interface UsersListProps {
   onUserSelect: (user: User) => void;
@@ -67,22 +62,13 @@ const UsersList = ({
           ) : (
             filteredUsers.map((user) => {
               const isOnline = onlineUsers.has(user._id);
-              const activity = getEffectiveActivity(
-                user._id,
+              const { track, isLive, ago } = getFriendStatus(
                 user,
                 onlineUsers,
                 userActivities,
               );
               const unreadCount =
                 useChatStore.getState().unreadMessages.get(user._id) || 0;
-
-              const isPlaying = isUserListening(activity);
-              const isLivePlaying = isLiveListening(isOnline, activity);
-
-              const offlineBadge =
-                !isOnline && user.lastActivityAt
-                  ? formatShortRelativeTime(user.lastActivityAt)
-                  : null;
 
               return (
                 <div
@@ -94,9 +80,9 @@ const UsersList = ({
                       : "hover:bg-zinc-800/40 active:bg-zinc-800/50"
                   }`}
                 >
-                  {offlineBadge && (
+                  {ago && (
                     <span className="absolute top-3.5 right-3 text-[10px] font-medium tabular-nums text-zinc-500">
-                      {offlineBadge}
+                      {ago}
                     </span>
                   )}
                   <div className="relative shrink-0">
@@ -119,18 +105,18 @@ const UsersList = ({
                   <div className="flex-1 min-w-0 leading-tight">
                     <span className="font-medium text-white text-[15px] flex items-center gap-1.5 min-w-0">
                       <span className="truncate">{user.fullName}</span>
-                      {isLivePlaying && (
+                      {isLive && (
                         <LiveListeningIndicator className="size-3.5 md:hidden" />
                       )}
                     </span>
-                    {isPlaying ? (
+                    {track ? (
                       <div className="mt-0.5 min-w-0">
                         <p className="text-[13px] text-zinc-500 truncate">
-                          {activity.songTitle}
+                          {track.songTitle}
                         </p>
-                        {activity.artists.length > 0 && (
+                        {track.artists.length > 0 && (
                           <p className="text-[12px] text-zinc-500/80 truncate">
-                            {activity.artists
+                            {track.artists
                               .map((artist) => artist.artistName)
                               .join(", ")}
                           </p>

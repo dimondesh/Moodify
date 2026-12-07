@@ -10,7 +10,7 @@ import {
 import { getPlaylistDisplayTitle } from '@moodify/shared/lib/entityDisplay';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import type { Song } from '@moodify/shared/types';
-import { translate } from '@/lib/i18n';
+import { useTranslate } from '@/hooks/useTranslate';
 import { Button } from '@/components/Button';
 import { icons, Icon } from '@/components/Icon';
 import { MediaRow } from '@/components/MediaRow';
@@ -44,6 +44,7 @@ function Check({ checked }: { checked: boolean }) {
 
 function AddToPlaylist({ song }: { song: Song }) {
   const { t, i18n } = useTranslation();
+  const translate = useTranslate();
   const owned = useOwnedPlaylists();
   const like = useSongLike(song._id);
   // Optimistic membership, over what the server list says.

@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import { fetchAuthMe, loginWithPassword as loginWithPasswordApi } from '@moodify/shared/api/auth';
+import { submitTasteOnboarding } from '@moodify/shared/api/onboarding';
 import { mapBackendUser, type AuthResponse, type AuthUser } from '@moodify/shared/lib/authUser';
 import { queryClient } from '@/lib/queryClient';
 import { kvStorage } from '@/lib/storage';
@@ -17,6 +18,12 @@ interface AuthStore {
   accessToken: string | null;
   user: AuthUser | null;
   isSubmitting: boolean;
+  /** Onboarding is submitted and the first home feed is being built. */
+  isBuildingFeed: boolean;
+  /** Local copy of a profile change the server has accepted. */
+  patchUser: (patch: Partial<AuthUser>) => void;
+  completeTasteOnboarding: (artistIds: string[]) => Promise<void>;
+  finishFeedBuilding: () => void;
   /** Read the token and cached user, then refresh the user from /auth/me. */
   hydrate: () => Promise<void>;
   loginWithPassword: (email: string, password: string) => Promise<void>;
@@ -48,7 +55,7 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
   const clearSession = async () => {
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     kvStorage.removeItem(USER_KEY);
-    set({ status: 'signedOut', accessToken: null, user: null });
+    set({ status: 'signedOut', accessToken: null, user: null, isBuildingFeed: false });
     queryClient.clear();
   };
 
@@ -57,6 +64,28 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     accessToken: null,
     user: null,
     isSubmitting: false,
+    isBuildingFeed: false,
+
+    patchUser: (patch) => {
+      const { user } = get();
+      if (!user) return;
+      const next = { ...user, ...patch };
+      kvStorage.setItem(USER_KEY, JSON.stringify(next));
+      set({ user: next });
+    },
+
+    completeTasteOnboarding: async (artistIds) => {
+      // Set first: the response clears requiresOnboarding, which would leave the screen.
+      set({ isBuildingFeed: true });
+      try {
+        await applyAuthResponse((await submitTasteOnboarding(artistIds)) as AuthResponse);
+      } catch (error) {
+        set({ isBuildingFeed: false });
+        throw error;
+      }
+    },
+
+    finishFeedBuilding: () => set({ isBuildingFeed: false }),
 
     hydrate: async () => {
       let token: string | null = null;

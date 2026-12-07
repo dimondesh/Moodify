@@ -24,6 +24,9 @@ import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
+import { useChatStore } from '@/stores/useChatStore';
+import { openDrawer } from '@/stores/useDrawerStore';
+import { runAccountAutotest } from './accountAutotest';
 import { runPlaylistAutotest } from './playlistAutotest';
 
 const FLAG = 'moodifyPlayerAutotest';
@@ -48,15 +51,23 @@ const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
  * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
  * player alone), sheet | sheetpl (song options
  * of the current song, plain or as from an own playlist), seek (to 0:45), playlistcrud (see
- * playlistAutotest.ts), ru | en | uk. `:me` and `:owned` in the route become the
+ * playlistAutotest.ts), ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
  * user's and their first playlist's id; `showall` and `allsongs` open those
- * pages with home feed data. E.g.
+ * pages with home feed data. 3c: `account` (see accountAutotest.ts), onboarding
+ * (show it without submitting), `:friend` is the first mutual follow, `chatdemo`
+ * fills the chat screens with made-up friends (local state only). E.g.
  *   defaults write com.moodify.mobile moodifyDevScreen -string "a1|/player|long,ru"
  */
 async function openDevScreen(value: string) {
   const [id = '', route = '/', list = ''] = value.split('|');
   const variants = list.split(',');
   await sleep(1500);
+  // `moodifyDevLogin` = "email|password": signs a fresh simulator in.
+  const login = (Settings.get('moodifyDevLogin') as string | undefined)?.split('|');
+  if (login && useAuthStore.getState().status === 'signedOut') {
+    await useAuthStore.getState().loginWithPassword(login[0], login[1]);
+    await sleep(1500);
+  }
   const language = variants.find((v) => v === 'ru' || v === 'en' || v === 'uk');
   if (language) await i18n.changeLanguage(language);
   if (!variants.includes('noseed')) {
@@ -83,6 +94,11 @@ async function openDevScreen(value: string) {
     }
   }
   if (variants.includes('playlistcrud')) await runPlaylistAutotest(id);
+  if (variants.includes('account')) await runAccountAutotest(id);
+  if (variants.includes('onboarding')) {
+    useAuthStore.getState().patchUser({ requiresOnboarding: true });
+    return;
+  }
   if (route === 'showall' || route === 'allsongs') {
     const items = (await fetchHomeBootstrap()).sections.flatMap((s) => s.items as DisplayItem[]);
     if (route === 'showall') {
@@ -90,20 +106,80 @@ async function openDevScreen(value: string) {
     } else {
       openAllSongs('All songs', (await http.get<Song[]>('/songs/trending')).data);
     }
+  } else if (route === 'drawer') {
+    openDrawer();
   } else if (route !== '/') {
     const owned = route.includes(':owned') ? await fetchOwnedPlaylists() : [];
+    if (route.includes(':friend')) await useChatStore.getState().fetchUsers();
     router.push(
       route
+        .replace(':friend', useChatStore.getState().users[0]?._id ?? '')
         .replace(':me', useAuthStore.getState().user?.id ?? '')
         .replace(':owned', owned[0]?._id ?? '') as Href,
     );
   }
+  if (variants.includes('chatdemo')) await fillChatDemo();
   const current = usePlayerStore.getState().currentSong;
   if (variants.includes('seek')) usePlayerStore.getState().seekToTime(45);
   if ((variants.includes('sheet') || variants.includes('sheetpl')) && current) {
     await sleep(1500);
     openSongOptions(current, variants.includes('sheetpl') ? 'dev' : undefined);
   }
+}
+
+/** After the screen has loaded its (empty) data, so this is what stays. */
+async function fillChatDemo() {
+  await sleep(2500);
+  const [song] = (await http.get<Song[]>('/songs/trending')).data;
+  const me = useAuthStore.getState().user?.id ?? '';
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const activity = {
+    songId: song._id,
+    songTitle: song.title,
+    artists: song.artist.map((a) => ({ artistId: a._id, artistName: a.name })),
+    albumId: song.albumId ?? '',
+  };
+  const friend = (id: string, fullName: string, minutes?: number) => ({
+    _id: id,
+    fullName,
+    email: '',
+    followers: [],
+    followingUsers: [],
+    followingArtists: [],
+    ...(minutes ? { lastActivity: activity, lastActivityAt: at(minutes) } : null),
+  });
+  const message = (id: number, mine: boolean, content: string, share?: boolean) => ({
+    _id: String(id),
+    senderId: mine ? me : 'demo',
+    receiverId: mine ? 'demo' : me,
+    content,
+    createdAt: at(30 - id),
+    updatedAt: at(30 - id),
+    type: share ? ('share' as const) : ('text' as const),
+    isRead: mine && id < 3,
+    shareDetails: share ? { entityType: 'song' as const, entityId: song._id } : undefined,
+  });
+  useChatStore.setState({
+    users: [
+      friend('demo', 'Alex'),
+      friend('demo2', 'Очень длинное имя пользователя, которое не помещается', 25),
+      friend('demo4', 'Kira'),
+      friend('demo3', 'Marina', 190),
+    ],
+    usersError: false,
+    onlineUsers: new Set(['demo', 'demo2', 'demo4']),
+    userActivities: new Map([['demo', activity]]),
+    unread: new Map([['demo2', 3]]),
+    typing: new Set(['demo']),
+    messages: [
+      message(1, false, 'Привет! Слушала новый альбом?'),
+      message(2, true, 'Да, весь вчера прослушал. Вот лучший трек оттуда, обязательно послушай до конца:'),
+      message(3, true, '', true),
+      message(4, false, 'Супер 🔥'),
+    ],
+    messagesLoading: false,
+    messagesError: false,
+  });
 }
 
 export function maybeRunPlayerAutotest() {

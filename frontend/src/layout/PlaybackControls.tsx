@@ -592,13 +592,15 @@ const PlaybackControls = () => {
     [setIsFullScreenPlayerOpen],
   );
 
+  // Again after a reconnect: the server forgets a disconnected socket's song.
+  const isSocketConnected = useChatStore((state) => state.isConnected);
   useEffect(() => {
     const socket = useChatStore.getState().socket;
     if (socket) {
       const songIdToSend = currentSong && isPlaying ? currentSong._id : null;
       socket.emit("update_activity", { songId: songIdToSend });
     }
-  }, [isPlaying, currentSong]);
+  }, [isPlaying, currentSong, isSocketConnected]);
 
   const toggleMute = () => {
     if (masterVolume > 0) {

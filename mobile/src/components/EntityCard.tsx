@@ -6,7 +6,7 @@ import {
 } from '@moodify/shared/lib/entityDisplay';
 import type { Artist, DisplayItem } from '@moodify/shared/types';
 import { entityImages, isRoundEntity, openEntity } from '@/lib/entityCard';
-import { translate } from '@/lib/i18n';
+import { useTranslate } from '@/hooks/useTranslate';
 import { MediaCard } from './MediaCard';
 
 export function EntityCard({
@@ -20,6 +20,7 @@ export function EntityCard({
   artists: Artist[];
 }) {
   const { i18n } = useTranslation();
+  const translate = useTranslate();
   return (
     <MediaCard
       testID={`card-${item.itemType}-${item._id}`}

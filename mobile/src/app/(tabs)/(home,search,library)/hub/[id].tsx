@@ -9,7 +9,7 @@ import { CollectionTopBar } from '@/components/CollectionTopBar';
 import { EntityCarousel } from '@/components/EntityCarousel';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHub } from '@/hooks/queries';
-import { translate } from '@/lib/i18n';
+import { useTranslate } from '@/hooks/useTranslate';
 import { openList } from '@/lib/navigation';
 import { colors, spacing } from '@/theme';
 
@@ -43,6 +43,7 @@ function Sections({ data }: { data: HubDetailResponse }) {
 
 export default function HubScreen() {
   const { t, i18n } = useTranslation();
+  const translate = useTranslate();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const query = useHub(id);

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '@/theme';
+import { AccountButton } from './AccountButton';
 
 /** Tab screen shell: safe area, large title, content below. */
 export function Screen({
@@ -17,16 +18,24 @@ export function Screen({
   padded?: boolean;
   children?: ReactNode;
 }) {
+  // Plain padding, not SafeAreaView: its insets must not change while the
+  // account drawer moves the screen.
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+    <View
+      style={[
+        styles.safe,
+        { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}>
       <View style={styles.header}>
         <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
           {title}
         </Text>
         {right}
+        <AccountButton />
       </View>
       <View style={[styles.body, padded && styles.padded]}>{children}</View>
-    </SafeAreaView>
+    </View>
   );
 }
 

@@ -27,8 +27,23 @@ export const initializeSocket = (server) => {
     connectTimeout: 10000,
   });
 
+  // One account can hold several sockets (phone and web, two tabs, a reconnect
+  // before the old socket timed out). Each joins the room named by the user id:
+  // events for a user go to the room, and the user is offline when it empties.
+  // userSockets keeps one of their socket ids for the HTTP controllers.
   const userSockets = new Map();
   const userActivities = new Map();
+
+  const socketsOf = (userId) =>
+    [...(io.sockets.adapter.rooms.get(userId) ?? [])]
+      .map((id) => io.sockets.sockets.get(id))
+      .filter(Boolean);
+
+  /** The song any of their devices plays, else "Idle". */
+  const playingActivity = (userId) =>
+    socketsOf(userId)
+      .map((s) => s.data.activity)
+      .find(isTrackActivity) ?? "Idle";
 
   io.use(async (socket, next) => {
     const token = socket.handshake.auth.token;
@@ -61,6 +76,7 @@ export const initializeSocket = (server) => {
       }
 
       socket.userId = user._id.toString();
+      socket.data.isAnonymous = Boolean(user.isAnonymous);
       console.log(
         `Socket.IO Middleware: User ${socket.userId} (MongoDB _id) authenticated.`
       );
@@ -82,27 +98,13 @@ export const initializeSocket = (server) => {
       socket.disconnect(true);
       return;
     }
-    const user = await User.findById(userId).select("isAnonymous").lean();
-    const isUserAnonymous = user?.isAnonymous || false;
-
-    if (!isUserAnonymous) {
+    // No await before the handlers below: events the client sends right after
+    // connecting would be dropped.
+    socket.join(userId);
+    if (!socket.data.isAnonymous) {
       userSockets.set(userId, socket.id);
-      userActivities.set(userId, "Idle");
-      io.emit("user_connected", userId);
+      if (!userActivities.has(userId)) userActivities.set(userId, "Idle");
     }
-
-    const onlineUserIds = Array.from(userSockets.keys());
-    const visibleOnlineUsers = await User.find({
-      _id: { $in: onlineUserIds },
-      isAnonymous: false,
-    }).select("_id");
-    io.emit(
-      "users_online",
-      visibleOnlineUsers.map((u) => u._id.toString())
-    );
-    io.emit("activities", Array.from(userActivities.entries()));
-
-    console.log(`User ${userId} (MongoDB _id) connected via Socket.IO`);
 
     socket.on("update_activity", async ({ songId }) => {
       const userId = socket.userId;
@@ -149,20 +151,25 @@ export const initializeSocket = (server) => {
         }
       }
 
-      userActivities.set(userId, activityData);
+      const previous = socket.data.activity;
+      socket.data.activity = activityData;
+      // A paused device must not hide what another one plays.
+      const visible = isTrackActivity(activityData)
+        ? activityData
+        : playingActivity(userId);
+      userActivities.set(userId, visible);
 
       if (isTrackActivity(activityData)) {
         rememberTrackActivity(userId, activityData);
         setSessionActivity(userId, activityData);
-      } else {
+      } else if (isTrackActivity(previous)) {
+        // Just paused or stopped: they listened until now. Later idle
+        // updates must not move that time.
         touchLastKnownAt(userId);
       }
 
-      io.emit("activity_updated", { userId, activity: activityData });
-      console.log(
-        `[Socket] Emitting activity_updated: ${userId}`,
-        activityData
-      );
+      io.emit("activity_updated", { userId, activity: visible });
+      console.log(`[Socket] Emitting activity_updated: ${userId}`, visible);
     });
 
     socket.on("send_message", async (data) => {
@@ -241,12 +248,7 @@ export const initializeSocket = (server) => {
 
         const message = await Message.create(messageData);
 
-        const receiverSocketId = userSockets.get(receiverId);
-        if (receiverSocketId) {
-          io.to(receiverSocketId).emit("receive_message", message);
-        } else {
-          console.log(`Receiver ${receiverId} not online to receive message.`);
-        }
+        io.to(String(receiverId)).emit("receive_message", message);
 
         socket.emit("message_sent", message);
       } catch (error) {
@@ -255,16 +257,14 @@ export const initializeSocket = (server) => {
       }
     });
     socket.on("typing_started", ({ receiverId }) => {
-      const receiverSocketId = userSockets.get(receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("typing_started", { senderId: userId });
+      if (receiverId) {
+        io.to(String(receiverId)).emit("typing_started", { senderId: userId });
       }
     });
 
     socket.on("typing_stopped", ({ receiverId }) => {
-      const receiverSocketId = userSockets.get(receiverId);
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit("typing_stopped", { senderId: userId });
+      if (receiverId) {
+        io.to(String(receiverId)).emit("typing_stopped", { senderId: userId });
       }
     });
 
@@ -275,9 +275,8 @@ export const initializeSocket = (server) => {
           { $set: { isRead: true } }
         );
 
-        const senderSocketId = userSockets.get(chatPartnerId);
-        if (senderSocketId) {
-          io.to(senderSocketId).emit("messages_marked_read", {
+        if (chatPartnerId) {
+          io.to(String(chatPartnerId)).emit("messages_marked_read", {
             chatPartnerId: userId,
           });
         }
@@ -291,6 +290,20 @@ export const initializeSocket = (server) => {
         `User ${userId} (MongoDB _id) disconnected from Socket.IO. Reason: ${reason}`
       );
 
+      // Another device or a newer connection keeps the user online.
+      const keepOnline = () => {
+        const [other] = socketsOf(userId);
+        if (!other) return false;
+        if (userSockets.has(userId)) {
+          userSockets.set(userId, other.id);
+          const visible = playingActivity(userId);
+          userActivities.set(userId, visible);
+          io.emit("activity_updated", { userId, activity: visible });
+        }
+        return true;
+      };
+      if (keepOnline()) return;
+
       if (userSockets.has(userId)) {
         const activity = userActivities.get(userId);
         try {
@@ -301,11 +314,25 @@ export const initializeSocket = (server) => {
             err
           );
         }
+        // They may have reconnected while the activity was being saved.
+        if (keepOnline()) return;
         userSockets.delete(userId);
         userActivities.delete(userId);
         io.emit("user_disconnected", userId);
       }
     });
+
+    if (!socket.data.isAnonymous) io.emit("user_connected", userId);
+    const visibleOnlineUsers = await User.find({
+      _id: { $in: Array.from(userSockets.keys()) },
+      isAnonymous: false,
+    }).select("_id");
+    io.emit(
+      "users_online",
+      visibleOnlineUsers.map((u) => u._id.toString())
+    );
+    io.emit("activities", Array.from(userActivities.entries()));
+    console.log(`User ${userId} (MongoDB _id) connected via Socket.IO`);
   });
 
   return { userSockets, userActivities };

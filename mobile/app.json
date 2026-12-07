@@ -53,7 +53,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Moodify uses your photos to set a playlist cover.",
+          "photosPermission": "Moodify uses your photos to set a playlist cover or your profile picture.",
           "cameraPermission": false,
           "microphonePermission": false
         }

@@ -36,7 +36,7 @@ import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
 import { usePlaylist, usePlaylistInLibrary } from '@/hooks/queries';
 import { DEFAULT_USER_IMAGES, LIKED_PLAYLIST_IMAGES } from '@/lib/cdn';
-import { translate } from '@/lib/i18n';
+import { useTranslate } from '@/hooks/useTranslate';
 import { pickImageUrl } from '@/lib/images';
 import { shareEntity } from '@/lib/navigation';
 import { playFromList } from '@/lib/play';
@@ -63,6 +63,7 @@ const imagesOf = (playlist: Playlist) =>
 
 function usePlaylistPage(playlist: Playlist) {
   const { i18n } = useTranslation();
+  const translate = useTranslate();
   const userId = useAuthStore((s) => s.user?.id);
   const title = getPlaylistDisplayTitle(playlist, i18n.language, translate);
   const isOwner = Boolean(userId && playlist.owner?._id === userId);
@@ -78,6 +79,7 @@ function usePlaylistPage(playlist: Playlist) {
 
 function Header({ playlist }: { playlist: Playlist }) {
   const { t } = useTranslation();
+  const translate = useTranslate();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { userId, title, isOwner, editable, context } = usePlaylistPage(playlist);

@@ -923,6 +923,15 @@
     "gridView": "Grid view",
     "listView": "List view",
     "clearSearch": "Clear search",
-    "remove": "Remove"
+    "remove": "Remove",
+    "account": "Account",
+    "connecting": "Connecting…",
+    "messageNotSent": "Message not sent",
+    "shareLink": "Share link",
+    "profileUpdated": "Profile updated",
+    "profileUpdateFailed": "Could not update the profile",
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "typing": "Typing…"
   }
 }

@@ -4,7 +4,6 @@ import { User } from "../../models/user.model.js";
 const REDIS_KEY_PREFIX = "listening:activity:";
 const REDIS_TTL_SECONDS = 7 * 24 * 60 * 60;
 const DEBOUNCE_MS = 90_000;
-const ACTIVITY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const debounceTimers = new Map();
 const lastSongIds = new Map();
@@ -92,6 +91,7 @@ export const touchLastKnownAt = (userId) => {
   const lastKnown = lastKnownTrackByUser.get(userId);
   if (!lastKnown) return;
   lastKnown.updatedAt = new Date();
+  void writeToRedis(userId, lastKnown.activity, lastKnown.updatedAt);
 };
 
 const clearSession = (userId) => {
@@ -212,11 +212,8 @@ export const getPersistedActivity = async (userId, mongoActivityDoc) => {
   const redisEntry = await readFromRedis(userId);
   const latest = pickLatest(mongoEntry, redisEntry);
 
+  // Any age: online friends show it; clients hide old ones for offline users.
   if (!latest) return null;
-
-  if (Date.now() - latest.updatedAt.getTime() > ACTIVITY_MAX_AGE_MS) {
-    return null;
-  }
 
   return {
     lastActivity: latest.activity,

@@ -166,7 +166,7 @@ export default function SongOptionsSheet() {
             testID="option-share"
             icon={icons.share}
             label={t('albumPage.options.share')}
-            onPress={() => shareEntity('song', song._id)}
+            onPress={() => shareEntity('song', song._id, { replace: true })}
           />
         </>
       )}

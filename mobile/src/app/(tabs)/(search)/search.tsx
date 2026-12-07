@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getHubDisplayName, getPlaylistDisplayTitle, playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
 import { getArtistNames } from '@moodify/shared/lib/format';
 import type { Hub, RecentSearchItem, Song } from '@moodify/shared/types';
-import { translate } from '@/lib/i18n';
+import { useTranslate } from '@/hooks/useTranslate';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
@@ -15,8 +15,7 @@ import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHubs, useRecentSearches, useRecentSearchActions, useSearchQuery } from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
-import { openAlbum, openArtist, openHub, openPlaylist } from '@/lib/navigation';
-import { toast } from '@/stores/useToastStore';
+import { openAlbum, openArtist, openHub, openPlaylist, openUser } from '@/lib/navigation';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const DEBOUNCE_MS = 400;
@@ -46,6 +45,7 @@ function Results<T>({ title, items, render }: { title: string; items: T[]; rende
 
 function HubCard({ hub, width }: { hub: Hub; width: number }) {
   const { i18n } = useTranslation();
+  const translate = useTranslate();
   const name = getHubDisplayName(hub, i18n.language, translate);
   const covers = (hub.previewCovers ?? []).slice(0, 3);
   const coverSize = Math.round(width * 0.52);
@@ -138,7 +138,7 @@ function RecentSearches() {
         openPlaylist(item._id);
         break;
       case 'User':
-        toast.show(t('mobile.comingSoon'));
+        openUser(item._id);
         break;
     }
   };
@@ -197,6 +197,7 @@ function RecentSearches() {
 
 function SearchResults({ query }: { query: string }) {
   const { t, i18n } = useTranslation();
+  const translate = useTranslate();
   const search = useSearchQuery(query);
   const { add } = useRecentSearchActions();
 
@@ -286,10 +287,9 @@ function SearchResults({ query }: { query: string }) {
             subtitle={t('sidebar.subtitle.user')}
             images={user.images?.length ? user.images : DEFAULT_USER_IMAGES}
             round
-            // ProfilePage is phase 3c.
             onPress={() => {
               add(user._id, 'User');
-              toast.show(t('mobile.comingSoon'));
+              openUser(user._id);
             }}
           />
         )}

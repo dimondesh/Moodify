@@ -6,22 +6,14 @@ import {
   fetchMessages as fetchMessagesApi,
 } from "@moodify/shared/api/chat";
 import type { Message, User } from "@moodify/shared/types";
+import type { UserActivity } from "@moodify/shared/lib/friendsActivity";
 
+import { rememberActivity } from "../lib/friendsActivityUtils";
 import { io, Socket } from "socket.io-client";
 import type { DefaultEventsMap } from "@socket.io/component-emitter";
 import { useAuthStore } from "./useAuthStore";
 import { useOfflineStore } from "./useOfflineStore";
-interface ArtistInfo {
-  artistId: string;
-  artistName: string;
-}
-
-export interface UserActivity {
-  songId: string;
-  songTitle: string;
-  artists: ArtistInfo[];
-  albumId: string;
-}
+export type { UserActivity };
 
 interface ChatStore {
   users: User[];
@@ -331,7 +323,15 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           set((state) => {
             const newActivities = new Map(state.userActivities);
             newActivities.set(userId, activity);
-            return { userActivities: newActivities };
+            return {
+              userActivities: newActivities,
+              users: rememberActivity(
+                state.users,
+                userId,
+                state.userActivities.get(userId),
+                activity,
+              ),
+            };
           });
         });
         socket.on("messages_marked_read", ({ chatPartnerId }) => {

@@ -3,7 +3,7 @@
  * stale times (frontend/src/hooks/queries).
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { fetchHomeBootstrap } from '@moodify/shared/api/home';
+import { fetchApiEndpoint, fetchHomeBootstrap } from '@moodify/shared/api/home';
 import { fetchHubById, fetchHubs } from '@moodify/shared/api/hubs';
 import {
   fetchLibrarySummary,
@@ -17,7 +17,12 @@ import {
   fetchPlaylistById,
   fetchPlaylistRecommendations,
 } from '@moodify/shared/api/playlists';
-import { fetchAllTopTracksThisMonth } from '@moodify/shared/api/profile';
+import {
+  fetchAllTopTracksThisMonth,
+  fetchProfilePageData,
+  toggleFollow,
+  type ProfileListItem,
+} from '@moodify/shared/api/profile';
 import {
   addRecentSearch,
   clearRecentSearches,
@@ -29,6 +34,7 @@ import { queryKeys } from '@moodify/shared/queryKeys';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useChatStore } from '@/stores/useChatStore';
 import { toast } from '@/stores/useToastStore';
 
 const HOUR = 60 * 60 * 1000;
@@ -205,5 +211,46 @@ export function useRecentSearchActions() {
     add: (id: string, type: string) => add.mutate({ id, type }),
     remove: (searchId: string) => remove.mutate(searchId),
     clear: () => clear.mutate(),
+  };
+}
+
+export function useProfile(userId: string) {
+  return useQuery({
+    queryKey: queryKeys.profile.data(userId),
+    queryFn: () => fetchProfilePageData(userId),
+    enabled: Boolean(userId),
+  });
+}
+
+export function useUserList(userId: string, kind: 'followers' | 'following' | 'playlists') {
+  return useQuery({
+    queryKey: [...queryKeys.profile.data(userId), kind],
+    queryFn: async () =>
+      (await fetchApiEndpoint<{ items?: ProfileListItem[] }>(`/users/${userId}/${kind}`)).items ??
+      [],
+    enabled: Boolean(userId),
+  });
+}
+
+export function useUserFollow(userId: string) {
+  const myId = useAuthStore((s) => s.user?.id);
+  const mutation = useMutation({
+    mutationFn: () => toggleFollow(userId),
+    onSuccess: () => {
+      // Mutual follows are who can be messaged.
+      void useChatStore.getState().fetchUsers();
+      return Promise.all(
+        [userId, myId].map((id) =>
+          queryClient.invalidateQueries({ queryKey: queryKeys.profile.data(id ?? '') }),
+        ),
+      );
+    },
+    onError: () => toast.error(i18n.t('common.failedToChangeFollowStatus')),
+  });
+  return {
+    isPending: mutation.isPending,
+    toggle: () => {
+      if (!mutation.isPending) mutation.mutate();
+    },
   };
 }

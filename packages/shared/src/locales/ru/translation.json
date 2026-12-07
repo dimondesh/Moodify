@@ -919,6 +919,15 @@
     "gridView": "Сетка",
     "listView": "Список",
     "clearSearch": "Очистить поиск",
-    "remove": "Удалить"
+    "remove": "Удалить",
+    "account": "Аккаунт",
+    "connecting": "Подключение…",
+    "messageNotSent": "Сообщение не отправлено",
+    "shareLink": "Поделиться ссылкой",
+    "profileUpdated": "Профиль обновлён",
+    "profileUpdateFailed": "Не удалось обновить профиль",
+    "decrease": "Уменьшить",
+    "increase": "Увеличить",
+    "typing": "Печатает…"
   }
 }
