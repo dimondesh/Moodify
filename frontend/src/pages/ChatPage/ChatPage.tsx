@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useChatStore } from "../../stores/useChatStore";
 import { useAuthStore } from "../../stores/useAuthStore";
-import type { User } from "../../types";
+import type { User } from "@moodify/shared/types";
 import UsersList from "./UsersList";
 import ChatHeader from "./ChatHeader";
 import { Avatar, AvatarImage } from "../../components/ui/avatar";

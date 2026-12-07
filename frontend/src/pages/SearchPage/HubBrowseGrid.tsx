@@ -8,7 +8,7 @@ import {
   CDN_DEFAULT_ALBUM_COVER,
   CDN_DEFAULT_ARTIST_IMAGE,
 } from "@/lib/cdn";
-import type { Hub, HubPreviewCover } from "@/types";
+import type { Hub, HubPreviewCover } from "@moodify/shared/types";
 
 const shadeHex = (hex: string, amount: number) => {
   const normalized = hex.replace("#", "");

@@ -1,5 +1,5 @@
 import { queryClient } from "@/lib/queryClient";
-import { queryKeys } from "@/lib/queryKeys";
+import { queryKeys } from "@moodify/shared/queryKeys";
 
 export function invalidateArtists() {
   return queryClient.invalidateQueries({ queryKey: queryKeys.artists });

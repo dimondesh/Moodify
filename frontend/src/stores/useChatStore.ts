@@ -4,8 +4,8 @@ import {
   fetchUnreadCounts as fetchUnreadCountsApi,
   fetchMutualUsers,
   fetchMessages as fetchMessagesApi,
-} from "@/lib/api/chat";
-import type { Message, User } from "../types";
+} from "@moodify/shared/api/chat";
+import type { Message, User } from "@moodify/shared/types";
 
 import { io, Socket } from "socket.io-client";
 import type { DefaultEventsMap } from "@socket.io/component-emitter";

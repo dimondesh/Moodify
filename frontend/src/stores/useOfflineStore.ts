@@ -13,7 +13,7 @@ import {
   getUserItem,
   deleteOfflineDb,
 } from "@/lib/offline-db";
-import type { Song, Album, Playlist } from "@/types";
+import type { Song, Album, Playlist } from "@moodify/shared/types";
 import { axiosInstance } from "@/lib/axios";
 import toast from "react-hot-toast";
 import { useAuthStore } from "./useAuthStore";

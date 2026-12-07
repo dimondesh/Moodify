@@ -6,8 +6,8 @@ import {
   toggleAlbumInLibrary,
   togglePlaylistInLibrary,
   toggleArtistFollow as toggleArtistFollowApi,
-} from "@/lib/api/library";
-import type { Album, LibraryPlaylist, Artist } from "../types";
+} from "@moodify/shared/api/library";
+import type { Album, LibraryPlaylist, Artist } from "@moodify/shared/types";
 import { useOfflineStore } from "./useOfflineStore";
 import { getAllUserAlbums, getAllUserPlaylists } from "../lib/offline-db";
 import { useAuthStore } from "./useAuthStore";

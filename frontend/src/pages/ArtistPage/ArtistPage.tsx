@@ -8,7 +8,7 @@ import ArtistPageSkeleton from "@/components/ui/skeletons/ArtistPageSkeleton";
 import { usePlayerStore } from "../../stores/usePlayerStore";
 import toast from "react-hot-toast";
 import { useLibraryStore } from "../../stores/useLibraryStore";
-import type { Song, Album } from "../../types";
+import type { Song, Album } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import { useArtist } from "@/hooks/queries";

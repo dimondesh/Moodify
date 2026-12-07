@@ -4,7 +4,7 @@ import React, { useRef } from "react";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Send } from "lucide-react";
-import type { User } from "../../types";
+import type { User } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@/stores/useChatStore";
 

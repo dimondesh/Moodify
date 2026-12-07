@@ -8,6 +8,12 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "@moodify/shared/*": [
+        "../packages/shared/src/*"
+      ],
+      "axios": [
+        "./node_modules/axios"
       ]
     }
   },

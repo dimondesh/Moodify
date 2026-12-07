@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { fetchSharedContent } from "@/lib/api/chat";
-import { Album, Playlist, Song, Artist } from "@/types";
+import { fetchSharedContent } from "@moodify/shared/api/chat";
+import { Album, Playlist, Song, Artist } from "@moodify/shared/types";
 import { Music, Play, Plus, Heart } from "lucide-react";
 import SharedContentSkeleton from "@/components/ui/skeletons/SharedContentSkeleton";
 import { Button } from "@/components/ui/button";

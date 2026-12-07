@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePlaylistStore } from "@/stores/usePlaylistStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
-import { fetchOwnedPlaylists } from "@/lib/api/playlists";
-import { queryKeys } from "@/lib/queryKeys";
-import type { Playlist } from "@/types";
+import { fetchOwnedPlaylists } from "@moodify/shared/api/playlists";
+import { queryKeys } from "@moodify/shared/queryKeys";
+import type { Playlist } from "@moodify/shared/types";
 import toast from "react-hot-toast";
 
 /** Создаёт плейлист с именем вида «My playlist #N» и ведёт на его страницу. */

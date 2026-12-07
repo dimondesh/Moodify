@@ -4,11 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Play, Pause } from "lucide-react";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
-import { fetchEntitySongsForPlay } from "@/lib/api/music";
-import type { Song, Album, Playlist, Artist, LibraryItem } from "@/types";
+import { fetchEntitySongsForPlay } from "@moodify/shared/api/music";
+import type { Song, Album, Playlist, Artist, LibraryItem } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
 import { getPlaylistDisplayTitle } from "@/lib/entitySection";
-import { isGeneratedPlaylistType } from "@/lib/playlistKinds";
+import { isGeneratedPlaylistType } from "@moodify/shared/lib/playlistKinds";
 
 type EntityType = "song" | "album" | "playlist" | "artist";
 

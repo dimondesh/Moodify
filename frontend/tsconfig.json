@@ -2,7 +2,9 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@moodify/shared/*": ["../packages/shared/src/*"],
+      "axios": ["./node_modules/axios"]
     },
     "target": "ES2020",
     "useDefineForClassFields": true,

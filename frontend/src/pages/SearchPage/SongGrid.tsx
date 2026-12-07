@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/button";
-import type { Song } from "../../types";
+import type { Song } from "@moodify/shared/types";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import SectionGridSkeleton from "../../components/ui/skeletons/PlaylistSkeleton";
 import { useArtists } from "@/hooks/queries";

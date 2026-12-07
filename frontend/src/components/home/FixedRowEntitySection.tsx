@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState, useLayoutEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 import EntitySectionCard from "./EntitySectionCard";
 import EntitySectionCardSkeleton from "@/components/ui/skeletons/EntitySectionCardSkeleton";
-import type { DisplayItem } from "@/types";
+import type { DisplayItem } from "@moodify/shared/types";
 import { isValidDisplayItem } from "@/lib/entitySection";
 
 export interface ListPagePrefetchItem {

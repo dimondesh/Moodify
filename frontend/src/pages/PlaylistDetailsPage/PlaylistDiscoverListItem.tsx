@@ -6,7 +6,7 @@ import {
   CDN_DEFAULT_ARTIST_IMAGE,
 } from "@/lib/cdn";
 import { getImageUrl, type ImageEntity } from "@/lib/imageUrl";
-import type { Artist } from "@/types";
+import type { Artist } from "@moodify/shared/types";
 import { ChevronRight, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

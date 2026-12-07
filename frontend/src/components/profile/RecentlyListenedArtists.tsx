@@ -4,7 +4,7 @@ import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
-import type { Artist } from "@/types";
+import type { Artist } from "@moodify/shared/types";
 import FixedRowEntitySection from "@/components/home/FixedRowEntitySection";
 import { CDN_DEFAULT_ARTIST_IMAGE } from "@/lib/cdn";
 import { getImageUrlByKey } from "@/lib/imageUrl";

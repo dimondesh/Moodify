@@ -10,9 +10,9 @@ import {
   CDN_DEFAULT_USER_IMAGE,
 } from "@/lib/cdn";
 import { useArtists } from "@/hooks/queries";
-import type { Song, Album, Playlist, Artist } from "@/types";
+import type { Song, Album, Playlist, Artist } from "@moodify/shared/types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { DisplayItem } from "@/types";
+import type { DisplayItem } from "@moodify/shared/types";
 import {
   getDisplayTitle,
   getSubtitle,

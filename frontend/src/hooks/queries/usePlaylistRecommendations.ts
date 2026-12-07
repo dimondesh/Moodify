@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchPlaylistRecommendations } from "@/lib/api/playlists";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchPlaylistRecommendations } from "@moodify/shared/api/playlists";
+import { queryKeys } from "@moodify/shared/queryKeys";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 
 export function usePlaylistRecommendations(playlistId: string | undefined) {

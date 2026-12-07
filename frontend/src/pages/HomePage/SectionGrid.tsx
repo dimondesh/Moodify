@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/button";
-import type { Song } from "../../types";
+import type { Song } from "@moodify/shared/types";
 import PlayButton from "@/components/home/PlayButton";
 import SectionGridSkeleton from "./SectionGridSkeleton";
 import { useArtists } from "@/hooks/queries";

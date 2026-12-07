@@ -3,7 +3,7 @@
 import { Pause, Play } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { usePlayerStore } from "../../stores/usePlayerStore";
-import type { Song } from "../../types";
+import type { Song } from "@moodify/shared/types";
 
 type PlayButtonProps = {
   song: Song;

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { fetchSongById } from "@/lib/api/music";
+import { fetchSongById } from "@moodify/shared/api/music";
 import PlaylistDetailsSkeleton from "@/components/ui/skeletons/PlaylistDetailsSkeleton";
 
 export default function TrackRedirect() {

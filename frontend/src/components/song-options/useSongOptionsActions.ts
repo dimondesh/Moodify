@@ -8,7 +8,7 @@ import { useOwnedPlaylists } from "@/hooks/queries";
 import { useIsSongLiked } from "@/hooks/useLikedSongs";
 import { usePlaylistStore } from "@/stores/usePlaylistStore";
 import { usePlayerStore } from "@/stores/usePlayerStore";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 import type { SongOptionsContext } from "@/components/SongOptionsMenu";
 import toast from "react-hot-toast";
 

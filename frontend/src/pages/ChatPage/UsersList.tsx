@@ -9,7 +9,7 @@ import { ScrollArea } from "../../components/ui/scroll-area";
 import UsersListSkeleton from "../../components/ui/skeletons/UsersListSkeleton";
 import { useChatStore, UserActivity } from "../../stores/useChatStore";
 import { useAuthStore } from "../../stores/useAuthStore";
-import type { User } from "../../types";
+import type { User } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
 import { formatShortRelativeTime } from "../../lib/formatShortRelativeTime";
 import { getUserAvatarUrl } from "@/lib/cdn";

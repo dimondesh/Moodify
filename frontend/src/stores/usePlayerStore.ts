@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Song } from "../types";
+import type { Song } from "@moodify/shared/types";
 import toast from "react-hot-toast";
 import { useOfflineStore } from "./useOfflineStore";
 import { silentAudioService } from "@/lib/silentAudioService";
@@ -12,9 +12,9 @@ import {
   fetchAutoplayTracks,
   requestSongInstrumental,
   fetchSongInstrumental,
-} from "@/lib/api/music";
+} from "@moodify/shared/api/music";
 import i18n from "@/lib/i18n";
-import { fetchPlaylistSmartShuffle } from "@/lib/api/playlists";
+import { fetchPlaylistSmartShuffle } from "@moodify/shared/api/playlists";
 import { getUserItem } from "@/lib/offline-db";
 import { useAuthStore } from "./useAuthStore";
 import {
@@ -23,14 +23,14 @@ import {
   pinIdAtFront,
   shuffleIds,
   type SmartShuffleRepeatMode,
-} from "@/lib/smartShuffleContext";
+} from "@moodify/shared/lib/smartShuffleContext";
 import {
   readEntityShufflePref,
   writeEntityShufflePref,
   cycleEntityShufflePrefValue,
   type EntityShuffleMode,
   type EntityType,
-} from "@/lib/entityShufflePrefs";
+} from "@moodify/shared/lib/entityShufflePrefs";
 
 const migrateLocalStorageKey = (fromKey: string, toKey: string) => {
   try {

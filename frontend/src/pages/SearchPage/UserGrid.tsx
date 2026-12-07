@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/button";
-import type { User } from "../../types";
+import type { User } from "@moodify/shared/types";
 import SectionGridSkeleton from "../../components/ui/skeletons/PlaylistSkeleton";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { CDN_DEFAULT_USER_IMAGE } from "@/lib/cdn";

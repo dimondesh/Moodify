@@ -3,7 +3,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { JSX } from "react";
-import { Song } from "@/types";
+import { Song } from "@moodify/shared/types";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY, DESKTOP_MEDIA_QUERY } from "@/constants/breakpoints";
 import { usePlayerStore } from "../../stores/usePlayerStore";

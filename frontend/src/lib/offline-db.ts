@@ -1,7 +1,7 @@
 // frontend/src/lib/offline-db.ts
 
 import { openDB, deleteDB, DBSchema, IDBPDatabase, StoreNames } from "idb";
-import type { Song, Album, Playlist } from "@/types";
+import type { Song, Album, Playlist } from "@moodify/shared/types";
 
 const DB_NAME = "MoodifyStudioOfflineDB";
 const DB_VERSION = 5;

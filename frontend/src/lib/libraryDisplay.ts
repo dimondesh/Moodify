@@ -13,7 +13,7 @@ import type {
   LibraryItem,
   Playlist,
   PlaylistItem,
-} from "@/types";
+} from "@moodify/shared/types";
 
 export interface LibraryItemDisplay {
   linkPath: string;

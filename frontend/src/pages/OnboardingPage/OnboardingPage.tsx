@@ -12,12 +12,12 @@ import {
   fetchOnboardingArtistsPage,
   searchOnboardingArtists,
   type OnboardingArtist,
-} from "@/lib/api/onboarding";
+} from "@moodify/shared/api/onboarding";
 import { useAuthStore } from "@/stores/useAuthStore";
 import {
   TASTE_ONBOARDING_MIN_ARTISTS,
   TASTE_ONBOARDING_MAX_ARTISTS,
-} from "@/constants/onboarding";
+} from "@moodify/shared/constants/onboarding";
 import CardGridSkeleton from "@/components/ui/skeletons/CardGridSkeleton";
 import { cn } from "@/lib/utils";
 import MoodifyLogo from "@/components/MoodifyLogo";

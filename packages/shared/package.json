@@ -1,0 +1,22 @@
+{
+  "name": "@moodify/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Code shared by frontend/ and mobile/: API, types, query keys, locales, pure logic. Consumed as TypeScript source through path aliases, no build step.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "check": "node src/lib/queueDisplay.selfcheck.mjs"
+  },
+  "peerDependencies": {
+    "axios": "^1.10.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "axios": "1.20.0",
+    "eslint": "^9.25.0",
+    "typescript": "~5.8.3",
+    "typescript-eslint": "^8.35.1"
+  }
+}

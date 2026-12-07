@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { fetchHomeFeedStatus } from "@/lib/api/home";
+import { fetchHomeFeedStatus } from "@moodify/shared/api/home";
 import {
   clearHomeFeedGenerating,
   markHomeFeedGenerating,

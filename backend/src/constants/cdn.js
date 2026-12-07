@@ -21,7 +21,7 @@ export const buildSystemCoverImages = (stem) =>
     url: cdnAsset(`${stem}_${size}.webp`),
   }));
 
-export const CDN_DEFAULT_ALBUM_COVER = cdnAsset("default-album-cover.png");
+export const CDN_DEFAULT_ALBUM_COVER = cdnAsset("default-song-cover.png");
 export const CDN_DEFAULT_ARTIST_IMAGE = cdnAsset("artist.png");
 export const CDN_DEFAULT_USER_IMAGE = cdnAsset("user.png");
 

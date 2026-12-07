@@ -10,7 +10,7 @@ import { useLibraryStore } from "@/stores/useLibraryStore";
 import { invalidatePlaylistLists } from "@/lib/invalidateQueries";
 import { DuplicateSongInPlaylistDialog } from "./DuplicateSongInPlaylistDialog";
 import { SONG_MENU_DIVIDER, SONG_SUBMENU_LIST_ITEM } from "./menuStyles";
-import type { Playlist, Song } from "@/types";
+import type { Playlist, Song } from "@moodify/shared/types";
 import toast from "react-hot-toast";
 
 type PendingDuplicate = {

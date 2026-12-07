@@ -14,7 +14,7 @@ import {
   desktopSongListPaddingClass,
   desktopSongListActionsClass,
 } from "./layout";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 
 export type MobileSongListVariant = "album" | "playlist" | "artist";
 

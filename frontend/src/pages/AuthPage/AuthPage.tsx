@@ -9,7 +9,7 @@ import {
   resendVerificationEmail,
   verifyResetCode,
   resetPasswordWithToken,
-} from "@/lib/api/auth";
+} from "@moodify/shared/api/auth";
 import toast from "react-hot-toast";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";

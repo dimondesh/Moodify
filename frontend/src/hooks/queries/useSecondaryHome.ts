@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchSecondaryHomeWithToast } from "@/lib/api/music";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchSecondaryHomeWithToast } from "@moodify/shared/api/music";
+import { queryKeys } from "@moodify/shared/queryKeys";
 
 export function useSecondaryHome() {
   return useQuery({

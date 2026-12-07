@@ -1,24 +1,10 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import ruTranslations from "./locales/ru/translation.json";
-import ukTranslations from "./locales/uk/translation.json";
-import enTranslations from "./locales/en/translation.json";
-
-const resources = {
-  en: {
-    translation: enTranslations,
-  },
-  ru: {
-    translation: ruTranslations,
-  },
-  uk: {
-    translation: ukTranslations,
-  },
-};
+import { FALLBACK_LANGUAGE, i18nResources } from "@moodify/shared/i18n";
 
 i18n.use(initReactI18next).init({
-  resources,
-  fallbackLng: "en",
+  resources: i18nResources,
+  fallbackLng: FALLBACK_LANGUAGE,
   debug: process.env.NODE_ENV === "development",
   interpolation: {
     escapeValue: false,

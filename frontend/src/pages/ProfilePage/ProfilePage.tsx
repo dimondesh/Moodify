@@ -3,9 +3,9 @@
 import { useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../stores/useAuthStore";
-import type { Playlist, Artist } from "../../types";
-import type { DisplayItem } from "@/types";
-import type { ProfileListItem } from "@/lib/api/profile";
+import type { Playlist, Artist } from "@moodify/shared/types";
+import type { DisplayItem } from "@moodify/shared/types";
+import type { ProfileListItem } from "@moodify/shared/api/profile";
 import {
   Avatar,
   AvatarFallback,

@@ -3,7 +3,8 @@ import { Vibrant } from "node-vibrant/node";
 import axios from "axios";
 import sharp from "sharp";
 
-const DEFAULT_COVER_SUBSTR = "default-album-cover";
+/** Default covers carry no accent; "default-album-cover" is the old, removed file. */
+const DEFAULT_COVER_SUBSTRS = ["default-song-cover", "default-album-cover"];
 const FALLBACK_ACCENT_HEX = "#3f3f46";
 
 /** Scoring: prefer darker, muted accents (ambient UI, not neon) */
@@ -35,7 +36,7 @@ const PALETTE_KEYS = [
 export function isSkippableCoverImageUrl(url) {
   if (!url || typeof url !== "string") return true;
   const u = url.toLowerCase();
-  return u.includes(DEFAULT_COVER_SUBSTR);
+  return DEFAULT_COVER_SUBSTRS.some((s) => u.includes(s));
 }
 
 /**

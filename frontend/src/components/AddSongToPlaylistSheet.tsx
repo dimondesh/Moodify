@@ -13,7 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { usePlaylistStore } from "@/stores/usePlaylistStore";
 import { useOwnedPlaylists } from "@/hooks/queries";
 import { useIsSongLiked } from "@/hooks/useLikedSongs";
-import { Song } from "@/types";
+import { Song } from "@moodify/shared/types";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";

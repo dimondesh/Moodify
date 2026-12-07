@@ -24,7 +24,7 @@ import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import { getLargeCoverUrl } from "@/lib/imageUrl";
 import { useDominantCoverGradient } from "@/hooks/useDominantCoverGradient";
 import { AlbumCoverDialog } from "./AlbumCoverDialog";
-import type { Album } from "@/types";
+import type { Album } from "@moodify/shared/types";
 import { EntityShuffleButton } from "@/components/EntityShuffleButton";
 
 const albumPlaybackContext = (album: Album) => ({

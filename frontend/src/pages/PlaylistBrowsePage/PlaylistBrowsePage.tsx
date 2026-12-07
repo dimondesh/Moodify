@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import SectionGridSkeleton from "../../components/ui/skeletons/PlaylistSkeleton";
-import type { Playlist } from "../../types";
+import type { Playlist } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { useSecondaryHome } from "@/hooks/queries";

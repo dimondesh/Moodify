@@ -2,7 +2,7 @@ import { useMyPlaylists } from "@/hooks/queries";
 import {
   findLikedPlaylist,
   isSongInPlaylist,
-} from "@/lib/likedPlaylist";
+} from "@moodify/shared/lib/likedPlaylist";
 
 export function useLikedPlaylist() {
   const { data: myPlaylists = [] } = useMyPlaylists();

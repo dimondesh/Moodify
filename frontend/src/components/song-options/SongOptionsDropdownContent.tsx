@@ -15,7 +15,7 @@ import {
   User,
 } from "lucide-react";
 import CheckedIcon from "@/components/ui/checkedIcon";
-import { Song } from "@/types";
+import { Song } from "@moodify/shared/types";
 import { SongAddToPlaylistSubmenu } from "./SongAddToPlaylistSubmenu";
 import { SongShareSubmenu } from "./SongShareSubmenu";
 import { SONG_MENU_ITEM, SONG_MENU_SUB_TRIGGER, SONG_MENU_SURFACE } from "./menuStyles";

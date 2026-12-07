@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Playlist } from "../types";
+import type { Playlist } from "@moodify/shared/types";
 
 interface ShareEntity {
   type: "song" | "album" | "playlist";

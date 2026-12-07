@@ -17,7 +17,7 @@ import {
   isUserListening,
   shouldShowInFriendsActivity,
 } from "../lib/friendsActivityUtils";
-import type { User } from "../types";
+import type { User } from "@moodify/shared/types";
 import { getUserAvatarUrl } from "@/lib/cdn";
 
 const FriendsActivity = () => {

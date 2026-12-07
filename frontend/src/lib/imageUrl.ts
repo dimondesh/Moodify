@@ -12,7 +12,7 @@ export const IMAGE_SIZES = {
 
 export type ImageSizeKey = keyof typeof IMAGE_SIZES;
 
-import type { ImageVariant } from "@/types";
+import type { ImageVariant } from "@moodify/shared/types";
 
 export interface ImageEntity {
   images?: ImageVariant[];

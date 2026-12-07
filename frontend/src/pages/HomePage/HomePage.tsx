@@ -13,14 +13,14 @@ import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import { SITE_SLOGAN } from "@/lib/site-meta";
 import { useDominantColor } from "@/hooks/useDominantColor";
-import { Album, Artist, Song, type DisplayItem } from "@/types";
+import { Album, Artist, Song, type DisplayItem } from "@moodify/shared/types";
 import HorizontalSection from "./HorizontalSection";
 import { useNavigate } from "react-router-dom";
 import HomePageSkeleton from "./HomePageSkeleton";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import { useHomeBootstrap } from "@/hooks/queries";
-import type { HomeSection, HomeSectionId } from "@/lib/api/home";
+import type { HomeSection, HomeSectionId } from "@moodify/shared/api/home";
 
 const FEATURED_SECTION_IDS = new Set<HomeSectionId>([
   "quickPicks",

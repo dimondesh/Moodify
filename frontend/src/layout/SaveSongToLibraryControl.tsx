@@ -23,7 +23,7 @@ import { usePlaylistStore } from "../stores/usePlaylistStore";
 import { useOwnedPlaylists } from "@/hooks/queries";
 import { invalidatePlaylistLists } from "@/lib/invalidateQueries";
 import { useIsSongLiked } from "@/hooks/useLikedSongs";
-import type { Playlist, Song } from "../types";
+import type { Playlist, Song } from "@moodify/shared/types";
 import { DROPDOWN_SURFACE } from "@/components/song-options/menuStyles";
 import toast from "react-hot-toast";
 

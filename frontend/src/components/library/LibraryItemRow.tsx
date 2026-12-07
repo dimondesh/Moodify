@@ -5,7 +5,7 @@ import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { CDN_DEFAULT_ARTIST_IMAGE } from "@/lib/cdn";
 import { cn } from "@/lib/utils";
 import type { LibraryItemDisplay } from "@/lib/libraryDisplay";
-import type { LibraryItem } from "@/types";
+import type { LibraryItem } from "@moodify/shared/types";
 
 interface LibraryItemRowProps {
   item: LibraryItem;

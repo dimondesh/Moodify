@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchListenHistory } from "@/lib/api/music";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchListenHistory } from "@moodify/shared/api/music";
+import { queryKeys } from "@moodify/shared/queryKeys";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchArtistById } from "@/lib/api/music";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchArtistById } from "@moodify/shared/api/music";
+import { queryKeys } from "@moodify/shared/queryKeys";
 
 const STALE_TIME = 24 * 60 * 60 * 1000;
 

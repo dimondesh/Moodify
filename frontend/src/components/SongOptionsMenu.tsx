@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { MoreHorizontal } from "lucide-react";
-import { Song } from "@/types";
+import { Song } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
 import { cn, getArtistNames } from "@/lib/utils";
 import AddSongToPlaylistSheet from "@/components/AddSongToPlaylistSheet";

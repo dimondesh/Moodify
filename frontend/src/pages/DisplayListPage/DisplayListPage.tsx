@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useLocation, Link } from "react-router-dom";
-import { fetchApiEndpoint } from "@/lib/api/home";
+import { fetchApiEndpoint } from "@moodify/shared/api/home";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import SectionGridSkeleton from "@/components/ui/skeletons/PlaylistSkeleton";
 import { useTranslation } from "react-i18next";
 import { getArtistNames } from "@/lib/utils";
 import { getPlaylistDisplayTitle } from "@/lib/entitySection";
-import type { Playlist, PlaylistKind } from "@/types";
+import type { Playlist, PlaylistKind } from "@moodify/shared/types";
 import { playlistOwnerLabel } from "@/lib/site-meta";
 import { CoverImage } from "@/components/CoverImage";
 import { getImageUrlByKey } from "@/lib/imageUrl";
@@ -17,7 +17,7 @@ import {
   CDN_DEFAULT_ARTIST_IMAGE,
   CDN_DEFAULT_USER_IMAGE,
 } from "@/lib/cdn";
-import { Artist, User } from "@/types";
+import { Artist, User } from "@moodify/shared/types";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
 
 interface ListItem {

@@ -24,7 +24,7 @@ import {
   canShowPlaylistLibraryToggle,
   isGeneratedPlaylistType,
   isPlaylistMadeForUser,
-} from "@/lib/playlistKinds";
+} from "@moodify/shared/lib/playlistKinds";
 import { EntityShuffleButton } from "@/components/EntityShuffleButton";
 import { CollectionGradientLayout } from "@/components/CollectionGradientLayout";
 import { useDominantCoverGradient } from "@/hooks/useDominantCoverGradient";
@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { usePlayerStore } from "@/stores/usePlayerStore";
-import { Song, Playlist, PlaylistKind } from "@/types";
+import { Song, Playlist, PlaylistKind } from "@moodify/shared/types";
 import { useAuthStore } from "@/stores/useAuthStore";
 import {
   Drawer,

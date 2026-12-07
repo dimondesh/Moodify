@@ -7,9 +7,9 @@ import type {
   Playlist,
   Song,
   UserSectionItem,
-} from "@/types";
+} from "@moodify/shared/types";
 import { getArtistNames, normalizeAlbumKind } from "@/lib/utils";
-import { isGeneratedPlaylistType } from "@/lib/playlistKinds";
+import { isGeneratedPlaylistType } from "@moodify/shared/lib/playlistKinds";
 import i18n from "@/lib/i18n";
 import { playlistOwnerLabel, SITE_NAME } from "@/lib/site-meta";
 

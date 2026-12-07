@@ -31,7 +31,7 @@ export default defineConfig({
         "silent.mp3",
         "Moodify.svg",
         "Moodify.png",
-        "default-album-cover.png",
+        "default-song-cover.png",
         "robots.txt",
         "ir/small-room.wav",
         "ir/medium-room.wav",
@@ -77,6 +77,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@moodify/shared": path.resolve(__dirname, "../packages/shared/src"),
     },
+    // packages/shared has no node_modules of its own in the build: its bare
+    // imports (axios) resolve from frontend/node_modules, one copy in the bundle.
+    dedupe: ["axios"],
   },
 });

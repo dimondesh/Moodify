@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import { cn, getArtistNames } from "@/lib/utils";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 import SongOptionsMenu from "@/components/SongOptionsMenu";
 
 interface QueueDropdownItemProps {

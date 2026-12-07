@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePlaylistStore } from "@/stores/usePlaylistStore";
-import type { Playlist } from "@/types";
+import type { Playlist } from "@moodify/shared/types";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";

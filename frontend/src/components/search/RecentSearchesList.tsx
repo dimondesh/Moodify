@@ -1,7 +1,7 @@
 // frontend/src/pages/SearchPage/RecentSearchesList.tsx
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import type { Artist, RecentSearchItem } from "../../types";
+import type { Artist, RecentSearchItem } from "@moodify/shared/types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";

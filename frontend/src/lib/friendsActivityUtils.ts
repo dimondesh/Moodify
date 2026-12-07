@@ -1,5 +1,5 @@
 import type { UserActivity } from "../stores/useChatStore";
-import type { User } from "../types";
+import type { User } from "@moodify/shared/types";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 

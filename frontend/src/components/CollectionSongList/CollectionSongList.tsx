@@ -8,7 +8,7 @@ import {
   desktopSongListActionsClass,
 } from "./layout";
 import type { SongOptionsContext } from "@/components/SongOptionsMenu";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 
 export interface CollectionSongListProps {
   songs: Song[];

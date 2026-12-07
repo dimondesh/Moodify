@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchProfilePageData, toggleFollow } from "@/lib/api/profile";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchProfilePageData, toggleFollow } from "@moodify/shared/api/profile";
+import { queryKeys } from "@moodify/shared/queryKeys";
 
 export function useProfileData(userId: string | undefined) {
   return useQuery({

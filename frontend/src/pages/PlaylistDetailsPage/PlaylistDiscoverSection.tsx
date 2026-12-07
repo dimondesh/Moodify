@@ -5,14 +5,14 @@ import {
   fetchDiscoverSearchPreview,
   type DiscoverSearchCategory,
   type DiscoverTopResult,
-} from "@/lib/api/search";
+} from "@moodify/shared/api/search";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import {
   useArtist,
   useAlbum,
   usePlaylistRecommendations,
 } from "@/hooks/queries";
-import type { Album, Artist, Song } from "@/types";
+import type { Album, Artist, Song } from "@moodify/shared/types";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";

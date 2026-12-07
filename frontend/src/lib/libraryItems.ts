@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { CDN_LIKED_PLAYLIST_IMAGES } from "@/lib/cdn";
 import { getArtistNames } from "@/lib/utils";
 import { getPlaylistDisplayTitle } from "@/lib/entitySection";
-import { isLibraryMyPlaylist } from "@/lib/playlistKinds";
+import { isLibraryMyPlaylist } from "@moodify/shared/lib/playlistKinds";
 import type {
   Album,
   AlbumItem,
@@ -12,7 +12,7 @@ import type {
   LibraryPlaylist,
   Playlist,
   PlaylistItem,
-} from "@/types";
+} from "@moodify/shared/types";
 
 export type EntityTypeFilter = "playlists" | "albums" | "artists" | "downloaded";
 

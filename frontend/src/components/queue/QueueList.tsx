@@ -11,8 +11,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
-import type { Song } from "@/types";
-import type { QueueSections } from "@/lib/queueDisplay";
+import type { Song } from "@moodify/shared/types";
+import type { QueueSections } from "@moodify/shared/lib/queueDisplay";
 import { Button } from "@/components/ui/button";
 import {
   SortableQueueItem,

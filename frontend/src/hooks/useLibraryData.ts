@@ -9,7 +9,7 @@ import {
 import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { useUIStore } from "@/stores/useUIStore";
-import type { LibraryItem } from "@/types";
+import type { LibraryItem } from "@moodify/shared/types";
 import type { EntityTypeFilter } from "@/lib/libraryItems";
 
 /** Filter the user had before offline auto-switched to "downloaded" (survives reloads). */

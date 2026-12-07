@@ -1,5 +1,5 @@
 // Dev helper for the phase-0 audio spike: serves a run id the spike screen polls;
-// a new id starts src/audio/spike/autotest.ts (ids starting with "m4a" run the suite on .m4a
+// a new id starts src/dev/spike/autotest.ts (ids starting with "m4a" run the suite on .m4a
 // files from m4a-server.mjs, "slow" the throttled-network test, "drop" a connection-drop test
 // (host restarts m4a-server.mjs mid-play), "m4amem" the .m4a played from memory (offline path),
 // "play" just

@@ -9,13 +9,13 @@ import React, {
 } from "react";
 import { Button } from "../../components/ui/button";
 import { ScrollArea, ScrollBar } from "../../components/ui/scroll-area";
-import type { Song } from "../../types";
+import type { Song } from "@moodify/shared/types";
 import HorizontalSectionSkeleton from "./HorizontalSectionSkeleton";
 import { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { DESKTOP_MEDIA_QUERY } from "@/constants/breakpoints";
-import type { DisplayItem } from "@/types";
+import type { DisplayItem } from "@moodify/shared/types";
 import { isValidDisplayItem } from "@/lib/entitySection";
 import EntitySectionCard from "@/components/home/EntitySectionCard";
 

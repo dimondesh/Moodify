@@ -7,7 +7,7 @@ import {
   readEntityShufflePref,
   type EntityType,
   type EntityShuffleMode,
-} from "@/lib/entityShufflePrefs";
+} from "@moodify/shared/lib/entityShufflePrefs";
 import SmartShuffle from "@/components/ui/smart-shuffle-icon";
 
 interface EntityShuffleButtonProps {

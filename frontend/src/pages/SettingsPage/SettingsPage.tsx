@@ -28,7 +28,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../stores/useAuthStore";
 import { usePlayerStore } from "../../stores/usePlayerStore";
-import type { SmartShuffleRepeatMode } from "../../lib/smartShuffleContext";
+import type { SmartShuffleRepeatMode } from "@moodify/shared/lib/smartShuffleContext";
 import { Helmet } from "react-helmet-async";
 import { useOfflineStore } from "../../stores/useOfflineStore";
 import toast from "react-hot-toast";

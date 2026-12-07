@@ -6,7 +6,7 @@ import HubDetailsSkeleton from "@/components/ui/skeletons/HubDetailsSkeleton";
 import HorizontalSection from "../HomePage/HorizontalSection";
 import { useHub } from "@/hooks/queries";
 import { getHubDisplayName } from "@/lib/entitySection";
-import type { Album, Artist, Playlist } from "@/types";
+import type { Album, Artist, Playlist } from "@moodify/shared/types";
 
 const HubDetailsPage = () => {
   const { t, i18n } = useTranslation();

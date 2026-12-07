@@ -5,6 +5,8 @@
 Monorepo. Root `package.json` is only for the unified `npm run dev` orchestrator; package work still lives in each dir.
 
 - `frontend/` — React 19 + TS + Vite 6 PWA
+- `packages/shared/` — TS source shared by frontend and mobile (API modules, types, query keys, locales, pure logic). No build step and no npm workspaces: consumed via the `@moodify/shared/*` alias (frontend `tsconfig.json` + `vite.config.ts`, mobile `tsconfig.json` + `metro.config.js`). Its only bare import, `axios`, resolves from the consuming app; each app calls `configureApi()` / `configureStorage()` at startup (`frontend/src/lib/sharedSetup.ts`).
+- `mobile/` — Expo (React Native) app, dev build; see `mobile/README.md`
 - `backend/` — Express 5, plain JS ESM (no TypeScript), Mongo + Redis + BullMQ
 - `analyzer/`, `embedding/` — FastAPI Python services (ports 5001 / 5006), via root `docker-compose.yml`
 

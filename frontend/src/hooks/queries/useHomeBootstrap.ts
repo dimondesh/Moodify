@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchHomeBootstrap } from "@/lib/api/home";
-import { fetchMyPlaylists } from "@/lib/api/playlists";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchHomeBootstrap } from "@moodify/shared/api/home";
+import { fetchMyPlaylists } from "@moodify/shared/api/playlists";
+import { queryKeys } from "@moodify/shared/queryKeys";
 import { queryClient } from "@/lib/queryClient";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { isHomeFeedGenerating } from "@/lib/homeFeedGeneration";

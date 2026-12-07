@@ -10,12 +10,12 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
 import { usePlayerStore } from "@/stores/usePlayerStore";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 import {
   applyQueueDragReorder,
   getQueueDisplaySongs,
   getQueueSections,
-} from "@/lib/queueDisplay";
+} from "@moodify/shared/lib/queueDisplay";
 
 export function useQueueList() {
   const { t } = useTranslation();
@@ -116,6 +116,9 @@ export function useQueueList() {
         moveSongInUserQueue,
         promoteUpcomingToUserQueue,
         demoteUserQueueToUpcoming,
+        getShuffleHistory: () => usePlayerStore.getState().shuffleHistory,
+        setShuffleHistory: (shuffleHistory) =>
+          usePlayerStore.setState({ shuffleHistory }),
       });
     },
     [

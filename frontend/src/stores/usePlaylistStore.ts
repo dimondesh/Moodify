@@ -13,18 +13,18 @@ import {
   addPlaylistLikeApi,
   removePlaylistLikeApi,
   toggleSongLikeApi,
-} from "@/lib/api/playlists";
-import type { Playlist, Song } from "@/types";
+} from "@moodify/shared/api/playlists";
+import type { Playlist, Song } from "@moodify/shared/types";
 import toast from "react-hot-toast";
 import { useOfflineStore } from "./useOfflineStore";
 import {
   findLikedPlaylist,
   isSongInPlaylist,
   LIKED_PLAYLIST_TYPE,
-} from "@/lib/likedPlaylist";
+} from "@moodify/shared/lib/likedPlaylist";
 import i18n from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
-import { queryKeys } from "@/lib/queryKeys";
+import { queryKeys } from "@moodify/shared/queryKeys";
 import {
   invalidatePlaylistDetail,
   invalidatePlaylistLists,

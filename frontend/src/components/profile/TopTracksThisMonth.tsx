@@ -6,7 +6,7 @@ import { usePlayerStore } from "@/stores/usePlayerStore";
 import Equalizer from "@/components/ui/equalizer";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
-import type { Song } from "@/types";
+import type { Song } from "@moodify/shared/types";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { SaveSongToLibraryControl } from "@/layout/SaveSongToLibraryControl";

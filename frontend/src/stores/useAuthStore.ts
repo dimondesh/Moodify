@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { submitTasteOnboarding } from "@/lib/api/onboarding";
+import { submitTasteOnboarding } from "@moodify/shared/api/onboarding";
 import { clearHomeBootstrapCaches } from "@/lib/prefetchHome";
 import {
   fetchAuthMe,
@@ -16,7 +16,11 @@ import {
   updateRecentlyListenedArtistsPrivacy as updateRecentlyListenedArtistsPrivacyApi,
   changePassword as changePasswordApi,
   deleteAccount as deleteAccountApi,
-} from "@/lib/api/auth";
+} from "@moodify/shared/api/auth";
+import {
+  mapBackendUser,
+  type AuthUser,
+} from "@moodify/shared/lib/authUser";
 import { useChatStore } from "./useChatStore";
 import { usePlayerStore } from "./usePlayerStore";
 
@@ -36,39 +40,11 @@ const migrateLocalStorageKey = (fromKey: string, toKey: string) => {
 
 migrateLocalStorageKey("moodify-studio-auth-storage", "moodify-auth-storage");
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  fullName: string;
-  images?: { size: number; url: string }[];
-  coverAccentHex?: string | null;
-  isAdmin?: boolean;
-  language?: string;
-  isAnonymous?: boolean;
-  showRecentlyListenedArtists?: boolean;
-  requiresOnboarding?: boolean;
-  hasPassword?: boolean;
-}
+export type { AuthUser };
 
 interface UpdateProfileData {
   fullName?: string;
   imageUrl?: File | null;
-}
-
-function mapBackendUser(u: any): AuthUser {
-  return {
-    id: u._id,
-    email: u.email,
-    fullName: u.fullName || u.email,
-    images: u.images || [],
-    coverAccentHex: u.coverAccentHex ?? null,
-    language: u.language,
-    isAnonymous: u.isAnonymous,
-    showRecentlyListenedArtists: u.showRecentlyListenedArtists,
-    isAdmin: u.isAdmin,
-    hasPassword: u.hasPassword ?? Boolean(u.passwordHash),
-    requiresOnboarding: u.requires_onboarding ?? false,
-  };
 }
 
 interface AuthStore {

@@ -5,8 +5,8 @@ import {
   fetchRecentSearches,
   fetchSearch,
   removeRecentSearch,
-} from "@/lib/api/search";
-import { queryKeys } from "@/lib/queryKeys";
+} from "@moodify/shared/api/search";
+import { queryKeys } from "@moodify/shared/queryKeys";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 const SEARCH_STALE_TIME = 5 * 60 * 1000;

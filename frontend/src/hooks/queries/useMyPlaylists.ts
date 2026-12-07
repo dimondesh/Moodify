@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchMyPlaylists } from "@/lib/api/playlists";
-import { queryKeys } from "@/lib/queryKeys";
+import { fetchMyPlaylists } from "@moodify/shared/api/playlists";
+import { queryKeys } from "@moodify/shared/queryKeys";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 export function useMyPlaylists() {
