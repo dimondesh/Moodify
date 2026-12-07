@@ -904,6 +904,7 @@
     "suffix": "Mix"
   },
   "mobile": {
+    "generating": "Generating…",
     "networkError": "Can't reach the server. Check your connection and try again.",
     "comingSoon": "Coming soon",
     "signedInAs": "Signed in as {{name}}",

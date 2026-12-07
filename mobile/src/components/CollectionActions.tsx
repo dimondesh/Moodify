@@ -6,24 +6,37 @@ import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing } from '@/theme';
 import { Icon, icons } from './Icon';
 
-/** Play, shuffle and the page's own buttons under an album or artist header. */
+/** Play, shuffle and the page's own buttons under a collection header. */
 export function CollectionActions({
   entityType,
   entityId,
   playing,
   onPlay,
+  supportsSmartShuffle = false,
+  empty,
   children,
 }: {
   entityType: EntityType;
   entityId: string;
   playing: boolean;
   onPlay: () => void;
+  supportsSmartShuffle?: boolean;
+  /** Nothing to play: only the page's own buttons remain. */
+  empty?: boolean;
   children?: ReactNode;
 }) {
   return (
     <View style={styles.row}>
-      <PlayCircle playing={playing} onPress={onPlay} />
-      <EntityShuffleButton entityType={entityType} entityId={entityId} supportsSmartShuffle={false} />
+      {empty ? null : (
+        <>
+          <PlayCircle playing={playing} onPress={onPlay} />
+          <EntityShuffleButton
+            entityType={entityType}
+            entityId={entityId}
+            supportsSmartShuffle={supportsSmartShuffle}
+          />
+        </>
+      )}
       {children}
     </View>
   );

@@ -1,9 +1,5 @@
-import { fetchEntitySongsForPlay } from '@moodify/shared/api/music';
-import { isGeneratedPlaylistType } from '@moodify/shared/lib/playlistKinds';
-import type { Album, PlaylistKind } from '@moodify/shared/types';
-import i18n from '@/lib/i18n';
+import type { Album, Song } from '@moodify/shared/types';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { toast } from '@/stores/useToastStore';
 
 export const albumPlaybackContext = (album: Album) => ({
   type: 'album' as const,
@@ -12,29 +8,17 @@ export const albumPlaybackContext = (album: Album) => ({
   supportsSmartShuffle: false,
 });
 
+type PlaybackContext = NonNullable<
+  Parameters<ReturnType<typeof usePlayerStore.getState>['playAlbum']>[2]
+>;
+
 /**
- * Loads and plays a playlist with the web's playback context. Until
- * PlaylistDetailsPage (phase 3b) this is what tapping a playlist does.
+ * Tap on a row of a list that is its own playback context: the current song of
+ * that context toggles play/pause, anything else starts the list there.
  */
-export async function playPlaylist(id: string, title: string, kind: PlaylistKind | undefined) {
-  const { currentPlaybackContext, togglePlay, playAlbum } = usePlayerStore.getState();
-  if (currentPlaybackContext?.type === 'playlist' && currentPlaybackContext.entityId === id) {
-    togglePlay();
-    return;
-  }
-  try {
-    const songs = await fetchEntitySongsForPlay('playlist', id);
-    if (songs.length === 0) {
-      toast.show(i18n.t('mobile.playlistEmpty'));
-      return;
-    }
-    await playAlbum(songs, 0, {
-      type: 'playlist',
-      entityId: id,
-      entityTitle: title,
-      supportsSmartShuffle: !isGeneratedPlaylistType(kind),
-    });
-  } catch {
-    toast.error(i18n.t('errors.loadingFailed'));
-  }
+export function playFromList(songs: Song[], index: number, context?: PlaybackContext) {
+  const { currentSong, currentPlaybackContext, togglePlay, playAlbum } = usePlayerStore.getState();
+  const sameContext = !context || currentPlaybackContext?.entityId === context.entityId;
+  if (sameContext && currentSong?._id === songs[index]?._id) togglePlay();
+  else void playAlbum(songs, index, context);
 }

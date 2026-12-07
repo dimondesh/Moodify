@@ -53,7 +53,15 @@ export default function RootLayout() {
           screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Protected guard={signedIn}>
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="player" options={{ presentation: 'modal' }} />
+            {/* The system's slide-up modal over the whole screen (a plain modal
+                is a sheet with a gap on top). The screen drags itself down. */}
+            <Stack.Screen
+              name="player"
+              options={{
+                presentation: 'transparentModal',
+                contentStyle: { backgroundColor: 'transparent' },
+              }}
+            />
             <Stack.Screen name="queue" options={{ presentation: 'modal' }} />
             <Stack.Screen
               name="song-options"
@@ -65,6 +73,9 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen name="add-to-playlist" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="playlist-form" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="playlist-add-songs" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="lyrics" options={{ presentation: 'modal' }} />
             <Stack.Screen name="track/[id]" />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>

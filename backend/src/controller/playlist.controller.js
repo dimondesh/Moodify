@@ -22,6 +22,7 @@ import {
 } from "../constants/cdn.js";
 import { USER_CREATED_PLAYLIST_TYPE, LIKED_PLAYLIST_ID } from "../constants/playlistTypes.js";
 import { canUserViewPlaylist } from "../lib/playlists/playlistAccess.js";
+import { invalidatePersonalizedHomeCache } from "../lib/home/homeFeedQueue.service.js";
 
 export { LIKED_PLAYLIST_ID };
 
@@ -326,6 +327,8 @@ export const deletePlaylist = async (req, res, next) => {
     await deletePlaylistCoverFromCdn(playlist);
 
     await Playlist.findByIdAndDelete(playlistId);
+    // The cached home still lists it under "recently listened".
+    await invalidatePersonalizedHomeCache(req.user.id);
 
     res.status(200).json({ message: "Playlist deleted successfully" });
   } catch (error) {

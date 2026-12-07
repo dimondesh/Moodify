@@ -30,8 +30,8 @@ import { Screen } from '@/components/Screen';
 import { LoadingState, MessageState } from '@/components/States';
 import { useArtists, useLibrarySummary } from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES, LIKED_PLAYLIST_IMAGES } from '@/lib/cdn';
-import { openAlbum, openArtist } from '@/lib/navigation';
-import { playPlaylist } from '@/lib/play';
+import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
+import { quickCreatePlaylist } from '@/lib/playlists';
 import { kvStorage } from '@/lib/storage';
 import { useMyPlaylists } from '@/player/hooks';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -57,6 +57,14 @@ export default function LibraryScreen() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [grid, setGrid] = useState(() => kvStorage.getItem(VIEW_KEY) === 'grid');
+
+  const [creating, setCreating] = useState(false);
+  const createPlaylist = async () => {
+    setCreating(true);
+    const id = await quickCreatePlaylist();
+    setCreating(false);
+    if (id) openPlaylist(id);
+  };
 
   const items = useMemo(
     () =>
@@ -102,7 +110,7 @@ export default function LibraryScreen() {
   const open = (item: LibraryItem) => {
     if (item.type === 'album') openAlbum(item._id);
     else if (item.type === 'artist') openArtist(item._id);
-    else void playPlaylist(item._id, item.title, item.playlistKind);
+    else openPlaylist(item._id);
   };
 
   const images = (item: LibraryItem) =>
@@ -140,6 +148,13 @@ export default function LibraryScreen() {
               kvStorage.setItem(VIEW_KEY, grid ? 'list' : 'grid');
               setGrid(!grid);
             }}
+          />
+          <IconButton
+            testID="library-create"
+            icon={icons.add}
+            disabled={creating}
+            label={t('sidebar.createPlaylist')}
+            onPress={() => void createPlaylist()}
           />
         </View>
       }>

@@ -15,8 +15,7 @@ import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHubs, useRecentSearches, useRecentSearchActions, useSearchQuery } from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
-import { openAlbum, openArtist } from '@/lib/navigation';
-import { playPlaylist } from '@/lib/play';
+import { openAlbum, openArtist, openHub, openPlaylist } from '@/lib/navigation';
 import { toast } from '@/stores/useToastStore';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -46,7 +45,7 @@ function Results<T>({ title, items, render }: { title: string; items: T[]; rende
 }
 
 function HubCard({ hub, width }: { hub: Hub; width: number }) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const name = getHubDisplayName(hub, i18n.language, translate);
   const covers = (hub.previewCovers ?? []).slice(0, 3);
   const coverSize = Math.round(width * 0.52);
@@ -55,8 +54,7 @@ function HubCard({ hub, width }: { hub: Hub; width: number }) {
       testID={`hub-${hub._id}`}
       accessibilityRole="button"
       accessibilityLabel={name}
-      // HubDetailsPage is phase 3b.
-      onPress={() => toast.show(t('mobile.comingSoon'))}
+      onPress={() => openHub(hub._id)}
       style={({ pressed }) => [
         styles.hub,
         { width, height: width * 0.72, backgroundColor: hub.accentColor },
@@ -125,7 +123,7 @@ function RecentSearches() {
   if (recent.isPending) return <LoadingState />;
   if (items.length === 0) return <MessageState message={t('searchpage.noRecentSearches')} />;
 
-  const open = (item: RecentSearchItem, title: string) => {
+  const open = (item: RecentSearchItem) => {
     switch (item.itemType) {
       case 'Artist':
         openArtist(item._id);
@@ -137,7 +135,7 @@ function RecentSearches() {
         if (item.albumId) openAlbum(item.albumId);
         break;
       case 'Playlist':
-        void playPlaylist(item._id, title, undefined);
+        openPlaylist(item._id);
         break;
       case 'User':
         toast.show(t('mobile.comingSoon'));
@@ -180,7 +178,7 @@ function RecentSearches() {
                   : DEFAULT_ARTIST_IMAGES
             }
             round={round}
-            onPress={() => open(item, title)}
+            onPress={() => open(item)}
             right={
               <IconButton
                 icon={icons.close}
@@ -272,7 +270,7 @@ function SearchResults({ query }: { query: string }) {
               images={playlist.images}
               onPress={() => {
                 add(playlist._id, 'Playlist');
-                void playPlaylist(playlist._id, title, playlist.type);
+                openPlaylist(playlist._id);
               }}
             />
           );

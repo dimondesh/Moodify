@@ -51,4 +51,7 @@ export const icons = {
   addToPlaylist: { ios: 'text.badge.plus', android: 'playlist_add' },
   album: { ios: 'opticaldisc', android: 'album' },
   artist: { ios: 'person', android: 'person' },
+  lock: { ios: 'lock.fill', android: 'lock' },
+  globe: { ios: 'globe', android: 'public' },
+  lyrics: { ios: 'quote.bubble', android: 'lyrics' },
 } as const satisfies Record<string, IconName>;

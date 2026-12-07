@@ -1,11 +1,13 @@
 /**
- * Navigation to catalog entities. Album and artist live inside the tab stacks
+ * Navigation to catalog entities. Their screens live inside the tab stacks
  * (mini player stays); screens presented over the tabs (player, queue, sheets)
  * are dismissed first.
  */
 import { Share } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { SITE_URL } from '@moodify/shared/lib/entityDisplay';
+import type { DisplayItem, Song } from '@moodify/shared/types';
+import { putPageData } from '@/stores/usePageDataStore';
 
 function open(href: Href, fromModal: boolean) {
   if (fromModal && router.canDismiss()) router.dismissAll();
@@ -18,6 +20,24 @@ export function openAlbum(albumId: string, { fromModal = false } = {}) {
 
 export function openArtist(artistId: string, { fromModal = false } = {}) {
   open({ pathname: '/artist/[id]', params: { id: artistId } }, fromModal);
+}
+
+export function openPlaylist(playlistId: string, { fromModal = false } = {}) {
+  open({ pathname: '/playlist/[id]', params: { id: playlistId } }, fromModal);
+}
+
+export function openHub(hubId: string) {
+  router.push({ pathname: '/hub/[id]', params: { id: hubId } });
+}
+
+/** "Show all" grid (web: DisplayListPage, which gets its items in the router state). */
+export function openList(title: string, items: DisplayItem[]) {
+  router.push({ pathname: '/list', params: { key: putPageData({ title, items }) } });
+}
+
+/** All songs of a section (web: AllSongsPage). */
+export function openAllSongs(title: string, songs: Song[]) {
+  router.push({ pathname: '/all-songs', params: { key: putPageData({ title, songs }) } });
 }
 
 const SHARE_PATHS = { song: 'track', album: 'albums', playlist: 'playlists' } as const;

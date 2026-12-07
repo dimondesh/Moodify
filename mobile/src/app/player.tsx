@@ -12,7 +12,10 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import type { PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
 import { Cover } from '@/components/Cover';
 import { Icon, icons, type IconName } from '@/components/Icon';
@@ -69,6 +72,36 @@ const presetLabelKey: Record<PlaybackRatePreset, string> = {
   custom: 'settings.playbackPresetCustom',
 };
 
+/** A swipe this long (pt) or this fast (pt/s) closes the player. */
+const CLOSE_DISTANCE = 120;
+const CLOSE_VELOCITY = 800;
+
+const close = () => router.back();
+
+/** Drag the screen down to close it; the tabs show through behind. */
+function useSwipeDownToClose() {
+  const dragY = useSharedValue(0);
+  const gesture = usePanGesture({
+    // Downwards only: horizontal drags belong to the seek bar.
+    activeOffsetY: 12,
+    failOffsetX: [-20, 20],
+    onUpdate: (e) => {
+      'worklet';
+      dragY.set(Math.max(0, e.translationY));
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (!e.canceled && (e.translationY > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY)) {
+        scheduleOnRN(close);
+      } else {
+        dragY.set(withTiming(0));
+      }
+    },
+  });
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: dragY.get() }] }));
+  return { gesture, style };
+}
+
 /** Full-screen player (web: the mobile drawer in PlaybackControls.tsx). */
 export default function PlayerScreen() {
   const { t } = useTranslation();
@@ -83,6 +116,9 @@ export default function PlayerScreen() {
   const controls = usePlayerControlsState();
   const showSparkles = useShowSparkles();
   const rate = useAudioSettingsStore(selectPlaybackRate);
+  // Plain padding, not SafeAreaView: its insets would shift while dragging.
+  const insets = useSafeAreaInsets();
+  const swipe = useSwipeDownToClose();
 
   // Nothing to show (queue cleared, signed out): close.
   useEffect(() => {
@@ -124,137 +160,146 @@ export default function PlayerScreen() {
   const coverSize = Math.max(160, Math.min(width - spacing.xl * 2, 420, height - 470));
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: song.coverAccentHex || colors.card }]} />
-      <View style={[StyleSheet.absoluteFill, styles.shade]} />
+    <GestureDetector gesture={swipe.gesture}>
+      <Animated.View
+        style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: song.coverAccentHex || colors.card }]} />
+        <View style={[StyleSheet.absoluteFill, styles.shade]} />
 
-      <View style={styles.header}>
-        <ControlButton
-          testID="player-close"
-          icon={icons.chevronDown}
-          label={t('player.close')}
-          onPress={() => router.back()}
-        />
-        <Text numberOfLines={1} style={styles.context}>
-          {(context?.entityTitle || t('player.nowPlaying')).toUpperCase()}
-        </Text>
-        <ControlButton
-          testID="player-more"
-          icon={icons.more}
-          label={t('mobile.more')}
-          onPress={() => openSongOptions(song)}
-        />
-      </View>
+        <View style={styles.header}>
+          <ControlButton
+            testID="player-close"
+            icon={icons.chevronDown}
+            label={t('player.close')}
+            onPress={() => router.back()}
+          />
+          <Text numberOfLines={1} style={styles.context}>
+            {(context?.entityTitle || t('player.nowPlaying')).toUpperCase()}
+          </Text>
+          <ControlButton
+            testID="player-more"
+            icon={icons.more}
+            label={t('mobile.more')}
+            onPress={() => openSongOptions(song)}
+          />
+        </View>
 
-      <View style={styles.body}>
-        <Cover images={song.images} size={coverSize} rounded={radius.lg} style={styles.cover} testID="player-cover" />
+        <View style={styles.body}>
+          <Cover images={song.images} size={coverSize} rounded={radius.lg} style={styles.cover} testID="player-cover" />
 
-        <View style={styles.titleRow}>
-          <View style={styles.titleText}>
-            <Text testID="player-title" numberOfLines={1} style={styles.title}>
-              {song.title}
-            </Text>
-            <View style={styles.artistRow}>
-              {showSparkles ? <Icon name={icons.sparkles} color={colors.primary} size={14} /> : null}
-              <Text
-                numberOfLines={1}
-                style={styles.artist}
-                accessibilityRole="link"
-                // Several artists: the sheet lets the user pick one.
-                onPress={() =>
-                  song.artist.length === 1
-                    ? openArtist(song.artist[0]._id, { fromModal: true })
-                    : openSongOptions(song)
-                }>
-                {artistNames(song)}
+          <View style={styles.titleRow}>
+            <View style={styles.titleText}>
+              <Text testID="player-title" numberOfLines={1} style={styles.title}>
+                {song.title}
               </Text>
+              <View style={styles.artistRow}>
+                {showSparkles ? <Icon name={icons.sparkles} color={colors.primary} size={14} /> : null}
+                <Text
+                  numberOfLines={1}
+                  style={styles.artist}
+                  accessibilityRole="link"
+                  // Several artists: the sheet lets the user pick one.
+                  onPress={() =>
+                    song.artist.length === 1
+                      ? openArtist(song.artist[0]._id, { fromModal: true })
+                      : openSongOptions(song)
+                  }>
+                  {artistNames(song)}
+                </Text>
+              </View>
             </View>
+            <LikeButton songId={song._id} size={28} />
           </View>
-          <LikeButton songId={song._id} size={28} />
-        </View>
 
-        <SeekBar />
+          <SeekBar />
 
-        <View style={styles.controls}>
-          <ControlButton
-            testID="player-shuffle"
-            icon={icons.shuffle}
-            label={shuffleLabel}
-            active={controls.shuffleMode !== 'off'}
-            dot={controls.shuffleMode === 'smart'}
-            disabled={controls.isAutoplayActive}
-            onPress={toggleShuffle}
-          />
-          <ControlButton
-            testID="player-previous"
-            icon={icons.previous}
-            size={32}
-            label={t('mobile.previous')}
-            disabled={controls.isPrevDisabled}
-            onPress={() => void playPrevious()}
-          />
-          <Pressable
-            testID="player-toggle"
-            accessibilityRole="button"
-            accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
-            onPress={togglePlay}
-            style={({ pressed }) => [styles.playButton, pressed && styles.dimmed]}>
-            <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={30} />
-          </Pressable>
-          <ControlButton
-            testID="player-next"
-            icon={icons.next}
-            size={32}
-            label={t('mobile.next')}
-            disabled={controls.isNextDisabled}
-            onPress={() => void playNext()}
-          />
-          <ControlButton
-            testID="player-repeat"
-            icon={controls.repeatMode === 'one' ? icons.repeatOne : icons.repeat}
-            label={t('player.toggleRepeat')}
-            active={controls.repeatMode !== 'off'}
-            disabled={controls.isAutoplayActive}
-            onPress={cycleRepeatMode}
-          />
-        </View>
+          <View style={styles.controls}>
+            <ControlButton
+              testID="player-shuffle"
+              icon={icons.shuffle}
+              label={shuffleLabel}
+              active={controls.shuffleMode !== 'off'}
+              dot={controls.shuffleMode === 'smart'}
+              disabled={controls.isAutoplayActive}
+              onPress={toggleShuffle}
+            />
+            <ControlButton
+              testID="player-previous"
+              icon={icons.previous}
+              size={32}
+              label={t('mobile.previous')}
+              disabled={controls.isPrevDisabled}
+              onPress={() => void playPrevious()}
+            />
+            <Pressable
+              testID="player-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
+              onPress={togglePlay}
+              style={({ pressed }) => [styles.playButton, pressed && styles.dimmed]}>
+              <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={30} />
+            </Pressable>
+            <ControlButton
+              testID="player-next"
+              icon={icons.next}
+              size={32}
+              label={t('mobile.next')}
+              disabled={controls.isNextDisabled}
+              onPress={() => void playNext()}
+            />
+            <ControlButton
+              testID="player-repeat"
+              icon={controls.repeatMode === 'one' ? icons.repeatOne : icons.repeat}
+              label={t('player.toggleRepeat')}
+              active={controls.repeatMode !== 'off'}
+              disabled={controls.isAutoplayActive}
+              onPress={cycleRepeatMode}
+            />
+          </View>
 
-        <View style={styles.extras}>
-          <Pressable
-            testID="player-instrumental"
-            accessibilityRole="button"
-            accessibilityLabel={t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
-            accessibilityState={{ selected: instrumentalMode, busy: isInstrumentalLoading }}
-            onPress={() => void toggleInstrumental()}
-            style={({ pressed }) => [styles.chip, instrumentalMode && styles.chipActive, pressed && styles.dimmed]}>
-            {isInstrumentalLoading ? (
-              <ActivityIndicator size="small" color={colors.foreground} />
-            ) : (
-              <Icon name={icons.instrumental} size={16} color={colors.foreground} />
-            )}
-            <Text style={styles.chipText}>
-              {t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
-            </Text>
-          </Pressable>
-          <Pressable
-            testID="player-speed"
-            accessibilityRole="button"
-            accessibilityLabel={t('settings.playbackSpeed')}
-            onPress={chooseSpeed}
-            style={({ pressed }) => [styles.chip, rate !== 1 && styles.chipActive, pressed && styles.dimmed]}>
-            <Icon name={icons.speed} size={16} color={colors.foreground} />
-            <Text style={styles.chipText}>{`${Number(rate.toFixed(2))}×`}</Text>
-          </Pressable>
-          <View style={styles.spacer} />
-          <ControlButton
-            testID="player-queue"
-            icon={icons.queue}
-            label={t('player.queue.title')}
-            onPress={() => router.push('/queue')}
-          />
+          <View style={styles.extras}>
+            <Pressable
+              testID="player-instrumental"
+              accessibilityRole="button"
+              accessibilityLabel={t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
+              accessibilityState={{ selected: instrumentalMode, busy: isInstrumentalLoading }}
+              onPress={() => void toggleInstrumental()}
+              style={({ pressed }) => [styles.chip, instrumentalMode && styles.chipActive, pressed && styles.dimmed]}>
+              {isInstrumentalLoading ? (
+                <ActivityIndicator size="small" color={colors.foreground} />
+              ) : (
+                <Icon name={icons.instrumental} size={16} color={colors.foreground} />
+              )}
+              <Text style={styles.chipText}>
+                {t(isInstrumentalLoading ? 'mobile.generating' : 'player.instrumental')}
+              </Text>
+            </Pressable>
+            <Pressable
+              testID="player-speed"
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.playbackSpeed')}
+              onPress={chooseSpeed}
+              style={({ pressed }) => [styles.chip, rate !== 1 && styles.chipActive, pressed && styles.dimmed]}>
+              <Icon name={icons.speed} size={16} color={colors.foreground} />
+              <Text style={styles.chipText}>{`${Number(rate.toFixed(2))}×`}</Text>
+            </Pressable>
+            <View style={styles.spacer} />
+            <ControlButton
+              testID="player-lyrics"
+              icon={icons.lyrics}
+              label={t('player.lyrics')}
+              onPress={() => router.push('/lyrics')}
+            />
+            <ControlButton
+              testID="player-queue"
+              icon={icons.queue}
+              label={t('player.queue.title')}
+              onPress={() => router.push('/queue')}
+            />
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+      </Animated.View>
+    </GestureDetector>
   );
 }
 

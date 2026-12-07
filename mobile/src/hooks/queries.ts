@@ -4,14 +4,20 @@
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { fetchHomeBootstrap } from '@moodify/shared/api/home';
-import { fetchHubs } from '@moodify/shared/api/hubs';
+import { fetchHubById, fetchHubs } from '@moodify/shared/api/hubs';
 import {
   fetchLibrarySummary,
   toggleAlbumInLibrary,
   toggleArtistFollow,
+  togglePlaylistInLibrary,
 } from '@moodify/shared/api/library';
 import { fetchAlbumById, fetchArtistById, fetchArtists } from '@moodify/shared/api/music';
-import { fetchOwnedPlaylists } from '@moodify/shared/api/playlists';
+import {
+  fetchOwnedPlaylists,
+  fetchPlaylistById,
+  fetchPlaylistRecommendations,
+} from '@moodify/shared/api/playlists';
+import { fetchAllTopTracksThisMonth } from '@moodify/shared/api/profile';
 import {
   addRecentSearch,
   clearRecentSearches,
@@ -62,6 +68,40 @@ export function useHubs() {
   return useQuery({ queryKey: queryKeys.hubs.list, queryFn: fetchHubs, staleTime: 6 * HOUR });
 }
 
+export function useHub(id: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.hubs.detail(id ?? ''),
+    queryFn: () => fetchHubById(id!),
+    enabled: Boolean(id),
+    staleTime: 6 * HOUR,
+  });
+}
+
+export function usePlaylist(id: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.playlists.detail(id ?? ''),
+    queryFn: () => fetchPlaylistById(id!),
+    enabled: Boolean(id),
+    staleTime: HOUR,
+  });
+}
+
+export function usePlaylistRecommendations(id: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.playlists.recommendations(id ?? ''),
+    queryFn: () => fetchPlaylistRecommendations(id!),
+    enabled: Boolean(id),
+  });
+}
+
+export function useTopTracks(userId: string | undefined) {
+  return useQuery({
+    queryKey: [...queryKeys.profile.data(userId ?? ''), 'top-tracks'],
+    queryFn: () => fetchAllTopTracksThisMonth(userId!),
+    enabled: Boolean(userId),
+  });
+}
+
 export function useLibrarySummary() {
   const userId = useAuthStore((s) => s.user?.id);
   return useQuery({
@@ -91,6 +131,26 @@ export function useAlbumInLibrary(albumId: string) {
   });
   return {
     inLibrary: Boolean(data?.albums.some((a) => a._id === albumId)),
+    isPending: mutation.isPending,
+    toggle: () => {
+      if (!mutation.isPending) mutation.mutate();
+    },
+  };
+}
+
+export function usePlaylistInLibrary(playlistId: string) {
+  const { data } = useLibrarySummary();
+  const mutation = useMutation({
+    mutationFn: () => togglePlaylistInLibrary(playlistId),
+    onSuccess: () =>
+      Promise.all([
+        refreshLibrary(),
+        queryClient.invalidateQueries({ queryKey: queryKeys.playlists.my }),
+      ]),
+    onError: () => toast.error(i18n.t('common.failedToUpdateLibrary')),
+  });
+  return {
+    inLibrary: Boolean(data?.playlists.some((p) => p._id === playlistId)),
     isPending: mutation.isPending,
     toggle: () => {
       if (!mutation.isPending) mutation.mutate();

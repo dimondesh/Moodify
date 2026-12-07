@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cover } from '@/components/Cover';
 import { Icon, icons, type IconName } from '@/components/Icon';
 import { openAlbum, openArtist, shareEntity } from '@/lib/navigation';
+import { removeSongFromPlaylist } from '@/lib/playlists';
 import { artistNames } from '@/player/format';
 import { useSongLike } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -45,6 +46,7 @@ export default function SongOptionsSheet() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const song = useSongSheetStore((s) => s.song);
+  const playlistId = useSongSheetStore((s) => s.playlistId);
   const { isLiked, toggle } = useSongLike(song?._id);
   const [pickArtist, setPickArtist] = useState(false);
 
@@ -67,6 +69,24 @@ export default function SongOptionsSheet() {
       ),
     );
     router.back();
+  };
+
+  const confirmRemove = (fromPlaylist: string) => {
+    Alert.alert(
+      t('pages.playlist.removeSongDialog.title'),
+      t('pages.playlist.removeSongDialog.description'),
+      [
+        { text: t('pages.playlist.removeSongDialog.cancel'), style: 'cancel' },
+        {
+          text: t('pages.playlist.removeSongDialog.remove'),
+          style: 'destructive',
+          onPress: () => {
+            router.back();
+            void removeSongFromPlaylist(fromPlaylist, song._id);
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -104,6 +124,14 @@ export default function SongOptionsSheet() {
             label={t('player.addToPlaylist')}
             onPress={() => router.replace('/add-to-playlist')}
           />
+          {playlistId ? (
+            <Item
+              testID="option-remove"
+              icon={icons.remove}
+              label={t('common.removeFromPlaylist')}
+              onPress={() => confirmRemove(playlistId)}
+            />
+          ) : null}
           <Item
             testID="option-like"
             icon={isLiked ? icons.heartFill : icons.heart}

@@ -12,14 +12,19 @@
  */
 import { Settings } from 'react-native';
 import { router, type Href } from 'expo-router';
-import type { Song } from '@moodify/shared/types';
+import { fetchHomeBootstrap } from '@moodify/shared/api/home';
+import { fetchOwnedPlaylists } from '@moodify/shared/api/playlists';
+import type { DisplayItem, Song } from '@moodify/shared/types';
 import { getAudioEngine } from '@/audio/RNAudioEngine';
 import { http } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { openAllSongs, openList } from '@/lib/navigation';
 import { kvStorage } from '@/lib/storage';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
+import { runPlaylistAutotest } from './playlistAutotest';
 
 const FLAG = 'moodifyPlayerAutotest';
 const DONE_KEY = 'moodify-dev-player-autotest-done';
@@ -41,11 +46,15 @@ const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
 /**
  * Screenshot helper: `<id>|<route>|<variants>` seeds the queue from public songs
  * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
- * player alone), sheet (song options of the current song), ru | en | uk, e.g.
+ * player alone), sheet | sheetpl (song options
+ * of the current song, plain or as from an own playlist), seek (to 0:45), playlistcrud (see
+ * playlistAutotest.ts), ru | en | uk. `:me` and `:owned` in the route become the
+ * user's and their first playlist's id; `showall` and `allsongs` open those
+ * pages with home feed data. E.g.
  *   defaults write com.moodify.mobile moodifyDevScreen -string "a1|/player|long,ru"
  */
 async function openDevScreen(value: string) {
-  const [, route = '/', list = ''] = value.split('|');
+  const [id = '', route = '/', list = ''] = value.split('|');
   const variants = list.split(',');
   await sleep(1500);
   const language = variants.find((v) => v === 'ru' || v === 'en' || v === 'uk');
@@ -73,11 +82,27 @@ async function openDevScreen(value: string) {
       usePlayerStore.setState({ currentSong: { ...current, images: [], coverAccentHex: null } });
     }
   }
-  if (route !== '/') router.push(route as Href);
+  if (variants.includes('playlistcrud')) await runPlaylistAutotest(id);
+  if (route === 'showall' || route === 'allsongs') {
+    const items = (await fetchHomeBootstrap()).sections.flatMap((s) => s.items as DisplayItem[]);
+    if (route === 'showall') {
+      openList('Show all', items.filter((i) => i.itemType === 'artist' || i.itemType === 'album'));
+    } else {
+      openAllSongs('All songs', (await http.get<Song[]>('/songs/trending')).data);
+    }
+  } else if (route !== '/') {
+    const owned = route.includes(':owned') ? await fetchOwnedPlaylists() : [];
+    router.push(
+      route
+        .replace(':me', useAuthStore.getState().user?.id ?? '')
+        .replace(':owned', owned[0]?._id ?? '') as Href,
+    );
+  }
   const current = usePlayerStore.getState().currentSong;
-  if (variants.includes('sheet') && current) {
+  if (variants.includes('seek')) usePlayerStore.getState().seekToTime(45);
+  if ((variants.includes('sheet') || variants.includes('sheetpl')) && current) {
     await sleep(1500);
-    openSongOptions(current);
+    openSongOptions(current, variants.includes('sheetpl') ? 'dev' : undefined);
   }
 }
 

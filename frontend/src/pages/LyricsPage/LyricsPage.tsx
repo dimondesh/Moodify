@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import type { ReactNode } from "react";
 import { usePlayerStore } from "../../stores/usePlayerStore";
 import { getArtistNames } from "@/lib/utils";
+import { parseLrc, type LyricLine } from "@moodify/shared/lib/lyrics";
 import { ScrollArea } from "../../components/ui/scroll-area";
 import { Button } from "../../components/ui/button";
 import { ChevronDown } from "lucide-react";
@@ -13,32 +14,6 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import { useDominantColor } from "@/hooks/useDominantColor";
 import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
-
-interface LyricLine {
-  time: number;
-  text: string;
-}
-
-const parseLrc = (lrcContent: string): LyricLine[] => {
-  if (!lrcContent) return [];
-  const lines = lrcContent.split("\n");
-  const parsedLyrics: LyricLine[] = [];
-  lines.forEach((line) => {
-    const timeMatch = line.match(/\[(\d{2}):(\d{2})\.(\d{2,3})\]/);
-    if (timeMatch) {
-      const minutes = parseInt(timeMatch[1], 10);
-      const seconds = parseInt(timeMatch[2], 10);
-      const milliseconds = parseInt(timeMatch[3].padEnd(3, "0"), 10);
-      const timeInSeconds = minutes * 60 + seconds + milliseconds / 1000;
-      const text = line.replace(/\[.*?\]/g, "").trim();
-      if (text) {
-        parsedLyrics.push({ time: timeInSeconds, text });
-      }
-    }
-  });
-  parsedLyrics.sort((a, b) => a.time - b.time);
-  return parsedLyrics;
-};
 
 function getScrollAreaViewport(root: HTMLElement | null): HTMLElement | null {
   if (!root) return null;

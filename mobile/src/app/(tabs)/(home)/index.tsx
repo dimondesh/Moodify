@@ -2,18 +2,36 @@ import { useEffect, useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { HomeSectionId } from '@moodify/shared/api/home';
-import type { Album, Song } from '@moodify/shared/types';
+import type { Album, DisplayItem, Song } from '@moodify/shared/types';
 import { Cover } from '@/components/Cover';
 import { EntityCarousel } from '@/components/EntityCarousel';
 import { Screen } from '@/components/Screen';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHomeBootstrap } from '@/hooks/queries';
+import { openAllSongs, openList } from '@/lib/navigation';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const FEATURED = new Set<HomeSectionId>(['quickPicks', 'trendingSongs']);
 const ALBUMS = new Set<HomeSectionId>(['trendingAlbums', 'albumsYouMightLike']);
+
+/** Cards a row shows before "show all", and the sections that have one (web: HomePage). */
+const ROW_LIMIT = 12;
+const GRID_SECTIONS = new Set<HomeSectionId>([
+  'trendingAlbums',
+  'albumsYouMightLike',
+  'trendingArtists',
+  'artistsYouMightLike',
+]);
+
+function showAll(id: HomeSectionId, title: string, items: DisplayItem[]) {
+  if (items.length <= ROW_LIMIT) return undefined;
+  if (GRID_SECTIONS.has(id)) return () => openList(title, items);
+  if (id !== 'recentlyListened') return undefined;
+  const songs = items.flatMap((item) => ('songs' in item && item.songs ? item.songs : []));
+  return songs.length > 0 ? () => openAllSongs(title, songs) : undefined;
+}
 
 function greetingKey(hour: number) {
   if (hour < 12) return 'greetings.morning';
@@ -106,7 +124,8 @@ export default function HomeScreen() {
                 <EntityCarousel
                   key={section.id}
                   title={t(`homepage.${section.id}`)}
-                  items={section.items}
+                  items={section.items.slice(0, ROW_LIMIT)}
+                  onShowAll={showAll(section.id, t(`homepage.${section.id}`), section.items)}
                 />
               ),
             )

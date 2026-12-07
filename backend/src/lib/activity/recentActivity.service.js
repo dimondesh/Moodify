@@ -178,11 +178,32 @@ export const recordRecentActivity = async (userId, playbackContext) => {
   );
 };
 
-export const getRecentActivityEntities = async (userId, limit = 12) => {
-  const activities = await RecentActivity.find({ userId })
-    .sort({ timestamp: -1 })
-    .limit(limit)
+/** Rows are snapshots and outlive their playlist, so drop the deleted ones. */
+export const withoutDeletedPlaylists = async (activities) => {
+  const ids = activities
+    .filter((activity) => activity.entityType === "Playlist")
+    .map((activity) => activity.entityId);
+  if (!ids.length) return activities;
+
+  const found = await Playlist.find({ _id: { $in: ids } })
+    .select("_id")
     .lean();
+  const alive = new Set(found.map((playlist) => playlist._id.toString()));
+
+  return activities.filter(
+    (activity) =>
+      activity.entityType !== "Playlist" ||
+      alive.has(activity.entityId.toString()),
+  );
+};
+
+export const getRecentActivityEntities = async (userId, limit = 12) => {
+  const activities = await withoutDeletedPlaylists(
+    await RecentActivity.find({ userId })
+      .sort({ timestamp: -1 })
+      .limit(limit)
+      .lean(),
+  );
 
   if (!activities.length) return [];
 
@@ -191,8 +212,10 @@ export const getRecentActivityEntities = async (userId, limit = 12) => {
 
 /** Raw recent rows for home batch-hydrate (no per-row DB lookups). */
 export const getRecentEntities = async (userId, limit = 12) =>
-  RecentActivity.find({ userId })
-    .sort({ timestamp: -1 })
-    .limit(limit)
-    .select("entityType entityId snapshot")
-    .lean();
+  withoutDeletedPlaylists(
+    await RecentActivity.find({ userId })
+      .sort({ timestamp: -1 })
+      .limit(limit)
+      .select("entityType entityId snapshot")
+      .lean(),
+  );

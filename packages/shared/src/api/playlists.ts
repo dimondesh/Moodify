@@ -3,6 +3,9 @@ import type { Playlist, Song } from "../types";
 import { isLibraryMyPlaylist } from "../lib/playlistKinds";
 import type { SmartShuffleRepeatMode } from "../lib/smartShuffleContext";
 
+/** A cover to upload: a `File` on the web, a picked file's descriptor in React Native. */
+export type UploadImage = Blob | { uri: string; name: string; type: string };
+
 export async function fetchMyPlaylists(): Promise<Playlist[]> {
   const { offline, getCurrentUserId } = getApiPlatform();
   const currentUserId = getCurrentUserId();
@@ -126,14 +129,14 @@ export async function createPlaylist(
   title: string,
   description: string,
   isPublic: boolean,
-  imageFile?: File | null,
+  imageFile?: UploadImage | null,
 ): Promise<Playlist> {
   const formData = new FormData();
   formData.append("title", title);
   formData.append("description", description);
   formData.append("isPublic", String(isPublic));
   if (imageFile) {
-    formData.append("image", imageFile);
+    formData.append("image", imageFile as Blob);
   }
   const response = await http().post("/playlists", formData, {
     headers: { "Content-Type": "multipart/form-data" },
@@ -146,7 +149,7 @@ export async function updatePlaylistApi(
   title: string,
   description: string,
   isPublic: boolean,
-  imageFile?: File | null,
+  imageFile?: UploadImage | null,
   removeImage?: boolean,
 ): Promise<Playlist> {
   const formData = new FormData();
@@ -154,7 +157,7 @@ export async function updatePlaylistApi(
   formData.append("description", description);
   formData.append("isPublic", String(isPublic));
   if (imageFile) {
-    formData.append("image", imageFile);
+    formData.append("image", imageFile as Blob);
   } else if (removeImage) {
     formData.append("removeImage", "true");
   }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { Song } from '@moodify/shared/types';
@@ -18,6 +19,9 @@ export function SongRow({
   onPress,
   subtitle,
   showCover = true,
+  index,
+  right,
+  playlistId,
 }: {
   song: Song;
   onPress: () => void;
@@ -25,6 +29,12 @@ export function SongRow({
   subtitle?: string;
   /** Album pages hide the cover, like the web. */
   showCover?: boolean;
+  /** Ranked lists number their rows. */
+  index?: number;
+  /** Extra control before ⋯. */
+  right?: ReactNode;
+  /** The editable playlist this row belongs to. */
+  playlistId?: string;
 }) {
   const { t } = useTranslation();
   const isCurrent = usePlayerStore((s) => s.currentSong?._id === song._id);
@@ -37,8 +47,9 @@ export function SongRow({
         accessibilityRole="button"
         accessibilityLabel={`${song.title}, ${line}`}
         onPress={onPress}
-        onLongPress={() => openSongOptions(song)}
+        onLongPress={() => openSongOptions(song, playlistId)}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
+        {index !== undefined ? <Text style={styles.index}>{index}</Text> : null}
         {showCover ? <Cover images={song.images} size={48} rounded={radius.sm} /> : null}
         <View style={styles.text}>
           <View style={styles.line}>
@@ -59,13 +70,14 @@ export function SongRow({
           </View>
         </View>
       </Pressable>
+      {right}
       <IconButton
         testID={`song-more-${song._id}`}
         icon={icons.more}
         size={20}
         color={colors.mutedForeground}
         label={t('mobile.more')}
-        onPress={() => openSongOptions(song)}
+        onPress={() => openSongOptions(song, playlistId)}
       />
     </View>
   );
@@ -81,6 +93,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   pressed: { opacity: 0.6 },
+  index: { ...typography.caption, color: colors.mutedForeground, minWidth: 20, textAlign: 'center' },
   text: { flex: 1, minWidth: 0, gap: 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { ...typography.body, color: colors.foreground, flexShrink: 1 },
