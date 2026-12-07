@@ -1,0 +1,138 @@
+import { useEffect, useMemo } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import type { HomeSectionId } from '@moodify/shared/api/home';
+import type { Album, Song } from '@moodify/shared/types';
+import { Cover } from '@/components/Cover';
+import { EntityCarousel } from '@/components/EntityCarousel';
+import { Screen } from '@/components/Screen';
+import { LoadingState, MessageState } from '@/components/States';
+import { useHomeBootstrap } from '@/hooks/queries';
+import { usePlayerStore } from '@/player/usePlayerStore';
+import { openSongOptions } from '@/stores/useSongSheetStore';
+import { colors, radius, spacing, typography } from '@/theme';
+
+const FEATURED = new Set<HomeSectionId>(['quickPicks', 'trendingSongs']);
+const ALBUMS = new Set<HomeSectionId>(['trendingAlbums', 'albumsYouMightLike']);
+
+function greetingKey(hour: number) {
+  if (hour < 12) return 'greetings.morning';
+  if (hour < 18) return 'greetings.afternoon';
+  return 'greetings.evening';
+}
+
+/** Two-column quick picks (web: FeaturedSection on phones). */
+function FeaturedGrid({ songs }: { songs: Song[] }) {
+  const currentId = usePlayerStore((s) => s.currentSong?._id);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  return (
+    <View style={styles.grid}>
+      {songs.slice(0, 6).map((song, index) => {
+        const active = isPlaying && currentId === song._id;
+        return (
+          <Pressable
+            key={song._id}
+            testID={`featured-${index}`}
+            accessibilityRole="button"
+            accessibilityLabel={song.title}
+            onPress={() => {
+              const { togglePlay, playAlbum } = usePlayerStore.getState();
+              if (active) togglePlay();
+              else void playAlbum(songs, index);
+            }}
+            onLongPress={() => openSongOptions(song)}
+            style={({ pressed }) => [styles.tile, active && styles.tileActive, pressed && styles.pressed]}>
+            <Cover images={song.images} size={56} rounded={0} />
+            <Text numberOfLines={2} style={[styles.tileTitle, active && styles.current]}>
+              {song.title}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function HomeScreen() {
+  const { t } = useTranslation();
+  const home = useHomeBootstrap();
+  const sections = useMemo(
+    () => (home.data?.sections ?? []).filter((s) => s.items.length > 0),
+    [home.data],
+  );
+  const featured = useMemo(
+    () =>
+      (sections.find((s) => FEATURED.has(s.id))?.items ?? []).filter(
+        (item): item is Song & { itemType: 'song' } => item.itemType === 'song',
+      ),
+    [sections],
+  );
+
+  // Same as the web: with nothing in the player, seed the queue from the feed.
+  const hasSong = usePlayerStore((s) => Boolean(s.currentSong));
+  useEffect(() => {
+    if (hasSong || !home.data) return;
+    const songs = [
+      ...featured,
+      ...sections
+        .filter((s) => ALBUMS.has(s.id))
+        .flatMap((s) => (s.items as unknown as Album[]).flatMap((a) => a.songs || [])),
+    ];
+    if (songs.length > 0) usePlayerStore.getState().initializeQueue(songs);
+  }, [hasSong, home.data, featured, sections]);
+
+  return (
+    <Screen title={t(greetingKey(new Date().getHours()))} padded={false}>
+      {home.isPending ? (
+        <LoadingState />
+      ) : (
+        <ScrollView
+          testID="home-feed"
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              tintColor={colors.mutedForeground}
+              refreshing={home.isRefetching}
+              onRefresh={() => void home.refetch()}
+            />
+          }>
+          {home.isError && sections.length === 0 ? (
+            <MessageState message={t('errors.loadingFailed')} onRetry={() => void home.refetch()} />
+          ) : (
+            sections.map((section) =>
+              FEATURED.has(section.id) ? (
+                <FeaturedGrid key={section.id} songs={featured} />
+              ) : (
+                <EntityCarousel
+                  key={section.id}
+                  title={t(`homepage.${section.id}`)}
+                  items={section.items}
+                />
+              ),
+            )
+          )}
+        </ScrollView>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { flexGrow: 1, paddingBottom: spacing.xxl },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg },
+  tile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingRight: spacing.sm,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: colors.secondary,
+  },
+  tileActive: { backgroundColor: 'rgba(139,92,246,0.2)' },
+  tileTitle: { ...typography.label, fontSize: 13, color: colors.foreground, flex: 1 },
+  current: { color: colors.primary },
+  pressed: { opacity: 0.6 },
+});

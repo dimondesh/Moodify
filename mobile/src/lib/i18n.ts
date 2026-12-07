@@ -33,4 +33,8 @@ export function applyUserLanguage(language: string | null | undefined): void {
   }
 }
 
+/** `t` for @moodify/shared helpers (i18next's own signature does not fit their type). */
+export const translate = (key: string, options?: Record<string, unknown>): string =>
+  String(i18n.t(key, { ...options }));
+
 export default i18n;

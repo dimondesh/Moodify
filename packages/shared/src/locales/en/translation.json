@@ -914,6 +914,14 @@
     "previous": "Previous track",
     "cancel": "Cancel",
     "reorder": "Drag to reorder",
-    "playlistEmpty": "This playlist has no songs yet."
+    "playlistEmpty": "This playlist has no songs yet.",
+    "playlistCreated": "Playlist \"{{title}}\" created",
+    "back": "Back",
+    "more": "More options",
+    "retry": "Retry",
+    "gridView": "Grid view",
+    "listView": "List view",
+    "clearSearch": "Clear search",
+    "remove": "Remove"
   }
 }

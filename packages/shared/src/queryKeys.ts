@@ -20,6 +20,9 @@ export const queryKeys = {
     list: ["hubs", "list"] as const,
     detail: (id: string) => ["hubs", id] as const,
   },
+  library: {
+    summary: ["library", "summary"] as const,
+  },
   listenHistory: ["songs", "history"] as const,
   search: {
     results: (q: string) => ["search", "results", q] as const,

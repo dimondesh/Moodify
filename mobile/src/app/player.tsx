@@ -18,10 +18,12 @@ import { Cover } from '@/components/Cover';
 import { Icon, icons, type IconName } from '@/components/Icon';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
+import { openArtist } from '@/lib/navigation';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
+import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
 
 function ControlButton({
@@ -136,7 +138,12 @@ export default function PlayerScreen() {
         <Text numberOfLines={1} style={styles.context}>
           {(context?.entityTitle || t('player.nowPlaying')).toUpperCase()}
         </Text>
-        <View style={styles.control} />
+        <ControlButton
+          testID="player-more"
+          icon={icons.more}
+          label={t('mobile.more')}
+          onPress={() => openSongOptions(song)}
+        />
       </View>
 
       <View style={styles.body}>
@@ -149,7 +156,16 @@ export default function PlayerScreen() {
             </Text>
             <View style={styles.artistRow}>
               {showSparkles ? <Icon name={icons.sparkles} color={colors.primary} size={14} /> : null}
-              <Text numberOfLines={1} style={styles.artist}>
+              <Text
+                numberOfLines={1}
+                style={styles.artist}
+                accessibilityRole="link"
+                // Several artists: the sheet lets the user pick one.
+                onPress={() =>
+                  song.artist.length === 1
+                    ? openArtist(song.artist[0]._id, { fromModal: true })
+                    : openSongOptions(song)
+                }>
                 {artistNames(song)}
               </Text>
             </View>

@@ -13,6 +13,9 @@ import { colors, navigationTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
+/** Deep links and sheets always have the tabs underneath. */
+export const unstable_settings = { anchor: '(tabs)' };
+
 /** Metro started with EXPO_PUBLIC_SPIKE_CMD=1: open the spike for scripts/spike-cmd.mjs. */
 const OPEN_SPIKE = __DEV__ && process.env.EXPO_PUBLIC_SPIKE_CMD === '1';
 
@@ -52,6 +55,17 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="player" options={{ presentation: 'modal' }} />
             <Stack.Screen name="queue" options={{ presentation: 'modal' }} />
+            <Stack.Screen
+              name="song-options"
+              options={{
+                presentation: 'formSheet',
+                sheetAllowedDetents: 'fitToContents',
+                sheetGrabberVisible: true,
+                contentStyle: { backgroundColor: colors.card },
+              }}
+            />
+            <Stack.Screen name="add-to-playlist" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="track/[id]" />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="login" />

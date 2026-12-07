@@ -15,9 +15,11 @@ import { router, type Href } from 'expo-router';
 import type { Song } from '@moodify/shared/types';
 import { getAudioEngine } from '@/audio/RNAudioEngine';
 import { http } from '@/lib/api';
+import i18n from '@/lib/i18n';
 import { kvStorage } from '@/lib/storage';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
+import { openSongOptions } from '@/stores/useSongSheetStore';
 
 const FLAG = 'moodifyPlayerAutotest';
 const DONE_KEY = 'moodify-dev-player-autotest-done';
@@ -37,35 +39,46 @@ const SCREEN_FLAG = 'moodifyDevScreen';
 const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
 
 /**
- * Screenshot helper: `<id>|<route>|<variant>` (variants: paused, long, nocover,
- * smart) seeds the queue from public songs and opens the route, e.g.
- *   defaults write com.moodify.mobile moodifyDevScreen -string "a1|/player|long"
+ * Screenshot helper: `<id>|<route>|<variants>` seeds the queue from public songs
+ * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
+ * player alone), sheet (song options of the current song), ru | en | uk, e.g.
+ *   defaults write com.moodify.mobile moodifyDevScreen -string "a1|/player|long,ru"
  */
 async function openDevScreen(value: string) {
-  const [, route = '/', variant = 'paused'] = value.split('|');
+  const [, route = '/', list = ''] = value.split('|');
+  const variants = list.split(',');
   await sleep(1500);
-  const seed = (await http.get<Song[]>('/songs/trending')).data;
-  const radio = seed[0] ? (await http.get<Song[]>(`/songs/${seed[0]._id}/radio`)).data : [];
-  const songs = [...seed, ...radio].slice(0, 8);
-  const store = usePlayerStore.getState;
-  await store().playAlbum(songs, 0, { type: 'playlist', entityId: 'dev', entityTitle: 'Dev Mix' });
-  store().addToQueueNext(songs[3]);
-  await sleep(800);
-  if (store().isPlaying) store().togglePlay();
-  const current = store().currentSong;
-  if (current && variant === 'long') {
-    usePlayerStore.setState({
-      currentSong: {
-        ...current,
-        title: 'A Very Long Song Title That Does Not Fit On One Line (Extended Remix)',
-        artist: [...current.artist, ...current.artist, ...current.artist],
-      },
-    });
-  }
-  if (current && variant === 'nocover') {
-    usePlayerStore.setState({ currentSong: { ...current, images: [], coverAccentHex: null } });
+  const language = variants.find((v) => v === 'ru' || v === 'en' || v === 'uk');
+  if (language) await i18n.changeLanguage(language);
+  if (!variants.includes('noseed')) {
+    const seed = (await http.get<Song[]>('/songs/trending')).data;
+    const radio = seed[0] ? (await http.get<Song[]>(`/songs/${seed[0]._id}/radio`)).data : [];
+    const songs = [...seed, ...radio].slice(0, 8);
+    const store = usePlayerStore.getState;
+    await store().playAlbum(songs, 0, { type: 'playlist', entityId: 'dev', entityTitle: 'Dev Mix' });
+    store().addToQueueNext(songs[3]);
+    await sleep(800);
+    if (store().isPlaying) store().togglePlay();
+    const current = store().currentSong;
+    if (current && variants.includes('long')) {
+      usePlayerStore.setState({
+        currentSong: {
+          ...current,
+          title: 'A Very Long Song Title That Does Not Fit On One Line (Extended Remix)',
+          artist: [...current.artist, ...current.artist, ...current.artist],
+        },
+      });
+    }
+    if (current && variants.includes('nocover')) {
+      usePlayerStore.setState({ currentSong: { ...current, images: [], coverAccentHex: null } });
+    }
   }
   if (route !== '/') router.push(route as Href);
+  const current = usePlayerStore.getState().currentSong;
+  if (variants.includes('sheet') && current) {
+    await sleep(1500);
+    openSongOptions(current);
+  }
 }
 
 export function maybeRunPlayerAutotest() {

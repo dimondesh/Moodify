@@ -23,7 +23,7 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.background },
       }}>
       <Tabs.Screen
-        name="index"
+        name="(home)"
         options={{
           title: t('bottomNav.home'),
           tabBarButtonTestID: 'tab-home',
@@ -33,7 +33,7 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="search"
+        name="(search)"
         options={{
           title: t('bottomNav.search'),
           tabBarButtonTestID: 'tab-search',
@@ -47,7 +47,7 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="library"
+        name="(library)"
         options={{
           title: t('bottomNav.library'),
           tabBarButtonTestID: 'tab-library',
