@@ -907,6 +907,13 @@
     "networkError": "Can't reach the server. Check your connection and try again.",
     "comingSoon": "Coming soon",
     "signedInAs": "Signed in as {{name}}",
-    "emptyPlaylists": "You have no playlists yet."
+    "emptyPlaylists": "You have no playlists yet.",
+    "play": "Play",
+    "pause": "Pause",
+    "next": "Next track",
+    "previous": "Previous track",
+    "cancel": "Cancel",
+    "reorder": "Drag to reorder",
+    "playlistEmpty": "This playlist has no songs yet."
   }
 }

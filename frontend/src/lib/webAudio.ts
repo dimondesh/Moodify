@@ -5,6 +5,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import {
+  PLAYBACK_RATE_PRESETS,
+  inferPlaybackRatePreset,
+  type PlaybackRatePreset,
+} from "@moodify/shared/lib/playbackRate";
 
 export type NormalizationMode = "off" | "loud" | "normal" | "quiet";
 
@@ -195,30 +200,12 @@ export const reverbIRPaths: Record<ReverbRoomSize, string> = {
   large: "/ir/large-hall.wav",
 };
 
-export type PlaybackRatePreset = "slowed" | "normal" | "spedUp" | "custom";
-
-export const PLAYBACK_RATE_PRESETS = {
-  slowed: 0.85,
-  normal: 1.0,
-  spedUp: 1.15,
-} as const;
-
-export function inferPlaybackRatePreset(rate: number): PlaybackRatePreset {
-  if (Math.abs(rate - PLAYBACK_RATE_PRESETS.slowed) < 0.001) return "slowed";
-  if (Math.abs(rate - PLAYBACK_RATE_PRESETS.normal) < 0.001) return "normal";
-  if (Math.abs(rate - PLAYBACK_RATE_PRESETS.spedUp) < 0.001) return "spedUp";
-  return "custom";
-}
-
-export function resolvePlaybackRate(
-  enabled: boolean,
-  preset: PlaybackRatePreset,
-  customRate: number,
-): number {
-  if (!enabled) return 1.0;
-  if (preset === "custom") return customRate;
-  return PLAYBACK_RATE_PRESETS[preset];
-}
+export {
+  PLAYBACK_RATE_PRESETS,
+  inferPlaybackRatePreset,
+  resolvePlaybackRate,
+  type PlaybackRatePreset,
+} from "@moodify/shared/lib/playbackRate";
 
 interface AudioSettings {
   equalizerEnabled: boolean;

@@ -1,0 +1,67 @@
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import {
+  fetchAlbumTitle,
+  fetchAutoplayTracks,
+  fetchSongById,
+  fetchSongInstrumental,
+  requestSongInstrumental,
+} from '@moodify/shared/api/music';
+import { fetchPlaylistSmartShuffle } from '@moodify/shared/api/playlists';
+import {
+  createPlayerSlice,
+  partializePlayerState,
+  type PlayerStore,
+} from '@moodify/shared/player/playerStore';
+import i18n from '@/lib/i18n';
+import { kvStorage } from '@/lib/storage';
+import { toast } from '@/stores/useToastStore';
+
+/**
+ * The web player's queue / shuffle / repeat / autoplay / instrumental logic
+ * (@moodify/shared/player/playerStore) with the mobile platform wired in.
+ * Audio is driven from this state by src/player/controller.ts.
+ */
+export const usePlayerStore = create<PlayerStore>()(
+  persist(
+    createPlayerSlice({
+      api: {
+        fetchSongById,
+        fetchAlbumTitle,
+        fetchAutoplayTracks,
+        requestSongInstrumental,
+        fetchSongInstrumental,
+        fetchPlaylistSmartShuffle,
+      },
+      notify: (message) => toast.show(message),
+      notifyError: (message) => toast.error(message),
+      t: (key) => i18n.t(key),
+      // Downloads arrive in phase 5 (NetInfo + downloaded tracks).
+      isOffline: () => false,
+      isSongDownloaded: () => false,
+      getOfflineSong: async () => null,
+      // Native audio needs no gesture unlock and no silent keepalive.
+      unlockAudio: () => {},
+      onPlaybackIntent: () => {},
+      // The hardware buttons set the volume, like the web on phones.
+      defaultMasterVolume: 100,
+    }),
+    {
+      name: 'moodify-player-storage',
+      storage: createJSONStorage(() => kvStorage),
+      partialize: partializePlayerState,
+      onRehydrateStorage: () => (persistedState, error) => {
+        if (error) console.warn('[player] rehydrate failed', error);
+        if (persistedState) {
+          persistedState.isPlaying = false;
+          persistedState.isFullScreenPlayerOpen = false;
+          persistedState.currentTime = 0;
+          persistedState.masterVolume = 100;
+        }
+        queueMicrotask(() => {
+          void usePlayerStore.getState().hydrateCurrentSong();
+        });
+      },
+    },
+  ),
+);

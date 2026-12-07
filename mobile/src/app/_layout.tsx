@@ -3,7 +3,11 @@ import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Toaster } from '@/components/Toaster';
 import { queryClient } from '@/lib/queryClient';
+import { maybeRunPlayerAutotest } from '@/dev/playerAutotest';
+import { startPlayerController } from '@/player/controller';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, navigationTheme } from '@/theme';
 
@@ -19,6 +23,14 @@ export default function RootLayout() {
     void useAuthStore.getState().hydrate();
   }, []);
 
+  // The engine follows the player store for the app's lifetime (it stops
+  // playback itself on sign-out).
+  useEffect(() => {
+    const stop = startPlayerController();
+    maybeRunPlayerAutotest();
+    return stop;
+  }, []);
+
   useEffect(() => {
     if (status === 'loading') return;
     SplashScreen.hide();
@@ -30,6 +42,7 @@ export default function RootLayout() {
 
   const signedIn = status === 'signedIn';
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />
@@ -37,6 +50,8 @@ export default function RootLayout() {
           screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Protected guard={signedIn}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="player" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="queue" options={{ presentation: 'modal' }} />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
             <Stack.Screen name="login" />
@@ -48,7 +63,9 @@ export default function RootLayout() {
             />
           </Stack.Protected>
         </Stack>
+        <Toaster />
       </ThemeProvider>
     </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }

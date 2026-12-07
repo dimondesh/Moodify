@@ -10,7 +10,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, "usePlayerStore.ts"), "utf8");
+// The store logic moved to packages/shared (phase 2 of the mobile app); the
+// web usePlayerStore.ts only wires the platform in.
+const src = readFileSync(
+  join(here, "..", "..", "..", "packages", "shared", "src", "player", "playerStore.ts"),
+  "utf8",
+);
+const webStore = readFileSync(join(here, "usePlayerStore.ts"), "utf8");
 const player = readFileSync(join(here, "..", "layout", "AudioPlayer.tsx"), "utf8");
 
 const fail = (msg) => {
@@ -24,7 +30,7 @@ const bad = /if \(song\.audioUrl\) return song;/.test(src);
 if (!good || bad) {
   fail("ensureSongData must skip fetch only when audioUrl AND lyrics are present");
 }
-if (/hlsUrl|instrumentalUrl\b/.test(src)) {
+if (/hlsUrl|instrumentalUrl\b/.test(src + webStore)) {
   fail("usePlayerStore must not use hlsUrl / instrumentalUrl (m4a only)");
 }
 if (/hls\.js|hlsUrl|instrumentalUrl\b/.test(player)) {

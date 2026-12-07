@@ -1,0 +1,61 @@
+import type { Song } from "../types";
+import type { PlayerStore } from "./playerStore";
+
+type PeekState = Pick<
+  PlayerStore,
+  | "currentSong"
+  | "queue"
+  | "userQueue"
+  | "currentIndex"
+  | "repeatMode"
+  | "shuffleMode"
+  | "shuffleHistory"
+  | "shufflePointer"
+  | "playbackOrderIds"
+  | "playbackPointer"
+  | "autoplayEnabled"
+>;
+
+/**
+ * The song playNext() will switch to when the current one ends, if that is
+ * already known without a request (used to preload it). Mirrors playNext's
+ * order: user queue, id order (large shuffled playlists), shuffle history,
+ * then the linear queue. Returns null when the track repeats, when the queue
+ * end hands over to autoplay (recommendations arrive later), or when the next
+ * song is only an id that is not cached in the queue yet. Offline skipping of
+ * not-downloaded tracks is not modelled: callers don't preload offline.
+ */
+export function peekNextSong(state: PeekState): Song | null {
+  const { queue, repeatMode, currentSong } = state;
+  if (!currentSong || repeatMode === "one") return null;
+  if (state.userQueue.length > 0) return state.userQueue[0];
+
+  // At the end, playNext hands over to autoplay when it is on (not preloadable).
+  const autoplayTakesOver = state.autoplayEnabled;
+  const wrap = (next: number, length: number): number | null => {
+    if (next < length) return next;
+    if (autoplayTakesOver || repeatMode !== "all") return null;
+    return 0;
+  };
+
+  if (state.playbackOrderIds && state.playbackPointer >= 0) {
+    const order = state.playbackOrderIds;
+    const ptr = wrap(state.playbackPointer + 1, order.length);
+    if (ptr === null) return null;
+    return queue.find((s) => s._id === order[ptr]) ?? null;
+  }
+
+  if (queue.length === 0) return null;
+
+  if (state.shuffleMode !== "off") {
+    const history = state.shuffleHistory;
+    if (history.length === 0) return null;
+    const ptr = wrap(state.shufflePointer + 1, history.length);
+    if (ptr === null) return null;
+    return queue[history[ptr]] ?? null;
+  }
+
+  const index = wrap(state.currentIndex + 1, queue.length);
+  if (index === null || index === state.currentIndex) return null;
+  return queue[index] ?? null;
+}

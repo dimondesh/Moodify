@@ -7,7 +7,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "check": "node src/lib/queueDisplay.selfcheck.mjs"
+    "check": "node src/lib/queueDisplay.selfcheck.mjs && node src/player/playerStore.selfcheck.mjs"
   },
   "peerDependencies": {
     "axios": "^1.10.0"

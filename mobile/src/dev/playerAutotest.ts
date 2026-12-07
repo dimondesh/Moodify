@@ -1,0 +1,233 @@
+/**
+ * Dev-only self-check of the phase 2 player on real CDN tracks, without UI:
+ * drives the player store (as the screens do) and reads the engine.
+ *
+ *   xcrun simctl spawn booted defaults write com.moodify.mobile moodifyPlayerAutotest -string run1
+ *   node scripts/autotest-log.mjs          # collects the lines (port 8099)
+ *   xcrun simctl terminate booted com.moodify.mobile; xcrun simctl launch booted com.moodify.mobile
+ *
+ * Each new value runs once. Lines: `[player] AUTOTEST <step> PASS|FAIL|SKIP …`,
+ * also POSTed to http://localhost:8099/autotest-log. Needs no sign-in (public
+ * endpoints); listen recording needs an account and is skipped when signed out.
+ */
+import { Settings } from 'react-native';
+import { router, type Href } from 'expo-router';
+import type { Song } from '@moodify/shared/types';
+import { getAudioEngine } from '@/audio/RNAudioEngine';
+import { http } from '@/lib/api';
+import { kvStorage } from '@/lib/storage';
+import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
+import { usePlayerStore } from '@/player/usePlayerStore';
+
+const FLAG = 'moodifyPlayerAutotest';
+const DONE_KEY = 'moodify-dev-player-autotest-done';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(check: () => boolean, timeoutMs: number, stepMs = 100): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    if (check()) return true;
+    await sleep(stepMs);
+  }
+  return check();
+}
+
+const SCREEN_FLAG = 'moodifyDevScreen';
+const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
+
+/**
+ * Screenshot helper: `<id>|<route>|<variant>` (variants: paused, long, nocover,
+ * smart) seeds the queue from public songs and opens the route, e.g.
+ *   defaults write com.moodify.mobile moodifyDevScreen -string "a1|/player|long"
+ */
+async function openDevScreen(value: string) {
+  const [, route = '/', variant = 'paused'] = value.split('|');
+  await sleep(1500);
+  const seed = (await http.get<Song[]>('/songs/trending')).data;
+  const radio = seed[0] ? (await http.get<Song[]>(`/songs/${seed[0]._id}/radio`)).data : [];
+  const songs = [...seed, ...radio].slice(0, 8);
+  const store = usePlayerStore.getState;
+  await store().playAlbum(songs, 0, { type: 'playlist', entityId: 'dev', entityTitle: 'Dev Mix' });
+  store().addToQueueNext(songs[3]);
+  await sleep(800);
+  if (store().isPlaying) store().togglePlay();
+  const current = store().currentSong;
+  if (current && variant === 'long') {
+    usePlayerStore.setState({
+      currentSong: {
+        ...current,
+        title: 'A Very Long Song Title That Does Not Fit On One Line (Extended Remix)',
+        artist: [...current.artist, ...current.artist, ...current.artist],
+      },
+    });
+  }
+  if (current && variant === 'nocover') {
+    usePlayerStore.setState({ currentSong: { ...current, images: [], coverAccentHex: null } });
+  }
+  if (route !== '/') router.push(route as Href);
+}
+
+export function maybeRunPlayerAutotest() {
+  if (!__DEV__) return;
+  const screen = Settings.get(SCREEN_FLAG) as string | undefined;
+  if (screen && kvStorage.getItem(SCREEN_DONE_KEY) !== screen) {
+    kvStorage.setItem(SCREEN_DONE_KEY, screen);
+    void openDevScreen(screen).catch((e) => console.warn('[dev] screen failed', e));
+  }
+  const runId = Settings.get(FLAG) as string | undefined;
+  if (!runId || kvStorage.getItem(DONE_KEY) === runId) return;
+  kvStorage.setItem(DONE_KEY, runId);
+  void run(runId);
+}
+
+async function run(runId: string) {
+  let pass = 0;
+  let fail = 0;
+  const report = (step: string, ok: boolean | 'skip', detail: string) => {
+    const status = ok === 'skip' ? 'SKIP' : ok ? 'PASS' : 'FAIL';
+    if (ok === true) pass++;
+    if (ok === false) fail++;
+    const line = `[player] AUTOTEST ${runId} ${step} ${status} ${detail}`;
+    console.log(line);
+    send(line);
+  };
+  const send = (line: string) =>
+    fetch('http://localhost:8099/autotest-log', { method: 'POST', body: line }).catch(() => {});
+  (globalThis as { __moodifyPlayerLog?: (l: string) => void }).__moodifyPlayerLog = send;
+  const store = usePlayerStore.getState;
+  const engine = getAudioEngine();
+  const snap = () => engine.snapshot();
+  /** Position measured over `ms` against the audio clock (timers fire late). */
+  const measureRate = async (ms: number) => {
+    const p0 = snap().position;
+    const c0 = engine.ctx.currentTime;
+    await sleep(ms);
+    return (snap().position - p0) / Math.max(0.001, engine.ctx.currentTime - c0);
+  };
+
+  try {
+    await sleep(2000);
+    // Trending, topped up with its radio (public): the dev catalog is small.
+    const seed = (await http.get<Song[]>('/songs/trending')).data;
+    const radio = seed[0] ? (await http.get<Song[]>(`/songs/${seed[0]._id}/radio`)).data : [];
+    const seen = new Set<string>();
+    const trending = [...seed, ...radio]
+      .filter((s) => !seen.has(s._id) && seen.add(s._id) && s.duration > 40)
+      .slice(0, 4);
+    if (trending.length < 3) {
+      report('setup', false, `only ${trending.length} songs`);
+      return;
+    }
+    useAudioSettingsStore.getState().setPlaybackRateEnabled(false);
+    store().setRepeatMode('off');
+    store().setAutoplayEnabled(false);
+    store().applyShuffleMode('off');
+
+    // 1. Start: playAlbum → source opens → position grows.
+    const t0 = Date.now();
+    await store().playAlbum(trending, 0);
+    const started = await waitFor(() => snap().state === 'playing' && snap().position > 0.2, 8000);
+    const song0 = store().currentSong;
+    report(
+      'start',
+      started && store().isPlaying && song0?._id === trending[0]._id,
+      `${Date.now() - t0}ms to sound, dur=${snap().duration.toFixed(1)} api=${song0?.duration}`,
+    );
+    await sleep(1200);
+    report('position→store', store().currentTime > 0.5, `store=${store().currentTime.toFixed(2)}`);
+
+    // 2. Pause / resume through the store.
+    store().togglePlay();
+    await sleep(300);
+    const pPaused = snap().position;
+    await sleep(1000);
+    const still = Math.abs(snap().position - pPaused) < 0.05;
+    store().togglePlay();
+    const resumed = await waitFor(() => snap().position > pPaused + 0.3, 3000);
+    report('pause/resume', still && resumed && snap().state === 'playing', `paused@${pPaused.toFixed(2)}`);
+
+    // 3. Seek through seekVersion.
+    store().seekToTime(30);
+    const landed = await waitFor(() => Math.abs(snap().position - 30) < 2 && snap().position >= 30, 4000);
+    report('seek', landed, `pos=${snap().position.toFixed(2)}`);
+
+    // 4. Playback speed from the settings store (no pitch preservation).
+    useAudioSettingsStore.getState().setPlaybackRatePreset('spedUp');
+    useAudioSettingsStore.getState().setPlaybackRateEnabled(true);
+    await sleep(500);
+    const fast = await measureRate(3000);
+    useAudioSettingsStore.getState().setPlaybackRateEnabled(false);
+    await sleep(500);
+    const normal = await measureRate(2000);
+    report('rate', Math.abs(fast - 1.15) < 0.03 && Math.abs(normal - 1) < 0.03, `spedUp=${fast.toFixed(3)} normal=${normal.toFixed(3)}`);
+
+    // 5. Instrumental keeps the position (needs a stem on the current song).
+    const withStem = store().currentSong?.instrumentalAudioUrl;
+    if (withStem) {
+      const before = snap().position;
+      store().setInstrumentalMode(true);
+      const swapped = await waitFor(() => snap().source === withStem && snap().state === 'playing', 5000);
+      report('instrumental', swapped && Math.abs(snap().position - before) < 3, `${before.toFixed(1)}→${snap().position.toFixed(1)}`);
+      store().setInstrumentalMode(false);
+      await waitFor(() => snap().source === store().currentSong?.audioUrl, 5000);
+    } else {
+      report('instrumental', 'skip', 'first trending song has no stem');
+    }
+
+    // 6. Next / previous (previous within 3 s goes back a track).
+    await store().playNext();
+    const onNext = await waitFor(() => snap().source === store().currentSong?.audioUrl && snap().state === 'playing', 6000);
+    report('next', onNext && store().currentSong?._id === trending[1]._id, store().currentSong?.title ?? '');
+    await store().playPrevious();
+    const onPrev = await waitFor(
+      () => store().currentSong?._id === trending[0]._id && snap().source === store().currentSong?.audioUrl && snap().state === 'playing',
+      6000,
+    );
+    report('previous', onPrev, store().currentSong?.title ?? '');
+
+    // 7. Preload 30 s before the end, then a gapless start of the next track.
+    const d0 = snap().duration;
+    store().seekToTime(d0 - 28);
+    for (let i = 0; i < 4; i++) {
+      await sleep(1000);
+      const x = snap();
+      send(`[player] AUTOTEST ${runId} trace state=${x.state} pos=${x.position.toFixed(2)} dur=${x.duration.toFixed(1)} buf=${x.buffering} err=${x.error} store=${store().currentTime.toFixed(1)} playing=${store().isPlaying}`);
+    }
+    const preloaded = await waitFor(() => engine.preloadedSource !== null, 6000);
+    report('preload', preloaded, `standby=${engine.preloadedSource?.slice(-24) ?? 'none'}`);
+    await waitFor(() => snap().state === 'ended' || store().currentSong?._id !== trending[0]._id, 40_000, 20);
+    const endAt = Date.now();
+    const gapless = await waitFor(
+      () => store().currentSong?._id === trending[1]._id && snap().state === 'playing' && snap().position > 0,
+      5000,
+      10,
+    );
+    report('auto-advance', gapless, `next playing ${Date.now() - endAt}ms after the end`);
+
+    // 8. Repeat one restarts the same track at its end.
+    store().setRepeatMode('one');
+    store().seekToTime(snap().duration - 2);
+    await sleep(4500);
+    report(
+      'repeat one',
+      store().currentSong?._id === trending[1]._id && snap().position < 4 && snap().state === 'playing',
+      `pos=${snap().position.toFixed(2)}`,
+    );
+    store().setRepeatMode('off');
+
+    // 9. Queue end, repeat off, autoplay off: parks on the first track, paused.
+    await store().playAlbum(trending.slice(0, 2), 1);
+    await waitFor(() => snap().state === 'playing', 6000);
+    store().seekToTime(snap().duration - 2);
+    const parked = await waitFor(() => !store().isPlaying && store().currentSong?._id === trending[0]._id, 8000);
+    report('queue end', parked, `current=${store().currentSong?.title} playing=${store().isPlaying}`);
+  } catch (e) {
+    report('error', false, String(e));
+  } finally {
+    store().setAutoplayEnabled(true);
+    store().clearQueue();
+    report('done', pass > 0 && fail === 0, `${pass} passed, ${fail} failed`);
+    delete (globalThis as { __moodifyPlayerLog?: unknown }).__moodifyPlayerLog;
+  }
+}

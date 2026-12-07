@@ -1,0 +1,301 @@
+import { useEffect } from 'react';
+import {
+  ActionSheetIOS,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
+import { Cover } from '@/components/Cover';
+import { Icon, icons, type IconName } from '@/components/Icon';
+import { LikeButton } from '@/components/player/LikeButton';
+import { SeekBar } from '@/components/player/SeekBar';
+import { artistNames } from '@/player/format';
+import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
+import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
+import { usePlayerStore } from '@/player/usePlayerStore';
+import { colors, radius, spacing, typography } from '@/theme';
+
+function ControlButton({
+  icon,
+  onPress,
+  disabled,
+  active,
+  size = 26,
+  label,
+  testID,
+  dot,
+}: {
+  icon: IconName;
+  onPress: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  size?: number;
+  label: string;
+  testID?: string;
+  dot?: boolean;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, selected: active }}
+      disabled={disabled}
+      hitSlop={8}
+      onPress={onPress}
+      style={({ pressed }) => [styles.control, (pressed || disabled) && styles.dimmed]}>
+      <Icon name={icon} color={active ? colors.primary : colors.foreground} size={size} />
+      {dot ? <View style={styles.dot} /> : null}
+    </Pressable>
+  );
+}
+
+const RATE_PRESETS: PlaybackRatePreset[] = ['slowed', 'normal', 'spedUp'];
+const presetLabelKey: Record<PlaybackRatePreset, string> = {
+  slowed: 'settings.playbackPresetSlowed',
+  normal: 'settings.playbackPresetNormal',
+  spedUp: 'settings.playbackPresetSpedUp',
+  custom: 'settings.playbackPresetCustom',
+};
+
+/** Full-screen player (web: the mobile drawer in PlaybackControls.tsx). */
+export default function PlayerScreen() {
+  const { t } = useTranslation();
+  const { width, height } = useWindowDimensions();
+  const song = usePlayerStore((s) => s.currentSong);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const context = usePlayerStore((s) => s.currentPlaybackContext);
+  const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
+  const isInstrumentalLoading = usePlayerStore((s) => s.isInstrumentalLoading);
+  const { togglePlay, playNext, playPrevious, toggleShuffle, toggleInstrumental } =
+    usePlayerStore.getState();
+  const controls = usePlayerControlsState();
+  const showSparkles = useShowSparkles();
+  const rate = useAudioSettingsStore(selectPlaybackRate);
+
+  // Nothing to show (queue cleared, signed out): close.
+  useEffect(() => {
+    if (!song && router.canGoBack()) router.back();
+  }, [song]);
+  if (!song) return null;
+
+  const shuffleLabel =
+    controls.shuffleMode === 'smart'
+      ? t('player.smartShuffle')
+      : controls.shuffleMode === 'regular'
+        ? t('player.shuffleOn')
+        : t('player.shuffleOff');
+
+  const chooseSpeed = () => {
+    const { setPlaybackRateEnabled, setPlaybackRatePreset } = useAudioSettingsStore.getState();
+    const labels = RATE_PRESETS.map((p) => t(presetLabelKey[p]));
+    const apply = (index: number) => {
+      const preset = RATE_PRESETS[index];
+      if (!preset) return;
+      setPlaybackRatePreset(preset);
+      setPlaybackRateEnabled(preset !== 'normal');
+    };
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: t('settings.playbackSpeed'), options: [...labels, t('mobile.cancel')], cancelButtonIndex: labels.length },
+        apply,
+      );
+    } else {
+      Alert.alert(t('settings.playbackSpeed'), undefined, [
+        ...labels.map((text, i) => ({ text, onPress: () => apply(i) })),
+        { text: t('mobile.cancel'), style: 'cancel' as const },
+      ]);
+    }
+  };
+
+  // Everything below the cover takes ~430 pt plus the safe areas: on short
+  // phones (SE) the cover shrinks instead of pushing the controls off screen.
+  const coverSize = Math.max(160, Math.min(width - spacing.xl * 2, 420, height - 470));
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: song.coverAccentHex || colors.card }]} />
+      <View style={[StyleSheet.absoluteFill, styles.shade]} />
+
+      <View style={styles.header}>
+        <ControlButton
+          testID="player-close"
+          icon={icons.chevronDown}
+          label={t('player.close')}
+          onPress={() => router.back()}
+        />
+        <Text numberOfLines={1} style={styles.context}>
+          {(context?.entityTitle || t('player.nowPlaying')).toUpperCase()}
+        </Text>
+        <View style={styles.control} />
+      </View>
+
+      <View style={styles.body}>
+        <Cover images={song.images} size={coverSize} rounded={radius.lg} style={styles.cover} testID="player-cover" />
+
+        <View style={styles.titleRow}>
+          <View style={styles.titleText}>
+            <Text testID="player-title" numberOfLines={1} style={styles.title}>
+              {song.title}
+            </Text>
+            <View style={styles.artistRow}>
+              {showSparkles ? <Icon name={icons.sparkles} color={colors.primary} size={14} /> : null}
+              <Text numberOfLines={1} style={styles.artist}>
+                {artistNames(song)}
+              </Text>
+            </View>
+          </View>
+          <LikeButton songId={song._id} size={28} />
+        </View>
+
+        <SeekBar />
+
+        <View style={styles.controls}>
+          <ControlButton
+            testID="player-shuffle"
+            icon={icons.shuffle}
+            label={shuffleLabel}
+            active={controls.shuffleMode !== 'off'}
+            dot={controls.shuffleMode === 'smart'}
+            disabled={controls.isAutoplayActive}
+            onPress={toggleShuffle}
+          />
+          <ControlButton
+            testID="player-previous"
+            icon={icons.previous}
+            size={32}
+            label={t('mobile.previous')}
+            disabled={controls.isPrevDisabled}
+            onPress={() => void playPrevious()}
+          />
+          <Pressable
+            testID="player-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
+            onPress={togglePlay}
+            style={({ pressed }) => [styles.playButton, pressed && styles.dimmed]}>
+            <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={30} />
+          </Pressable>
+          <ControlButton
+            testID="player-next"
+            icon={icons.next}
+            size={32}
+            label={t('mobile.next')}
+            disabled={controls.isNextDisabled}
+            onPress={() => void playNext()}
+          />
+          <ControlButton
+            testID="player-repeat"
+            icon={controls.repeatMode === 'one' ? icons.repeatOne : icons.repeat}
+            label={t('player.toggleRepeat')}
+            active={controls.repeatMode !== 'off'}
+            disabled={controls.isAutoplayActive}
+            onPress={cycleRepeatMode}
+          />
+        </View>
+
+        <View style={styles.extras}>
+          <Pressable
+            testID="player-instrumental"
+            accessibilityRole="button"
+            accessibilityLabel={t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
+            accessibilityState={{ selected: instrumentalMode, busy: isInstrumentalLoading }}
+            onPress={() => void toggleInstrumental()}
+            style={({ pressed }) => [styles.chip, instrumentalMode && styles.chipActive, pressed && styles.dimmed]}>
+            {isInstrumentalLoading ? (
+              <ActivityIndicator size="small" color={colors.foreground} />
+            ) : (
+              <Icon name={icons.instrumental} size={16} color={colors.foreground} />
+            )}
+            <Text style={styles.chipText}>
+              {t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
+            </Text>
+          </Pressable>
+          <Pressable
+            testID="player-speed"
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.playbackSpeed')}
+            onPress={chooseSpeed}
+            style={({ pressed }) => [styles.chip, rate !== 1 && styles.chipActive, pressed && styles.dimmed]}>
+            <Icon name={icons.speed} size={16} color={colors.foreground} />
+            <Text style={styles.chipText}>{`${Number(rate.toFixed(2))}×`}</Text>
+          </Pressable>
+          <View style={styles.spacer} />
+          <ControlButton
+            testID="player-queue"
+            icon={icons.queue}
+            label={t('player.queue.title')}
+            onPress={() => router.push('/queue')}
+          />
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  shade: { backgroundColor: 'rgba(0,0,0,0.55)' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+  },
+  context: {
+    ...typography.caption,
+    flex: 1,
+    textAlign: 'center',
+    color: colors.mutedForeground,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  body: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'center', gap: spacing.xl },
+  cover: { alignSelf: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  titleText: { flex: 1, minWidth: 0 },
+  title: { ...typography.heading, fontSize: 22, color: colors.foreground },
+  artistRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  artist: { ...typography.body, color: colors.mutedForeground, flexShrink: 1 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  control: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dot: {
+    position: 'absolute',
+    bottom: 4,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.primary,
+  },
+  playButton: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: colors.foreground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dimmed: { opacity: 0.5 },
+  extras: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  spacer: { flex: 1 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  chipActive: { backgroundColor: colors.primary },
+  chipText: { ...typography.label, fontSize: 13, color: colors.foreground },
+});

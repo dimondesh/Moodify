@@ -1,0 +1,317 @@
+// Guards the player queue logic after it moved from the web store into
+// @moodify/shared (mobile phase 2): order, repeat, shuffle, the user queue,
+// end-of-queue → autoplay, sticky instrumental, the single-flight skip lock and
+// prepareSong (mobile preload). Runs the real createPlayerSlice on a tiny
+// set/get harness with a fake API, no zustand, no network.
+// Run: node packages/shared/src/player/playerStore.selfcheck.mjs  (Node >= 23.5)
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+// Shared sources use extensionless relative imports (bundler resolution).
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith(".")) return next(`${specifier}.ts`, context);
+      throw error;
+    }
+  },
+});
+
+const { configureStorage, createMemoryStorage } = await import("../storage.ts");
+const { createPlayerSlice, partializePlayerState } = await import("./playerStore.ts");
+const { peekNextSong } = await import("./peekNextSong.ts");
+
+configureStorage(createMemoryStorage());
+
+const song = (id, extra = {}) => ({
+  _id: id,
+  title: id,
+  artist: [],
+  albumId: null,
+  duration: 200,
+  playCount: 0,
+  createdAt: "",
+  updatedAt: "",
+  ...extra,
+});
+/** List payloads: no audioUrl/lyrics, so ensureSongData must fetch. */
+const bare = (ids) => ids.map((id) => song(id));
+
+function makeStore({ offline = false, autoplay = [], instrumentals = {} } = {}) {
+  const calls = { fetchSongById: [], fetchAutoplayTracks: 0, toasts: [] };
+  const api = {
+    fetchSongById: async (id) => {
+      calls.fetchSongById.push(id);
+      await Promise.resolve();
+      return song(id, {
+        audioUrl: `https://cdn/${id}.m4a`,
+        lyrics: "",
+        instrumentalAudioUrl: instrumentals[id] ?? null,
+      });
+    },
+    fetchAlbumTitle: async () => null,
+    fetchAutoplayTracks: async () => {
+      calls.fetchAutoplayTracks++;
+      return autoplay.map((id) => song(id));
+    },
+    requestSongInstrumental: async () => ({ status: "none", instrumentalAudioUrl: null }),
+    fetchSongInstrumental: async () => ({ status: "none", instrumentalAudioUrl: null }),
+    fetchPlaylistSmartShuffle: async () => [],
+  };
+  let state;
+  const set = (partial) => {
+    const patch = typeof partial === "function" ? partial(state) : partial;
+    state = { ...state, ...patch };
+  };
+  const get = () => state;
+  state = createPlayerSlice({
+    api,
+    notify: (m) => calls.toasts.push(m),
+    notifyError: (m) => calls.toasts.push(`error:${m}`),
+    t: (k) => k,
+    isOffline: () => offline,
+    isSongDownloaded: () => false,
+    getOfflineSong: async () => null,
+    unlockAudio: () => {},
+    onPlaybackIntent: () => {},
+    defaultMasterVolume: 100,
+  })(set, get);
+  return { get, calls };
+}
+
+const ids = (list) => list.map((s) => s._id);
+const cur = (store) => store.get().currentSong?._id;
+
+// Linear album: next/previous, repeat off ends by pausing on the first track.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b", "c"]), 1, { type: "album", entityId: "al1" });
+  assert.equal(cur(store), "b");
+  assert.equal(s().isPlaying, true);
+  assert.equal(s().currentSong.audioUrl, "https://cdn/b.m4a", "ensureSongData filled audioUrl");
+  assert.deepEqual(s().currentPlaybackContext, {
+    type: "album",
+    entityId: "al1",
+    entityTitle: undefined,
+    supportsSmartShuffle: undefined,
+  });
+  await s().playNext();
+  assert.equal(cur(store), "c");
+  await s().playPrevious();
+  assert.equal(cur(store), "b");
+  await s().playNext();
+  await s().playNext(); // past the end, repeat off, autoplay off
+  assert.equal(cur(store), "a", "queue end parks on the entity's first track");
+  assert.equal(s().isPlaying, false);
+}
+
+// Repeat all wraps around; previous after 3 s restarts the track instead.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b"]), 1);
+  s().setRepeatMode("all");
+  await s().playNext();
+  assert.equal(cur(store), "a");
+  s().setCurrentTime(10, true);
+  const v = s().seekVersion;
+  await s().playPrevious();
+  assert.equal(cur(store), "a");
+  assert.equal(s().currentTime, 0);
+  assert.equal(s().seekVersion, v + 1, "restart goes through seekVersion");
+}
+
+// User queue plays first, then the regular queue continues after the current index.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b", "c"]), 0);
+  assert.equal(s().addToQueueNext(song("x")), "added");
+  assert.equal(s().addToQueueNext(song("x")), "already-in-queue");
+  assert.equal(s().addToQueueNext(song("a")), "already-playing");
+  await s().playNext();
+  assert.equal(cur(store), "x");
+  assert.equal(s().currentSongFromUserQueue, true);
+  assert.deepEqual(ids(s().userQueue), []);
+  await s().playNext();
+  assert.equal(cur(store), "b");
+  assert.equal(s().currentSongFromUserQueue, false);
+}
+
+// Shuffle (entity pref): starts on the tapped track, visits each once, previous walks back.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  s().cycleEntityShufflePref("playlist", "p1", false); // off → regular
+  assert.equal(s().getEntityShufflePref("playlist", "p1", false), "regular");
+  const list = bare(["a", "b", "c", "d", "e", "f"]);
+  await s().playAlbum(list, 2, { type: "playlist", entityId: "p1" });
+  assert.equal(s().shuffleMode, "regular");
+  assert.equal(cur(store), "c");
+  const seen = [cur(store)];
+  for (let i = 0; i < 5; i++) {
+    await s().playNext();
+    seen.push(cur(store));
+  }
+  assert.deepEqual([...seen].sort(), ["a", "b", "c", "d", "e", "f"]);
+  await s().playPrevious();
+  assert.equal(cur(store), seen[4]);
+}
+
+// Large shuffled playlists play by id order without holding the whole queue.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  s().cycleEntityShufflePref("playlist", "big", false);
+  const list = bare(Array.from({ length: 250 }, (_, i) => `t${i}`));
+  await s().playAlbum(list, 7, { type: "playlist", entityId: "big" });
+  assert.equal(cur(store), "t7");
+  assert.equal(s().playbackOrderIds.length, 250);
+  assert.equal(s().playbackOrderIds[0], "t7");
+  assert.equal(s().queue.length, 1);
+  await s().playNext();
+  assert.equal(cur(store), s().playbackOrderIds[1]);
+  assert.equal(s().playbackPointer, 1);
+}
+
+// End of queue with autoplay on: recommendations replace the queue.
+{
+  const store = makeStore({ autoplay: ["r1", "r2"] });
+  const s = () => store.get();
+  await s().playAlbum(bare(["a"]), 0, { type: "album", entityId: "al" });
+  s().setRepeatMode("all");
+  await s().playNext();
+  assert.equal(store.calls.fetchAutoplayTracks, 1);
+  assert.equal(s().isAutoplayActive, true);
+  assert.equal(cur(store), "r1");
+  assert.equal(s().repeatMode, "off", "autoplay turns repeat off");
+  assert.equal(s().currentPlaybackContext.type, "song");
+  assert.equal(s().currentPlaybackContext.entityTitle, "player.autoplay");
+}
+
+// Instrumental stays on across skips until a track without a stem breaks it.
+{
+  const store = makeStore({ instrumentals: { a: "i/a", b: "i/b" } });
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b", "c", "d"]), 0);
+  s().setInstrumentalMode(true);
+  assert.equal(s().instrumentalMode, true);
+  await s().playNext();
+  assert.equal(s().instrumentalMode, true, "b has a stem: stays on");
+  await s().playNext();
+  assert.equal(s().instrumentalMode, false, "c has none: chain breaks");
+  await s().playNext();
+  assert.equal(s().instrumentalMode, false);
+}
+
+// Single-flight skip: a track end and a tap at once advance one track only.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b", "c"]), 0);
+  await Promise.all([s().playNext(), s().playNext()]);
+  assert.equal(cur(store), "b");
+}
+
+// prepareSong fetches a queued song quietly, so the skip needs no request.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b"]), 0);
+  const fetchingSeen = [];
+  const before = store.calls.fetchSongById.length;
+  const p = s().prepareSong("b");
+  fetchingSeen.push(s().isFetchingLyrics);
+  await p;
+  assert.deepEqual(fetchingSeen, [false], "no lyrics spinner for a background fetch");
+  assert.equal(s().queue[1].lyrics, "");
+  assert.equal(store.calls.fetchSongById.length, before + 1);
+  await s().playNext();
+  assert.equal(cur(store), "b");
+  assert.equal(store.calls.fetchSongById.length, before + 1, "skip used the prepared song");
+  await s().prepareSong("b"); // current: no-op
+  assert.equal(store.calls.fetchSongById.length, before + 1);
+}
+
+// Removing / moving around the current track keeps currentIndex on it.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  await s().playAlbum(bare(["a", "b", "c", "d"]), 2);
+  s().removeFromQueue("a");
+  assert.equal(s().currentIndex, 1);
+  assert.equal(s().queue[s().currentIndex]._id, "c");
+  s().moveSongInQueue(2, 0); // d to the front
+  assert.deepEqual(ids(s().queue), ["d", "b", "c"]);
+  assert.equal(s().queue[s().currentIndex]._id, "c");
+}
+
+// Persisted subset drops lyrics and playback position.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  await s().playAlbum(bare(["a"]), 0);
+  const saved = partializePlayerState(s());
+  assert.equal("lyrics" in saved.currentSong, false);
+  assert.equal("currentTime" in saved, false);
+  assert.equal(saved.queue[0]._id, "a");
+}
+
+// peekNextSong (preload target) agrees with what playNext then plays.
+{
+  const check = async (label, setup, steps = 6) => {
+    const store = makeStore();
+    const s = () => store.get();
+    await setup(s);
+    for (let i = 0; i < steps; i++) {
+      const peeked = peekNextSong(s())?._id ?? null;
+      await s().playNext();
+      // null = playNext stops (parks on the first track, isPlaying false).
+      if (peeked === null) assert.equal(s().isPlaying, false, `${label}: step ${i}`);
+      else assert.equal(cur(store), peeked, `${label}: step ${i}`);
+      if (!s().isPlaying) break;
+    }
+  };
+  await check("linear", async (s) => {
+    s().setAutoplayEnabled(false);
+    await s().playAlbum(bare(["a", "b", "c"]), 0);
+  });
+  await check("repeat all", async (s) => {
+    s().setAutoplayEnabled(false);
+    await s().playAlbum(bare(["a", "b", "c"]), 1);
+    s().setRepeatMode("all");
+  });
+  await check("shuffle", async (s) => {
+    s().setAutoplayEnabled(false);
+    s().applyShuffleMode("regular");
+    await s().playAlbum(bare(["a", "b", "c", "d"]), 0);
+    s().applyShuffleMode("regular");
+  });
+  await check("user queue", async (s) => {
+    s().setAutoplayEnabled(false);
+    await s().playAlbum(bare(["a", "b", "c"]), 0);
+    s().addToQueueNext(song("x"));
+    s().addToQueueNext(song("y"));
+  });
+  {
+    const store = makeStore();
+    const s = () => store.get();
+    await s().playAlbum(bare(["a", "b"]), 1);
+    assert.equal(peekNextSong(s()), null, "queue end with autoplay on: not preloadable");
+    s().setRepeatMode("one");
+    assert.equal(peekNextSong(s()), null, "repeat one: the same track restarts");
+  }
+}
+
+console.log("ok");

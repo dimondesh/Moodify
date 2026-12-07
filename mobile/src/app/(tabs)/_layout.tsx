@@ -1,13 +1,20 @@
-import { Tabs } from 'expo-router/js-tabs';
+import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
 import { TabIcon } from '@/components/TabIcon';
+import { MiniPlayer } from '@/components/player/MiniPlayer';
 import { colors } from '@/theme';
 
-/** JS tabs (not native) so the phase 2 mini player can sit above the tab bar. */
+/** JS tabs (not native) so the mini player can sit above the tab bar. */
 export default function TabsLayout() {
   const { t } = useTranslation();
   return (
     <Tabs
+      tabBar={(props) => (
+        <>
+          <MiniPlayer />
+          <BottomTabBar {...props} />
+        </>
+      )}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.foreground,
