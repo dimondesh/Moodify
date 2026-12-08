@@ -3,6 +3,7 @@ import { Album } from "../models/album.model.js";
 import { Playlist } from "../models/playlist.model.js";
 import { Artist } from "../models/artist.model.js";
 import { User } from "../models/user.model.js";
+import { searchCatalog } from "../lib/search/searchIndex.service.js";
 
 const SONG_MINIMAL_SELECT =
   "_id title artist albumId images coverAccentHex duration playCount explicit";
@@ -13,12 +14,10 @@ const PLAYLIST_LIST_SELECT =
   "_id title description images coverAccentHex isPublic owner sourceName localizedNames type createdAt updatedAt";
 
 const TOP_RESULTS_LIMIT = 4;
+const PREVIEW_MAX_LIMIT = 8;
 const CATEGORY_DEFAULT_LIMIT = 10;
 const CATEGORY_MAX_LIMIT = 50;
-const MATCHING_ARTISTS_LIMIT = 20;
-
-const escapeRegex = (value) =>
-  String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ARTISTS_LIMIT = 20;
 
 const formatSong = (song) => ({
   ...song,
@@ -54,41 +53,49 @@ const formatArtist = (artist) => ({
   songs: [],
 });
 
-async function getSearchContext(q) {
-  const regex = new RegExp(escapeRegex(q.trim()), "i");
-  // IDs only — used to expand song/album matches. Never pull embeddings or tracks here.
-  const matchingArtists = await Artist.find({ name: regex })
-    .select(ARTIST_LIST_SELECT)
-    .limit(MATCHING_ARTISTS_LIMIT)
-    .lean();
-
-  const matchingArtistIds = matchingArtists.map((artist) => artist._id);
-
-  const songMatch = {
-    $or: [{ title: regex }, { artist: { $in: matchingArtistIds } }],
-  };
-  const albumMatch = {
-    $or: [{ title: regex }, { artist: { $in: matchingArtistIds } }],
-  };
-  const artistMatch = { name: regex };
-
-  return {
-    regex,
-    matchingArtists,
-    matchingArtistIds,
-    songMatch,
-    albumMatch,
-    artistMatch,
-  };
+/** Load docs for ranked ids, keeping the ranking order. */
+async function findRanked(query, ids) {
+  if (!ids.length) return [];
+  const docs = await query.where({ _id: { $in: ids } }).lean();
+  const byId = new Map(docs.map((doc) => [doc._id.toString(), doc]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
 }
 
-/** Mix songs, albums, and artists in top results (not songs-only). */
-function buildTopResults(songs, albums, artists, limit = TOP_RESULTS_LIMIT) {
+async function findSongs(result, limit) {
+  const songs = await findRanked(
+    Song.find()
+      .select(SONG_MINIMAL_SELECT)
+      .populate("artist", "name images")
+      .populate("albumId", "title images"),
+    result.songs.slice(0, limit),
+  );
+  return songs.map((song) => {
+    const lyricsMatch = result.lyricsLines.get(song._id.toString());
+    return { ...song, ...(lyricsMatch ? { lyricsMatch } : {}) };
+  });
+}
+
+const findAlbums = (result, limit) =>
+  findRanked(
+    Album.find().select(ALBUM_LIST_SELECT).populate("artist", "name images"),
+    result.albums.slice(0, limit),
+  );
+
+const findArtists = (result, limit) =>
+  findRanked(
+    Artist.find().select(ARTIST_LIST_SELECT),
+    result.artists.slice(0, limit),
+  );
+
+/** Mix songs, albums, and artists, starting with the best match's kind. */
+function buildTopResults(songs, albums, artists, topKind, limit) {
   const pools = [
     { kind: "song", items: [...songs] },
     { kind: "album", items: [...albums] },
     { kind: "artist", items: [...artists] },
-  ].filter((pool) => pool.items.length > 0);
+  ]
+    .filter((pool) => pool.items.length > 0)
+    .sort((a, b) => Number(b.kind === topKind) - Number(a.kind === topKind));
 
   const topResults = [];
   let poolIndex = 0;
@@ -117,93 +124,46 @@ function buildTopResults(songs, albums, artists, limit = TOP_RESULTS_LIMIT) {
   return topResults;
 }
 
-async function handleSearchPreview(q, res) {
-  const { songMatch, albumMatch, artistMatch, matchingArtists } =
-    await getSearchContext(q);
-
-  const [
-    songsRaw,
-    albumsRaw,
-    artistsFromName,
-    songCount,
-    albumCount,
-    artistCount,
-  ] = await Promise.all([
-    Song.find(songMatch)
-      .select(SONG_MINIMAL_SELECT)
-      .populate("artist", "name images")
-      .populate("albumId", "title images")
-      .sort({ playCount: -1 })
-      .limit(TOP_RESULTS_LIMIT)
-      .lean(),
-    Album.find(albumMatch)
-      .select(ALBUM_LIST_SELECT)
-      .populate("artist", "name images")
-      .sort({ releaseYear: -1 })
-      .limit(TOP_RESULTS_LIMIT)
-      .lean(),
-    Artist.find(artistMatch)
-      .select(ARTIST_LIST_SELECT)
-      .limit(TOP_RESULTS_LIMIT)
-      .lean(),
-    Song.countDocuments(songMatch),
-    Album.countDocuments(albumMatch),
-    Artist.countDocuments(artistMatch),
+async function handleSearchPreview(q, limit, res) {
+  const result = await searchCatalog(q);
+  const [songs, albums, artists] = await Promise.all([
+    findSongs(result, limit),
+    findAlbums(result, limit),
+    findArtists(result, limit),
   ]);
 
-  const artists = artistsFromName.length
-    ? artistsFromName
-    : matchingArtists.slice(0, TOP_RESULTS_LIMIT);
-
-  const topResults = buildTopResults(songsRaw, albumsRaw, artists);
-
   return res.json({
-    topResults,
+    topResults: buildTopResults(
+      songs,
+      albums,
+      artists,
+      result.top?.kind,
+      limit,
+    ),
     counts: {
-      songs: songCount,
-      albums: albumCount,
-      artists: artistCount,
+      songs: result.songs.length,
+      albums: result.albums.length,
+      artists: result.artists.length,
     },
   });
 }
 
 async function handleSearchByType(q, type, limit, res) {
-  const { songMatch, albumMatch, artistMatch } = await getSearchContext(q);
+  const result = await searchCatalog(q);
 
   if (type === "songs") {
-    const songsRaw = await Song.find(songMatch)
-      .select(SONG_MINIMAL_SELECT)
-      .populate("artist", "name images")
-      .populate("albumId", "title images")
-      .sort({ playCount: -1 })
-      .limit(limit)
-      .lean();
-    return res.json({
-      songs: songsRaw.map(formatSongWithAlbum),
-    });
+    const songs = await findSongs(result, limit);
+    return res.json({ songs: songs.map(formatSongWithAlbum) });
   }
 
   if (type === "albums") {
-    const albumsRaw = await Album.find(albumMatch)
-      .select(ALBUM_LIST_SELECT)
-      .populate("artist", "name images")
-      .sort({ releaseYear: -1 })
-      .limit(limit)
-      .lean();
-    return res.json({
-      albums: albumsRaw.map(formatAlbum),
-    });
+    const albums = await findAlbums(result, limit);
+    return res.json({ albums: albums.map(formatAlbum) });
   }
 
   if (type === "artists") {
-    const artistsRaw = await Artist.find(artistMatch)
-      .select(ARTIST_LIST_SELECT)
-      .sort({ name: 1 })
-      .limit(limit)
-      .lean();
-    return res.json({
-      artists: artistsRaw.map(formatArtist),
-    });
+    const artists = await findArtists(result, limit);
+    return res.json({ artists: artists.map(formatArtist) });
   }
 
   return res.status(400).json({ message: "Invalid search type" });
@@ -234,7 +194,11 @@ export const searchSongs = async (req, res, next) => {
     }
 
     if (preview === "1" || preview === "true") {
-      return handleSearchPreview(q, res);
+      const previewLimit = Math.min(
+        Math.max(parseInt(limitParam, 10) || TOP_RESULTS_LIMIT, 1),
+        PREVIEW_MAX_LIMIT,
+      );
+      return handleSearchPreview(q, previewLimit, res);
     }
 
     if (type) {
@@ -245,44 +209,25 @@ export const searchSongs = async (req, res, next) => {
       return handleSearchByType(q, type, parsedLimit, res);
     }
 
-    const { regex, matchingArtists, songMatch, albumMatch } =
-      await getSearchContext(q);
+    const result = await searchCatalog(q);
 
-    const [songsRaw, albumsRaw, playlistsRaw, usersRaw] = await Promise.all([
-      Song.find(songMatch)
-        .select(SONG_MINIMAL_SELECT)
-        .populate("artist", "name images")
-        .populate("albumId", "title images")
-        .limit(50)
-        .lean(),
-
-      Album.find(albumMatch)
-        .select(ALBUM_LIST_SELECT)
-        .populate("artist", "name images")
-        .limit(50)
-        .lean(),
-
-      Playlist.find({
-        isPublic: true,
-        $or: [
-          { title: regex },
-          { description: regex },
-          { sourceName: regex },
-          { "localizedNames.en": regex },
-          { "localizedNames.ru": regex },
-          { "localizedNames.uk": regex },
-        ],
-      })
-        .select(PLAYLIST_LIST_SELECT)
-        .populate("owner", "fullName")
-        .limit(50)
-        .lean(),
-
-      User.find({ fullName: regex })
-        .limit(50)
-        .select("fullName images")
-        .lean(),
-    ]);
+    const [songsRaw, albumsRaw, artistsRaw, playlistsRaw, usersRaw] =
+      await Promise.all([
+        findSongs(result, CATEGORY_MAX_LIMIT),
+        findAlbums(result, CATEGORY_MAX_LIMIT),
+        findArtists(result, ARTISTS_LIMIT),
+        findRanked(
+          // isPublic again: the index may be a minute behind.
+          Playlist.find({ isPublic: true })
+            .select(PLAYLIST_LIST_SELECT)
+            .populate("owner", "fullName"),
+          result.playlists.slice(0, CATEGORY_MAX_LIMIT),
+        ),
+        findRanked(
+          User.find().select("fullName images"),
+          result.users.slice(0, CATEGORY_MAX_LIMIT),
+        ),
+      ]);
 
     const songs = songsRaw.map(formatSongWithAlbum);
     const albums = albumsRaw.map(formatAlbum);
@@ -297,7 +242,7 @@ export const searchSongs = async (req, res, next) => {
         : null,
       songs: [],
     }));
-    const artists = matchingArtists.map(formatArtist);
+    const artists = artistsRaw.map(formatArtist);
     const users = usersRaw.map((user) => ({
       _id: user._id.toString(),
       fullName: user.fullName,

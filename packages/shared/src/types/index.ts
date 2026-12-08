@@ -47,6 +47,8 @@ export interface Song {
   likedAt?: string;
   addedAt?: string;
   lyrics?: string;
+  /** Search only: the lyric line the query matched. */
+  lyricsMatch?: string;
 }
 
 export interface RecentSearchItem {

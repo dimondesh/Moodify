@@ -132,6 +132,8 @@
     "newReleases": "New Releases For You"
   },
   "searchpage": {
+    "kind": {"song": "Song", "album": "Album", "artist": "Artist"},
+    "allResultsFor": "All results for “{{query}}”",
     "resultsFor": "Search results for",
     "findYourFavorites": "Find your favorite songs, albums, and playlists here",
     "loading": "Loading...",

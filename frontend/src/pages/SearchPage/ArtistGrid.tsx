@@ -12,6 +12,8 @@ import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 
 type ArtistGridProps = {
+  /** Show every item (the category's own tab). */
+  expanded?: boolean;
   title: string;
   artists: Artist[];
   isLoading: boolean;
@@ -21,6 +23,7 @@ const ArtistGridComponent: React.FC<ArtistGridProps> = ({
   title,
   artists,
   isLoading,
+  expanded,
 }) => {
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
@@ -34,13 +37,13 @@ const ArtistGridComponent: React.FC<ArtistGridProps> = ({
 
   if (isLoading) return <SectionGridSkeleton />;
 
-  const artistsToShow = showAll ? artists : artists.slice(0, 5);
+  const artistsToShow = showAll || expanded ? artists : artists.slice(0, 5);
 
   return (
     <div className="mb-6 w-full">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg sm:text-xl font-bold text-white">{title}</h2>
-        {artists.length > 5 && (
+        {!expanded && artists.length > 5 && (
           <Button
             variant="link"
             className="text-sm text-gray-400 hover:text-[#8b5cf6]"

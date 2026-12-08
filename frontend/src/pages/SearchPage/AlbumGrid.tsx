@@ -13,6 +13,8 @@ import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 
 type AlbumGridProps = {
+  /** Show every item (the category's own tab). */
+  expanded?: boolean;
   title: string;
   albums: Album[];
   isLoading: boolean;
@@ -22,6 +24,7 @@ const AlbumGridComponent = ({
   title,
   albums,
   isLoading,
+  expanded,
 }: AlbumGridProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -35,13 +38,13 @@ const AlbumGridComponent = ({
 
   if (isLoading) return <SectionGridSkeleton />;
 
-  const albumsToShow = showAll ? albums : albums.slice(0, 5);
+  const albumsToShow = showAll || expanded ? albums : albums.slice(0, 5);
 
   return (
     <div className="mb-6 w-full">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg sm:text-xl font-bold text-white">{title}</h2>
-        {albums.length > 5 && (
+        {!expanded && albums.length > 5 && (
           <Button
             variant="link"
             className="text-sm text-gray-400 hover:text-[#8b5cf6]"

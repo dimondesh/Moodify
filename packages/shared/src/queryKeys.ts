@@ -26,6 +26,7 @@ export const queryKeys = {
   listenHistory: ["songs", "history"] as const,
   search: {
     results: (q: string) => ["search", "results", q] as const,
+    suggest: (q: string) => ["search", "suggest", q] as const,
     recent: ["search", "recent"] as const,
   },
   profile: {

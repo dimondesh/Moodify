@@ -37,11 +37,11 @@ const RecentSearchesList: React.FC<RecentSearchesListProps> = ({
   const { data: recentSearches = [], isPending: isRecentLoading } =
     useRecentSearches(enabled);
 
+  const { mutate: removeRecentSearch } = useRemoveRecentSearch();
+  const { mutate: clearRecentSearches } = useClearRecentSearches();
   if (!authUser) {
     return null;
   }
-  const { mutate: removeRecentSearch } = useRemoveRecentSearch();
-  const { mutate: clearRecentSearches } = useClearRecentSearches();
 
   const handleItemClick = (item: RecentSearchItem) => {
     let path = "";
@@ -128,7 +128,7 @@ const RecentSearchesList: React.FC<RecentSearchesListProps> = ({
           return (
             <div key={item.searchId} className={RECENT_ROW}>
                 <div
-                  className="flex items-center gap-3 flex-grow cursor-pointer"
+                  className="flex min-w-0 flex-1 items-center gap-3 cursor-pointer"
                   onClick={() => handleItemClick(item)}
                 >
                   <div className="relative flex-shrink-0 group">

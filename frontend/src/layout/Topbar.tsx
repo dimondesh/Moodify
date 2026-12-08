@@ -1,7 +1,7 @@
 // src/components/ui/Topbar.tsx
 
 import { useNavigate, Link, useLocation } from "react-router-dom";
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   Search,
   LogOut,
@@ -40,14 +40,12 @@ import { useUIStore } from "@/stores/useUIStore";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import WaveAnalyzer from "@/layout/WaveAnalyzer";
+import SearchBox from "@/components/search/SearchBox";
 import { useTranslation } from "react-i18next";
 import MoodifyLogo from "@/components/MoodifyLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getUserAvatarUrl } from "@/lib/cdn";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useChatStore } from "@/stores/useChatStore";
-import RecentSearchesList from "@/components/search/RecentSearchesList";
-import { DROPDOWN_SURFACE } from "@/components/song-options/menuStyles";
 import { useAudioSettingsStore } from "@/lib/webAudio";
 import { webAudioFxSupported } from "@/lib/platform";
 import { usePlayerStore } from "@/stores/usePlayerStore";
@@ -56,8 +54,6 @@ const Topbar = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const debounceTimeout = useRef<NodeJS.Timeout | null>(null);
-  const [query, setQuery] = useState("");
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const { user: authUser, logout } = useAuthStore();
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
@@ -75,7 +71,6 @@ const Topbar = () => {
     setIsFriendsActivityOpen,
   } = useUIStore();
 
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const { unreadMessages } = useChatStore();
   const totalUnread = Array.from(unreadMessages.values()).reduce(
     (acc, count) => acc + count,
@@ -113,45 +108,11 @@ const Topbar = () => {
   }, [location]);
 
   useEffect(() => {
-    if (!location.pathname.startsWith("/search")) {
-      setQuery("");
-      if (isSearchVisible) {
-        setIsSearchVisible(false);
-      }
+    if (!location.pathname.startsWith("/search") && isSearchVisible) {
+      setIsSearchVisible(false);
     }
   }, [location.pathname, isSearchVisible]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setQuery(val);
-
-    if (val.trim() !== "") {
-      setIsPopoverOpen(false);
-    } else if (authUser) {
-      setIsPopoverOpen(true);
-    }
-
-    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
-    debounceTimeout.current = setTimeout(() => {
-      if (val.trim() !== "") {
-        navigate(`/search?q=${encodeURIComponent(val)}`);
-      } else if (location.pathname.startsWith("/search")) {
-        navigate(`/`);
-      }
-    }, 300);
-  };
-
-  const handleTriggerClick = () => {
-    if (authUser && !query) {
-      setIsPopoverOpen(true);
-    }
-  };
-
-  const handleItemClickInPopover = () => {
-    setIsPopoverOpen(false);
-    setQuery("");
-    setIsSearchVisible(false);
-  };
   const handleLogout = async () => {
     await logout();
   };
@@ -279,59 +240,28 @@ const Topbar = () => {
           isSearchVisible ? "block" : "hidden md:block"
         }`}
       >
-        <Popover
-          open={isPopoverOpen}
-          onOpenChange={(open) => {
-            if (open && !authUser) return;
-            setIsPopoverOpen(open);
-          }}
-        >
-          <PopoverTrigger asChild>
-            <div onClick={handleTriggerClick} className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none" />
-              <input
-                type="text"
-                placeholder={t("topbar.searchPlaceholder")}
-                value={query}
-                onChange={handleChange}
-                className="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-12 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-[#8b5cf6] transition cursor-pointer"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <Link
-                to="/search"
-                className={cn(
-                  "absolute right-3 top-1/2 -translate-y-1/2 hover:text-white transition-colors",
-                  location.pathname === "/search"
-                    ? "text-[#8b5cf6]"
-                    : "text-gray-400",
-                )}
-                title={t("sidebar.search")}
-              >
-                {location.pathname === "/search" ? (
-                  <CompassIcon className="w-4 h-4" />
-                ) : (
-                  <Compass className="w-4 h-4" />
-                )}
-              </Link>
-            </div>
-          </PopoverTrigger>
-          <PopoverContent
-            className={cn(
-              "mt-2 w-[var(--radix-popover-trigger-width)] overflow-hidden p-0",
-              DROPDOWN_SURFACE,
-            )}
-            align="start"
-            onOpenAutoFocus={(e) => e.preventDefault()}
-          >
-            {authUser && (
-              <RecentSearchesList
-                onItemClick={handleItemClickInPopover}
-                enabled={isPopoverOpen}
-              />
-            )}
-          </PopoverContent>
-        </Popover>
+        <SearchBox
+          emptyPath="/"
+          inputClassName="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-12 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-[#8b5cf6] transition"
+          trailing={
+            <Link
+              to="/search"
+              className={cn(
+                "absolute right-3 top-1/2 -translate-y-1/2 hover:text-white transition-colors",
+                location.pathname === "/search"
+                  ? "text-[#8b5cf6]"
+                  : "text-gray-400",
+              )}
+              title={t("sidebar.search")}
+            >
+              {location.pathname === "/search" ? (
+                <CompassIcon className="w-4 h-4" />
+              ) : (
+                <Compass className="w-4 h-4" />
+              )}
+            </Link>
+          }
+        />
         {isSearchVisible && (
           <Button
             variant="ghost"
@@ -339,7 +269,6 @@ const Topbar = () => {
             className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white md:hidden"
             onClick={() => {
               setIsSearchVisible(false);
-              setQuery("");
               if (location.pathname.startsWith("/search")) {
                 navigate(-1);
               }

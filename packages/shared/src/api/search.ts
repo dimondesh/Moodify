@@ -67,9 +67,10 @@ export async function clearRecentSearches(): Promise<void> {
 
 export async function fetchDiscoverSearchPreview(
   query: string,
+  limit?: number,
 ): Promise<SearchPreviewResponse> {
   const res = await http().get<SearchPreviewResponse>("/search", {
-    params: { q: query, preview: 1 },
+    params: { q: query, preview: 1, limit },
   });
   return res.data;
 }

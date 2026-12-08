@@ -70,6 +70,11 @@ export function SongRow({
               {line}
             </Text>
           </View>
+          {song.lyricsMatch ? (
+            <Text numberOfLines={1} style={styles.lyrics}>
+              «{song.lyricsMatch}»
+            </Text>
+          ) : null}
         </View>
       </Pressable>
       {right}
@@ -100,6 +105,7 @@ const styles = StyleSheet.create({
   title: { ...typography.body, fontWeight: '600', color: colors.foreground, flexShrink: 1 },
   current: { color: colors.primary },
   artist: { ...typography.caption, color: colors.mutedForeground, flexShrink: 1 },
+  lyrics: { ...typography.caption, color: colors.mutedForeground, fontStyle: 'italic' },
   explicit: {
     fontSize: 10,
     fontWeight: '700',

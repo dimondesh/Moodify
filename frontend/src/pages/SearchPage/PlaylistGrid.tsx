@@ -14,6 +14,8 @@ import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 
 type PlaylistGridProps = {
+  /** Show every item (the category's own tab). */
+  expanded?: boolean;
   title: string;
   playlists: Playlist[];
   isLoading: boolean;
@@ -23,6 +25,7 @@ const PlaylistGridComponent = ({
   title,
   playlists,
   isLoading,
+  expanded,
 }: PlaylistGridProps) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -36,13 +39,13 @@ const PlaylistGridComponent = ({
 
   if (isLoading) return <SectionGridSkeleton />;
 
-  const playlistsToShow = showAll ? playlists : playlists.slice(0, 5);
+  const playlistsToShow = showAll || expanded ? playlists : playlists.slice(0, 5);
 
   return (
     <div className="mb-6 w-full">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg sm:text-xl font-bold text-white">{title}</h2>
-        {playlists.length > 5 && (
+        {!expanded && playlists.length > 5 && (
           <Button
             variant="link"
             className="text-sm text-gray-400 hover:text-[#8b5cf6]"

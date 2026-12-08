@@ -12,6 +12,8 @@ import { getImageUrlByKey } from "@/lib/imageUrl";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 
 type UserGridProps = {
+  /** Show every item (the category's own tab). */
+  expanded?: boolean;
   title: string;
   users: User[];
   isLoading: boolean;
@@ -21,6 +23,7 @@ const UserGrid: React.FC<UserGridProps> = ({
   title,
   users,
   isLoading,
+  expanded,
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -34,13 +37,13 @@ const UserGrid: React.FC<UserGridProps> = ({
 
   if (isLoading) return <SectionGridSkeleton />;
 
-  const usersToShow = showAll ? users : users.slice(0, 5);
+  const usersToShow = showAll || expanded ? users : users.slice(0, 5);
 
   return (
     <div className="mb-8 w-full">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl sm:text-2xl font-bold text-white">{title}</h2>
-        {users.length > 5 && (
+        {!expanded && users.length > 5 && (
           <Button
             variant="link"
             className="text-sm text-zinc-400 hover:text-white"

@@ -14,6 +14,8 @@ import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 
 type SectionGridProps = {
+  /** Show every item (the category's own tab). */
+  expanded?: boolean;
   title: string;
   songs: Song[];
   isLoading: boolean;
@@ -23,6 +25,7 @@ const SongGridComponent = ({
   title,
   songs,
   isLoading,
+  expanded,
 }: SectionGridProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -41,13 +44,13 @@ const SongGridComponent = ({
 
   if (isLoading) return <SectionGridSkeleton />;
 
-  const songsToShow = showAll ? songs : songs.slice(0, 5);
+  const songsToShow = showAll || expanded ? songs : songs.slice(0, 5);
 
   return (
     <div className="mb-6">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg sm:text-xl font-bold text-white">{title}</h2>
-        {songs.length > 5 && (
+        {!expanded && songs.length > 5 && (
           <Button
             variant="link"
             className="text-sm text-gray-400 hover:text-[#8b5cf6]"
@@ -92,6 +95,11 @@ const SongGridComponent = ({
                     artists
                   )}
                 </p>
+                {song.lyricsMatch && (
+                  <p className="mt-0.5 text-xs italic text-zinc-500 leading-tight line-clamp-2">
+                    «{song.lyricsMatch}»
+                  </p>
+                )}
               </div>
             </div>
           );

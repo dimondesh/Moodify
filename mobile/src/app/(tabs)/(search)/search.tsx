@@ -14,19 +14,40 @@ import { OfflineState } from '@/components/OfflineState';
 import { Screen } from '@/components/Screen';
 import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
-import { useHubs, useRecentSearches, useRecentSearchActions, useSearchQuery } from '@/hooks/queries';
+import {
+  useHubs,
+  useRecentSearches,
+  useRecentSearchActions,
+  useSearchQuery,
+  useSearchSuggestions,
+} from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
 import { openAlbum, openArtist, openHub, openPlaylist, openUser } from '@/lib/navigation';
 import { useNetworkStore } from '@/offline/network';
 import { colors, radius, spacing, typography } from '@/theme';
 
-const DEBOUNCE_MS = 400;
+const DEBOUNCE_MS = 250;
 const PREVIEW = 5;
 
+const CATEGORIES = ['songs', 'artists', 'albums', 'playlists', 'users'] as const;
+type Category = (typeof CATEGORIES)[number];
+
 /** Section of results with the web's "show all / show less". */
-function Results<T>({ title, items, render }: { title: string; items: T[]; render: (item: T) => ReactNode }) {
+function Results<T>({
+  title,
+  items,
+  render,
+  expanded,
+}: {
+  title: string;
+  items: T[];
+  render: (item: T) => ReactNode;
+  /** Show every item (the category's own tab). */
+  expanded: boolean;
+}) {
   const { t } = useTranslation();
-  const [all, setAll] = useState(false);
+  const [showAll, setAll] = useState(false);
+  const all = showAll || expanded;
   if (items.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -34,7 +55,7 @@ function Results<T>({ title, items, render }: { title: string; items: T[]; rende
         <Text accessibilityRole="header" style={styles.heading}>
           {title}
         </Text>
-        {items.length > PREVIEW ? (
+        {!expanded && items.length > PREVIEW ? (
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setAll(!all)}>
             <Text style={styles.link}>{t(all ? 'searchpage.showLess' : 'searchpage.showAll')}</Text>
           </Pressable>
@@ -197,11 +218,67 @@ function RecentSearches() {
   );
 }
 
+/** What the field offers while typing, before the full results are opened. */
+function Suggestions({ query, onSubmit }: { query: string; onSubmit: () => void }) {
+  const { t } = useTranslation();
+  const suggestions = useSearchSuggestions(query);
+  const { add } = useRecentSearchActions();
+
+  return (
+    <View style={styles.section}>
+      {suggestions.data?.topResults.map((item) => {
+        if (item.kind === 'song') {
+          return (
+            <SongRow
+              key={item._id}
+              song={item}
+              onPress={() => {
+                add(item._id, 'Song');
+                if (item.albumId) openAlbum(item.albumId);
+              }}
+            />
+          );
+        }
+        const artist = item.kind === 'artist';
+        return (
+          <MediaRow
+            key={item._id}
+            title={item.kind === 'artist' ? item.name : item.title}
+            subtitle={
+              item.kind === 'artist'
+                ? t('sidebar.subtitle.artist')
+                : getArtistNames(item.artist)
+            }
+            images={artist && !item.images?.length ? DEFAULT_ARTIST_IMAGES : item.images}
+            round={artist}
+            onPress={() => {
+              add(item._id, artist ? 'Artist' : 'Album');
+              if (artist) openArtist(item._id);
+              else openAlbum(item._id);
+            }}
+          />
+        );
+      })}
+      <Pressable
+        testID="search-all-results"
+        accessibilityRole="button"
+        onPress={onSubmit}
+        style={({ pressed }) => [styles.allResults, pressed && styles.pressed]}>
+        <Icon name={icons.search} size={18} color={colors.mutedForeground} />
+        <Text numberOfLines={1} style={styles.allResultsText}>
+          {t('searchpage.allResultsFor', { query })}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function SearchResults({ query }: { query: string }) {
   const { t, i18n } = useTranslation();
   const translate = useTranslate();
   const search = useSearchQuery(query);
   const { add } = useRecentSearchActions();
+  const [picked, setPicked] = useState<Category | null>(null);
 
   if (search.isPending) return <LoadingState />;
   if (search.isError) {
@@ -218,11 +295,39 @@ function SearchResults({ query }: { query: string }) {
     if (song.albumId) openAlbum(song.albumId);
   };
 
+  const found = { songs, artists, albums, playlists, users };
+  const tabs = CATEGORIES.filter((category) => found[category].length > 0);
+  const tab = picked && tabs.includes(picked) ? picked : null;
+  const shown = <T,>(category: Category, items: T[]) => (tab && tab !== category ? [] : items);
+  const expanded = tab !== null;
+
   return (
-    <View key={query}>
+    <View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={styles.tabs}
+        contentContainerStyle={styles.tabsContent}>
+        {tabs.map((key) => (
+          <Pressable
+            key={key}
+            testID={`search-tab-${key}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: tab === key }}
+            hitSlop={6}
+            onPress={() => setPicked(tab === key ? null : key)}
+            style={[styles.tab, tab === key && styles.tabActive]}>
+            <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>
+              {t(`searchpage.${key}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
       <Results
         title={t('searchpage.artists')}
-        items={artists}
+        items={shown('artists', artists)}
+        expanded={expanded}
         render={(artist) => (
           <MediaRow
             key={artist._id}
@@ -240,12 +345,14 @@ function SearchResults({ query }: { query: string }) {
       />
       <Results
         title={t('searchpage.songs')}
-        items={songs}
+        items={shown('songs', songs)}
+        expanded={expanded}
         render={(song) => <SongRow key={song._id} song={song} onPress={() => openSong(song)} />}
       />
       <Results
         title={t('searchpage.albums')}
-        items={albums}
+        items={shown('albums', albums)}
+        expanded={expanded}
         render={(album) => (
           <MediaRow
             key={album._id}
@@ -262,7 +369,8 @@ function SearchResults({ query }: { query: string }) {
       />
       <Results
         title={t('searchpage.playlists')}
-        items={playlists}
+        items={shown('playlists', playlists)}
+        expanded={expanded}
         render={(playlist) => {
           const title = getPlaylistDisplayTitle(playlist, i18n.language, translate);
           return (
@@ -281,7 +389,8 @@ function SearchResults({ query }: { query: string }) {
       />
       <Results
         title={t('searchpage.users')}
-        items={users}
+        items={shown('users', users)}
+        expanded={expanded}
         render={(user) => (
           <MediaRow
             key={user._id}
@@ -307,6 +416,8 @@ export default function SearchScreen() {
   const [input, setInput] = useState(q ?? '');
   const [query, setQuery] = useState(q ?? '');
   const [focused, setFocused] = useState(false);
+  // The query whose full results are open; anything else typed shows suggestions.
+  const [submitted, setSubmitted] = useState(q ?? '');
   const offline = useNetworkStore((s) => s.isOffline);
 
   const [lastParam, setLastParam] = useState(q);
@@ -314,7 +425,15 @@ export default function SearchScreen() {
     setLastParam(q);
     setInput(q ?? '');
     setQuery(q ?? '');
+    setSubmitted(q ?? '');
   }
+
+  const submit = () => {
+    const text = input.trim();
+    setQuery(text);
+    setSubmitted(text);
+    TextInput.State.currentlyFocusedInput()?.blur();
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim()), DEBOUNCE_MS);
@@ -349,6 +468,7 @@ export default function SearchScreen() {
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
+            onSubmitEditing={submit}
             style={styles.input}
           />
           {input ? (
@@ -360,6 +480,7 @@ export default function SearchScreen() {
               onPress={() => {
                 setInput('');
                 setQuery('');
+                setSubmitted('');
               }}
             />
           ) : null}
@@ -371,6 +492,7 @@ export default function SearchScreen() {
             onPress={() => {
               setInput('');
               setQuery('');
+              setSubmitted('');
               setFocused(false);
               TextInput.State.currentlyFocusedInput()?.blur();
             }}>
@@ -382,8 +504,10 @@ export default function SearchScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag">
-        {input.trim() && query ? (
-          <SearchResults query={query} />
+        {input.trim() && input.trim() === submitted ? (
+          <SearchResults key={submitted} query={submitted} />
+        ) : input.trim() && query ? (
+          <Suggestions query={query} onSubmit={submit} />
         ) : showRecent ? (
           <RecentSearches />
         ) : (
@@ -436,5 +560,23 @@ const styles = StyleSheet.create({
     experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0) 40%, rgba(0,0,0,0.7) 100%)',
   },
   hubName: { ...typography.body, color: colors.foreground, fontWeight: '700' },
+  tabs: { marginTop: spacing.sm, marginHorizontal: -spacing.lg },
+  tabsContent: { gap: spacing.sm, paddingHorizontal: spacing.lg },
+  tab: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.full,
+    backgroundColor: colors.card,
+  },
+  tabActive: { backgroundColor: colors.foreground },
+  tabText: { ...typography.label, color: colors.foreground },
+  tabTextActive: { color: '#000' },
+  allResults: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  allResultsText: { ...typography.body, color: colors.foreground, flexShrink: 1 },
   pressed: { opacity: 0.6 },
 });

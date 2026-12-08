@@ -1,5 +1,5 @@
 /**
- * Assert search helpers stay cheap: regex escape + no unbounded artist-song fanout.
+ * Assert search helpers stay cheap: ranked in-memory index + no unbounded artist-song fanout.
  * Run: node src/controller/search.selfcheck.js
  */
 import assert from "node:assert/strict";
@@ -10,7 +10,11 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(path.join(__dirname, "search.controller.js"), "utf8");
 
-assert.match(src, /escapeRegex/, "search must escape regex metacharacters");
+assert.doesNotMatch(
+  src,
+  /new RegExp/,
+  "search must go through the index, not raw regex scans",
+);
 assert.doesNotMatch(
   src,
   /attachTopSongsToArtists/,

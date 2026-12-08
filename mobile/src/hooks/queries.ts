@@ -2,7 +2,7 @@
  * React Query hooks over @moodify/shared/api, with the web's query keys and
  * stale times (frontend/src/hooks/queries).
  */
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { fetchApiEndpoint, fetchHomeBootstrap } from '@moodify/shared/api/home';
 import { fetchHubById, fetchHubs } from '@moodify/shared/api/hubs';
 import {
@@ -26,6 +26,7 @@ import {
 import {
   addRecentSearch,
   clearRecentSearches,
+  fetchDiscoverSearchPreview,
   fetchRecentSearches,
   fetchSearch,
   removeRecentSearch,
@@ -193,6 +194,15 @@ export function useSearchQuery(query: string) {
     queryKey: queryKeys.search.results(trimmed),
     queryFn: () => fetchSearch(trimmed),
     enabled: trimmed.length > 0,
+  });
+}
+
+export function useSearchSuggestions(query: string) {
+  return useQuery({
+    queryKey: queryKeys.search.suggest(query),
+    queryFn: () => fetchDiscoverSearchPreview(query, 6),
+    enabled: query.length > 0,
+    placeholderData: keepPreviousData,
   });
 }
 
