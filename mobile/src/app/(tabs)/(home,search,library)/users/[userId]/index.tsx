@@ -14,7 +14,7 @@ import { getPlaylistDisplayTitle } from '@moodify/shared/lib/entityDisplay';
 import { listensKey } from '@moodify/shared/lib/listens';
 import { Avatar } from '@/components/Avatar';
 import { CollectionTopBar } from '@/components/CollectionTopBar';
-import { Cover } from '@/components/Cover';
+import { HeroCard, HeroLine } from '@/components/HeroCard';
 import { MediaCard } from '@/components/MediaCard';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SongRow } from '@/components/SongRow';
@@ -215,33 +215,21 @@ export default function ProfileScreen() {
             onShowAll={() =>
               router.push({ pathname: '/users/[userId]/top-tracks', params: { userId } })
             }>
-            <Pressable
+            <HeroCard
               testID="profile-top-track"
-              accessibilityRole="button"
               accessibilityLabel={`${topTrack.title}, ${artistNames(topTrack)}`}
               onPress={() => playFromList(tracks, 0)}
               onLongPress={() => openSongOptions(topTrack)}
-              style={({ pressed }) => [
-                styles.hero,
-                {
-                  experimental_backgroundImage: `linear-gradient(135deg, ${topTrack.coverAccentHex || accent}b3 0%, ${colors.card} 85%)`,
-                },
-                pressed && styles.pressed,
-              ]}>
-              <Cover images={topTrack.images} size={96} rounded={radius.lg} />
-              <View style={styles.heroText}>
-                <Text style={styles.heroRank}>#1</Text>
-                <Text numberOfLines={2} style={styles.heroTitle}>
-                  {topTrack.title}
-                </Text>
-                <Text numberOfLines={1} style={styles.heroLine}>
-                  {artistNames(topTrack)}
-                </Text>
-                <Text style={styles.heroLine}>
-                  {topTrack.listenCount} {t(listensKey(topTrack.listenCount, i18n.language))}
-                </Text>
-              </View>
-            </Pressable>
+              images={topTrack.images}
+              accent={topTrack.coverAccentHex || accent}
+              eyebrow="#1"
+              title={topTrack.title}
+              style={styles.hero}>
+              <HeroLine>{artistNames(topTrack)}</HeroLine>
+              <HeroLine>
+                {topTrack.listenCount} {t(listensKey(topTrack.listenCount, i18n.language))}
+              </HeroLine>
+            </HeroCard>
             {tracks.slice(1).map((track, index) => (
               <SongRow
                 key={`${track._id}-${index}`}
@@ -335,19 +323,7 @@ const styles = StyleSheet.create({
   },
   statValue: { ...typography.heading, color: colors.foreground },
   statLabel: { ...typography.caption, color: colors.mutedForeground, textTransform: 'lowercase' },
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    marginRight: spacing.sm,
-    marginVertical: spacing.xs,
-    borderRadius: radius.xl,
-  },
-  heroText: { flex: 1, minWidth: 0, gap: 2 },
-  heroRank: { ...typography.label, color: colors.foreground, opacity: 0.7 },
-  heroTitle: { ...typography.heading, color: colors.foreground },
-  heroLine: { ...typography.caption, color: '#d4d4d8' },
+  hero: { marginRight: spacing.sm, marginVertical: spacing.xs },
   // Bleeds to both screen edges out of the section's padding.
   carousel: { marginLeft: -spacing.lg, marginRight: -spacing.sm, marginTop: spacing.xs },
   carouselContent: { paddingHorizontal: spacing.lg, gap: spacing.md },

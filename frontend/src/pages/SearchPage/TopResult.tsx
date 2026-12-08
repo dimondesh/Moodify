@@ -4,6 +4,7 @@ import { Play } from "lucide-react";
 import type { SearchResults } from "@moodify/shared/api/search";
 import type { Song } from "@moodify/shared/types";
 import { CoverImage } from "@/components/CoverImage";
+import HeroCard from "@/components/HeroCard";
 import { Button } from "@/components/ui/button";
 import Equalizer from "@/components/ui/equalizer";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
@@ -21,7 +22,7 @@ const artistNames = (item: { artist: { name: string }[] }) =>
 
 /**
  * The single best match. On desktop it sits beside the next songs, laid out
- * like the profile page's top tracks; on phones it is a card on its own.
+ * like the profile page's top tracks; on phones the card stands on its own.
  */
 const TopResult = ({
   results,
@@ -51,8 +52,6 @@ const TopResult = ({
   let subtitle = t(`searchpage.kind.${top.kind}`);
   const by = song ?? album;
   if (by) subtitle += ` • ${artistNames(by)}`;
-
-  const accent = entity.coverAccentHex || "#52525b";
 
   const sideSongs = isMobile
     ? []
@@ -95,55 +94,34 @@ const TopResult = ({
       </div>
       {/* Half width even with nothing beside it, so the card never stretches. */}
       <div className="grid gap-2 xl:grid-cols-2 xl:gap-4">
-        <div
-          className={cn(
-            "group relative flex w-full min-w-0 cursor-pointer items-center gap-4 p-4",
-            sideSongs.length === 0 && "max-w-xl xl:max-w-none",
-            "rounded-xl",
-            isMobile
-              ? "bg-zinc-800/40"
-              : "transition-[filter] hover:brightness-125",
-          )}
-          style={
-            isMobile
-              ? undefined
-              : {
-                  background: `linear-gradient(135deg, ${accent}b3 0%, #1a1a1a 85%)`,
-                }
+        <HeroCard
+          entity={entity}
+          defaultUrl={
+            artist ? CDN_DEFAULT_ARTIST_IMAGE : CDN_DEFAULT_ALBUM_COVER
           }
+          round={Boolean(artist)}
+          accent={entity.coverAccentHex || "#52525b"}
           onClick={open}
+          className={cn(sideSongs.length === 0 && "max-w-xl xl:max-w-none")}
+          action={
+            <UniversalPlayButton
+              entity={entity}
+              entityType={top.kind}
+              songs={song ? songs : undefined}
+              variant="plain"
+            />
+          }
         >
-          <CoverImage
-            entity={entity}
-            size="card"
-            defaultUrl={
-              artist ? CDN_DEFAULT_ARTIST_IMAGE : CDN_DEFAULT_ALBUM_COVER
-            }
-            alt={title}
-            className={cn(
-              "size-24 sm:size-32 xl:size-44 shrink-0 object-cover shadow-lg",
-              artist ? "rounded-full" : "rounded-lg",
-            )}
-          />
-          <div className="min-w-0 flex-1 pr-14">
-            <h3 className="line-clamp-2 text-xl sm:text-2xl font-bold text-white">
-              {title}
-            </h3>
-            <p className="mt-1 truncate text-sm text-zinc-300">{subtitle}</p>
-            {song?.lyricsMatch && (
-              <p className="mt-1 line-clamp-2 text-xs italic text-zinc-400">
-                «{song.lyricsMatch}»
-              </p>
-            )}
-          </div>
-          <UniversalPlayButton
-            entity={entity}
-            entityType={top.kind}
-            songs={song ? songs : undefined}
-            className="absolute bottom-4 right-4"
-            size="sm"
-          />
-        </div>
+          <h3 className="line-clamp-2 text-xl sm:text-2xl font-bold text-white">
+            {title}
+          </h3>
+          <p className="mt-1 truncate text-sm text-zinc-300">{subtitle}</p>
+          {song?.lyricsMatch && (
+            <p className="mt-1 line-clamp-2 text-xs italic text-zinc-300">
+              «{song.lyricsMatch}»
+            </p>
+          )}
+        </HeroCard>
 
         {sideSongs.length > 0 && (
           <div className="flex min-w-0 flex-col justify-center gap-2">

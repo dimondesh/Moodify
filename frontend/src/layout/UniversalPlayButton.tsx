@@ -1,6 +1,7 @@
 // frontend/src/components/ui/UniversalPlayButton.tsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import Equalizer from "@/components/ui/equalizer";
 import { Play, Pause } from "lucide-react";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
@@ -19,7 +20,8 @@ type UniversalPlayButtonProps = {
   onClick?: (e: React.MouseEvent<HTMLButtonElement, MouseEvent>) => void;
   className?: string;
   size?: "sm" | "md" | "lg";
-  variant?: "default" | "overlay";
+  /** `plain` is the bare icon on a HeroCard. */
+  variant?: "default" | "overlay" | "plain";
 };
 
 const UniversalPlayButton = ({
@@ -262,6 +264,11 @@ const UniversalPlayButton = ({
   }
 
   const getButtonStyles = () => {
+    if (variant === "plain") {
+      // Phones have no hover, so only the equalizer shows there.
+      return `${isCurrentlyPlayingFromThisEntity ? "flex" : "hidden sm:flex"} mr-2 size-6 shrink-0 bg-transparent hover:bg-transparent ${className}`;
+    }
+
     if (variant === "overlay") {
       return `hidden sm:flex bg-transparent hover:bg-transparent hover:scale-105 transition-all rounded-full w-6 h-6
         ${
@@ -280,6 +287,14 @@ const UniversalPlayButton = ({
   };
 
   const getIconStyles = () => {
+    if (variant === "plain") {
+      return isCurrentlyPlayingFromThisEntity ? (
+        <Equalizer />
+      ) : (
+        <Play className="size-6 fill-current text-white opacity-0 group-hover:opacity-100" />
+      );
+    }
+
     if (variant === "overlay") {
       // Для overlay показываем play/pause в зависимости от состояния воспроизведения
       return isCurrentlyPlayingFromThisEntity ? (

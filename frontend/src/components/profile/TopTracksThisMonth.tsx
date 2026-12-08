@@ -5,6 +5,8 @@ import { Play } from "lucide-react";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import Equalizer from "@/components/ui/equalizer";
 import { CoverImage } from "@/components/CoverImage";
+import HeroCard from "@/components/HeroCard";
+import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import type { Song } from "@moodify/shared/types";
 import { listensKey } from "@moodify/shared/lib/listens";
@@ -81,40 +83,30 @@ const TopTracksThisMonth: React.FC<TopTracksThisMonthProps> = ({
         </Button>
       </div>
       <div className="grid gap-2 xl:grid-cols-2 xl:gap-4">
-      <button
-        type="button"
+      <HeroCard
+        entity={topTrack}
+        defaultUrl={CDN_DEFAULT_ALBUM_COVER}
+        accent={topTrack.coverAccentHex || "#8b5cf6"}
         onClick={() => handlePlaySpecificSong(topTrack, 0)}
-        className="group flex w-full min-w-0 items-center gap-4 rounded-xl p-3 sm:p-4 text-left transition-[filter] hover:brightness-125"
-        style={{
-          background: `linear-gradient(135deg, ${topTrack.coverAccentHex || "#8b5cf6"}b3 0%, #1a1a1a 85%)`,
-        }}
+        action={
+          <UniversalPlayButton
+            entity={topTrack}
+            entityType="song"
+            songs={tracks}
+            variant="plain"
+          />
+        }
       >
-        <CoverImage
-          entity={topTrack}
-          size="card"
-          defaultUrl={CDN_DEFAULT_ALBUM_COVER}
-          alt={topTrack.title}
-          className="size-24 sm:size-32 xl:size-44 shrink-0 rounded-lg object-cover shadow-lg"
-        />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold text-white/70">#1</span>
-          <span className="block truncate text-xl sm:text-2xl font-bold text-white">
-            {topTrack.title}
-          </span>
-          <span className="block truncate text-sm text-zinc-300">
-            {artistName(topTrack)}
-          </span>
-          <span className="block text-sm text-zinc-300">
-            {topTrack.listenCount}{" "}
-            {t(listensKey(topTrack.listenCount, i18n.language))}
-          </span>
-        </span>
-        {currentSong?._id === topTrack._id && isPlaying ? (
-          <Equalizer />
-        ) : (
-          <Play className="mr-2 size-6 shrink-0 fill-current text-white opacity-0 group-hover:opacity-100" />
-        )}
-      </button>
+        <p className="text-sm font-bold text-white/70">#1</p>
+        <p className="line-clamp-2 text-xl sm:text-2xl font-bold text-white">
+          {topTrack.title}
+        </p>
+        <p className="truncate text-sm text-zinc-300">{artistName(topTrack)}</p>
+        <p className="text-sm text-zinc-300">
+          {topTrack.listenCount}{" "}
+          {t(listensKey(topTrack.listenCount, i18n.language))}
+        </p>
+      </HeroCard>
       <div className="flex min-w-0 flex-col justify-center gap-2">
         {restTracks.map((track, restIndex) => {
           const index = restIndex + 1;

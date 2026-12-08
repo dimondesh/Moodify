@@ -7,6 +7,7 @@ import { getArtistNames } from '@moodify/shared/lib/format';
 import type { Hub, ImageVariant, RecentSearchItem, Song } from '@moodify/shared/types';
 import { useTranslate } from '@/hooks/useTranslate';
 import { Cover } from '@/components/Cover';
+import { HeroCard, HeroLine } from '@/components/HeroCard';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { MediaRow } from '@/components/MediaRow';
@@ -225,11 +226,14 @@ function TopResult({
   note,
   images,
   round,
+  accent,
   onPress,
 }: {
   title: string;
   subtitle: string;
   note?: string;
+  /** Cover colour filling the card. */
+  accent?: string | null;
   images?: ImageVariant[] | null;
   round?: boolean;
   onPress: () => void;
@@ -240,27 +244,17 @@ function TopResult({
       <Text accessibilityRole="header" style={[styles.heading, styles.topHeading]}>
         {t('searchpage.topResult')}
       </Text>
-      <Pressable
+      <HeroCard
         testID="search-top-result"
-        accessibilityRole="button"
         accessibilityLabel={`${title}, ${subtitle}`}
         onPress={onPress}
-        style={({ pressed }) => [styles.top, pressed && styles.pressed]}>
-        <Cover images={images} size={96} rounded={round ? radius.full : radius.md} />
-        <View style={styles.topText}>
-          <Text numberOfLines={2} style={styles.topTitle}>
-            {title}
-          </Text>
-          <Text numberOfLines={1} style={styles.topSubtitle}>
-            {subtitle}
-          </Text>
-          {note ? (
-            <Text numberOfLines={2} style={styles.topNote}>
-              «{note}»
-            </Text>
-          ) : null}
-        </View>
-      </Pressable>
+        images={images}
+        round={round}
+        accent={accent || '#52525b'}
+        title={title}>
+        <HeroLine>{subtitle}</HeroLine>
+        {note ? <HeroLine quote>«{note}»</HeroLine> : null}
+      </HeroCard>
     </View>
   );
 }
@@ -357,6 +351,7 @@ function SearchResults({ query }: { query: string }) {
         <TopResult
           title={artist.name}
           subtitle={t('searchpage.kind.artist')}
+          accent={artist.coverAccentHex}
           images={artist.images?.length ? artist.images : DEFAULT_ARTIST_IMAGES}
           round
           onPress={() => {
@@ -372,6 +367,7 @@ function SearchResults({ query }: { query: string }) {
       return (
         <TopResult
           title={album.title}
+          accent={album.coverAccentHex}
           subtitle={`${t('searchpage.kind.album')} • ${getArtistNames(album.artist)}`}
           images={album.images}
           onPress={() => {
@@ -386,6 +382,7 @@ function SearchResults({ query }: { query: string }) {
     return (
       <TopResult
         title={song.title}
+        accent={song.coverAccentHex}
         subtitle={`${t('searchpage.kind.song')} • ${getArtistNames(song.artist)}`}
         note={song.lyricsMatch}
         images={song.images}
@@ -666,18 +663,6 @@ const styles = StyleSheet.create({
   tabText: { ...typography.label, color: colors.foreground },
   tabTextActive: { color: '#000' },
   topHeading: { marginBottom: spacing.md },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.xl,
-    backgroundColor: colors.card,
-  },
-  topText: { flex: 1, minWidth: 0, gap: 4 },
-  topTitle: { ...typography.heading, color: colors.foreground },
-  topSubtitle: { ...typography.caption, color: colors.mutedForeground },
-  topNote: { ...typography.caption, color: colors.mutedForeground, fontStyle: 'italic' },
   allResults: {
     flexDirection: 'row',
     alignItems: 'center',
