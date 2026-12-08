@@ -317,19 +317,21 @@ export function createPlayerSlice(platform: PlayerPlatform) {
       };
 
       const enrichSongWithAlbumTitleIfNeeded = async (song: Song) => {
-        if (
-          song.albumTitle ||
-          !song.albumId ||
-          platform.isOffline()
-        )
-          return;
+        if (song.albumTitle || !song.albumId) return;
         try {
-          const albumTitle = await platform.api.fetchAlbumTitle(song.albumId);
-          if (albumTitle && get().currentSong?._id === song._id) {
-            set((state) => ({
-              currentSong: { ...state.currentSong!, albumTitle },
-            }));
-          }
+          // Offline the title comes from the downloaded copy.
+          const albumTitle = platform.isOffline()
+            ? (await platform.getOfflineSong(song._id))?.albumTitle
+            : await platform.api.fetchAlbumTitle(song.albumId);
+          if (!albumTitle) return;
+          // The queue keeps it too: replaying an entry offline can't refetch.
+          const withTitle = (s: Song) =>
+            s._id === song._id ? { ...s, albumTitle } : s;
+          set((state) => ({
+            currentSong: state.currentSong && withTitle(state.currentSong),
+            queue: state.queue.map(withTitle),
+            userQueue: state.userQueue.map(withTitle),
+          }));
         } catch (error) {
           console.warn(
             `Could not fetch album title for song ${song._id}`,
@@ -369,6 +371,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
 
           const completeSong = {
             ...song,
+            albumTitle: song.albumTitle || fullData.albumTitle,
             canvasUrl: fullData.canvasUrl,
             lyrics: fullData.lyrics ?? "",
             genres: fullData.genres,
@@ -829,6 +832,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               s._id === fullSong._id ? fullSong : s,
             ),
           }));
+          enrichSongWithAlbumTitleIfNeeded(fullSong);
         },
 
         prepareSong: async (songId: string) => {

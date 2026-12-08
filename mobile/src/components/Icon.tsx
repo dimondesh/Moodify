@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
-  CircleArrowDown,
   CircleMinus,
   CirclePlus,
   Disc3,
@@ -49,7 +48,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { colors } from '@/theme';
-import { CheckedGlyph, DownloadedGlyph, Repeat, RepeatOne, SmartShuffle } from './glyphs';
+import { CheckedGlyph, DownloadedGlyph, DownloadGlyph, Repeat, RepeatOne, SmartShuffle } from './glyphs';
 
 export type GlyphProps = { size: number; color: string };
 export type IconName = ComponentType<GlyphProps>;
@@ -122,7 +121,7 @@ export const icons = {
   check: Check,
   minus: Minus,
   eye: Eye,
-  download: CircleArrowDown,
+  download: DownloadGlyph,
   downloaded: DownloadedGlyph,
   offline: WifiOff,
   eyeOff: EyeOff,

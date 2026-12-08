@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Drawer } from "vaul";
 import { useDominantColor } from "@/hooks/useDominantColor";
+import { useHeldValue } from "@/hooks/useHeldValue";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import { useMyPlaylists } from "@/hooks/queries";
 import { Button } from "../components/ui/button";
@@ -467,6 +468,7 @@ const PlaybackControls = () => {
   const [isQueueDrawerOpen, setIsQueueDrawerOpen] = useState(false);
 
   const { resolveAccentColor } = useDominantColor();
+  const headerAlbumTitle = useHeldValue(currentSong?.albumTitle);
   const [lyricsBgColor, setLyricsBgColor] = useState<string>("#27272a");
 
   useEffect(() => {
@@ -780,7 +782,7 @@ const PlaybackControls = () => {
                       }}
                       className="text-sm font-semibold text-zinc-400 uppercase hover:underline focus:outline-none focus:underline"
                     >
-                      {currentSong?.albumTitle || t("player.nowPlaying")}
+                      {headerAlbumTitle || t("player.nowPlaying")}
                     </button>
                     <div className="w-10 h-10"></div>
                   </div>

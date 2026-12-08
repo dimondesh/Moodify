@@ -22,8 +22,9 @@ import { Icon, icons, type IconName } from '@/components/Icon';
 import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
+import { useHeldValue } from '@/hooks/useHeldValue';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
-import { openArtist } from '@/lib/navigation';
+import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
@@ -102,6 +103,7 @@ export default function PlayerScreen() {
   const swipe = useSwipeDownToClose(scroll);
   const [viewport, setViewport] = useState(0);
   const hasLyrics = Boolean(song?.lyrics);
+  const albumTitle = useHeldValue(song?.albumTitle);
 
   // Nothing to show (queue cleared, signed out): close.
   useEffect(() => {
@@ -115,6 +117,21 @@ export default function PlayerScreen() {
       : controls.shuffleMode === 'regular'
         ? t('player.shuffleOn')
         : t('player.shuffleOff');
+
+  const openSongAlbum = () => {
+    if (song.albumId) openAlbum(song.albumId, { fromModal: true });
+  };
+  // The header names what a tap opens: the playlist, album or artist being
+  // played, else the song's album.
+  const source =
+    context?.entityId && context.entityTitle && context.type !== 'song' ? context : null;
+  const headerTitle = source?.entityTitle || albumTitle || t('player.nowPlaying');
+  const openHeader = () => {
+    if (!source) return openSongAlbum();
+    const open =
+      source.type === 'playlist' ? openPlaylist : source.type === 'artist' ? openArtist : openAlbum;
+    open(source.entityId!, { fromModal: true });
+  };
 
   const chooseSpeed = () => {
     const { setPlaybackRateEnabled, setPlaybackRatePreset } = useAudioSettingsStore.getState();
@@ -156,8 +173,13 @@ export default function PlayerScreen() {
             label={t('player.close')}
             onPress={() => router.back()}
           />
-          <Text numberOfLines={1} style={styles.context}>
-            {(context?.entityTitle || t('player.nowPlaying')).toUpperCase()}
+          <Text
+            testID="player-context"
+            numberOfLines={1}
+            style={styles.context}
+            accessibilityRole="link"
+            onPress={openHeader}>
+            {headerTitle.toUpperCase()}
           </Text>
           <ControlButton
             testID="player-more"
@@ -177,12 +199,18 @@ export default function PlayerScreen() {
             scrollEventThrottle={16}
             onScroll={(e) => swipe.scrollY.set(e.nativeEvent.contentOffset.y)}
             onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
-        <View style={[styles.body, { minHeight: viewport - (hasLyrics ? LYRICS_PEEK : 0) }]}>
+        {/* Same height with or without lyrics, so the controls never shift between tracks. */}
+        <View style={[styles.body, { minHeight: viewport - LYRICS_PEEK }]}>
           <Cover images={song.images} size={coverSize} rounded={radius.lg} style={styles.cover} testID="player-cover" />
 
           <View style={styles.titleRow}>
             <View style={styles.titleText}>
-              <Text testID="player-title" numberOfLines={1} style={styles.title}>
+              <Text
+                testID="player-title"
+                numberOfLines={1}
+                style={styles.title}
+                accessibilityRole="link"
+                onPress={openSongAlbum}>
                 {song.title}
               </Text>
               <View style={styles.artistRow}>
@@ -293,9 +321,12 @@ export default function PlayerScreen() {
             />
           </View>
         </View>
-        <View style={styles.preview}>
-          <LyricsPreview />
-        </View>
+        {hasLyrics ? (
+          // Keyed: every track's card slides in, even when its lyrics are already loaded.
+          <Animated.View key={song._id} style={[styles.preview, styles.slideIn]}>
+            <LyricsPreview />
+          </Animated.View>
+        ) : null}
           </ScrollView>
         </GestureDetector>
       </Animated.View>
@@ -327,6 +358,12 @@ const styles = StyleSheet.create({
     gap: spacing.xl,
   },
   preview: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  // As the web: slide-in-from-bottom-8 fade-in, 700ms ease-out.
+  slideIn: {
+    animationName: { from: { opacity: 0, transform: [{ translateY: 32 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } },
+    animationDuration: 700,
+    animationTimingFunction: 'ease-out',
+  },
   cover: { alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   titleText: { flex: 1, minWidth: 0 },

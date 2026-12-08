@@ -70,5 +70,22 @@ export function CheckedGlyph(props: GlyphProps) {
 }
 
 export function DownloadedGlyph(props: GlyphProps) {
-  return <FilledCircle {...props} mark="M12 8v8M8 12l4 4 4-4" />;
+  return <FilledCircle {...props} mark="m16 12-4 4-4-4m4-4v7" />;
+}
+
+export function DownloadGlyph({ size, color }: GlyphProps) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round">
+      <Circle cx={12} cy={12} r={10} />
+      <Path d="M16 12l-4 4-4-4M12 8v7" />
+    </Svg>
+  );
 }

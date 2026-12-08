@@ -7,7 +7,8 @@ import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Cover } from './Cover';
-import { Icon, icons } from './Icon';
+import { Equalizer } from './Equalizer';
+import { icons } from './Icon';
 import { IconButton } from './IconButton';
 import { rankStyle } from './rank';
 
@@ -54,7 +55,7 @@ export function SongRow({
         {showCover ? <Cover images={song.images} size={48} rounded={radius.sm} /> : null}
         <View style={styles.text}>
           <View style={styles.line}>
-            {isPlaying ? <Icon name={icons.instrumental} size={14} color={colors.primary} /> : null}
+            {isPlaying ? <Equalizer /> : null}
             <Text numberOfLines={1} style={[styles.title, isCurrent && styles.current]}>
               {song.title}
             </Text>

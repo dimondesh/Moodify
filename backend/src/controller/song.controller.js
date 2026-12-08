@@ -1,6 +1,7 @@
 // backend/src/controller/song.controller.js
 
 import mongoose from "mongoose";
+import { Album } from "../models/album.model.js";
 import { Song } from "../models/song.model.js";
 import {
   ListenHistory,
@@ -312,7 +313,11 @@ export const getSongById = async (req, res, next) => {
     }
     const song = await Song.findById(id);
     if (!song) return res.status(404).json({ message: "Song not found" });
-    res.status(200).json(song);
+    // The player header names the album: send it with the track, so it neither
+    // appears late nor goes missing from downloads.
+    const album =
+      song.albumId && (await Album.findById(song.albumId).select("title").lean());
+    res.status(200).json({ ...song.toJSON(), albumTitle: album?.title });
   } catch (error) {
     next(error);
   }
