@@ -22,6 +22,8 @@ import { getAudioEngine } from '@/audio/RNAudioEngine';
 import { http } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
+import { forgetFile, localPath } from '@/offline/db';
+import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { hideNowPlaying, showNowPlaying } from './nowPlaying';
@@ -46,12 +48,19 @@ const log = (msg: string) => {
   (globalThis as { __moodifyPlayerLog?: LogSink }).__moodifyPlayerLog?.(`[player] ${msg}`);
 };
 
+/** A stem can play when there is a network, or it was downloaded. */
+const usableStem = (url: string | null | undefined) =>
+  url && (!isOffline() || localPath(url)) ? url : null;
+
 const playbackUrl = (s: PlayerStore): string | null => {
   const song = s.currentSong;
   if (!song) return null;
-  const useInstrumental = s.instrumentalMode && Boolean(song.instrumentalAudioUrl);
-  return (useInstrumental ? song.instrumentalAudioUrl : song.audioUrl) ?? null;
+  const stem = s.instrumentalMode ? usableStem(song.instrumentalAudioUrl) : null;
+  return stem ?? song.audioUrl ?? null;
 };
+
+/** What the engine opens: the downloaded file when there is one, else the URL. */
+const sourceFor = (url: string) => localPath(url) ?? url;
 
 let started = false;
 
@@ -93,7 +102,9 @@ export function startPlayerController(): () => void {
     const snap = engine.snapshot();
     showNowPlaying({
       song: s.currentSong,
-      instrumental: s.instrumentalMode && Boolean(s.currentSong.instrumentalAudioUrl),
+      instrumental: Boolean(
+        loaded.url && loaded.url === s.currentSong.instrumentalAudioUrl,
+      ),
       isPlaying: s.isPlaying,
       position: snap.source ? snap.position : s.currentTime,
       duration: snap.duration || s.duration,
@@ -126,11 +137,22 @@ export function startPlayerController(): () => void {
       startAt = pendingSeek;
       pendingSeek = null;
     }
-    const wasPreloaded = engine.preloadedSource === url;
+    const source = sourceFor(url);
+    const local = source !== url;
+    const wasPreloaded = engine.preloadedSource === source;
+    // Offline and not downloaded: stop, as the web does. The old source goes,
+    // or Play would resume it under this title.
+    if (!local && !wasPreloaded && isOffline()) {
+      engine.stop();
+      stopWith(UNAVAILABLE);
+      return;
+    }
     const t0 = Date.now();
-    const ok = engine.load(url, { startAt, autoplay: get().isPlaying });
-    log(`open ${ok ? 'ok' : 'FAILED'} ${Date.now() - t0}ms preloaded=${wasPreloaded} at=${startAt.toFixed(1)}`);
+    const ok = engine.load(source, { startAt, autoplay: get().isPlaying });
+    log(`open ${ok ? 'ok' : 'FAILED'} ${Date.now() - t0}ms preloaded=${wasPreloaded} local=${local} at=${startAt.toFixed(1)}`);
     if (!ok) {
+      // A broken download: drop the file, the retry streams the URL.
+      if (local) forgetFile(url);
       handleOpenFailure(url, gen);
       return;
     }
@@ -159,6 +181,11 @@ export function startPlayerController(): () => void {
    * probe: a missing file stops, a server hiccup or no network retries.
    */
   const handleOpenFailure = (url: string, gen: number) => {
+    // Offline there is nothing to probe or wait for (not downloaded).
+    if (isOffline()) {
+      stopWith(UNAVAILABLE);
+      return;
+    }
     if (!retry.firstFailAt) retry.firstFailAt = Date.now();
     fetch(url, { headers: { Range: 'bytes=0-1' } }).then(
       (resp) => {
@@ -353,13 +380,11 @@ export function startPlayerController(): () => void {
       const now = get();
       if (now.currentSong?._id !== song._id) return;
       // The store's sticky rule: instrumental continues if the next song has a stem.
-      const url =
-        now.instrumentalMode && candidate.instrumentalAudioUrl
-          ? candidate.instrumentalAudioUrl
-          : candidate.audioUrl;
-      if (!url) return;
+      const stem = now.instrumentalMode ? usableStem(candidate.instrumentalAudioUrl) : null;
+      const url = stem ?? candidate.audioUrl;
+      if (!url || (isOffline() && !localPath(url))) return;
       const t0 = Date.now();
-      engine.preload(url);
+      engine.preload(sourceFor(url));
       log(`preloaded ${candidate._id} in ${Date.now() - t0}ms`);
     })();
   };

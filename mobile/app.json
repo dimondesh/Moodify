@@ -63,7 +63,8 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.1045637765876-d0datf6v08dcmq602dmoo8m5pd1lr0pl"
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -54,6 +54,8 @@ export interface PlayerPlatform {
   isSongDownloaded: (songId: string) => boolean;
   /** Downloaded copy of a song for the current user (offline), or null. */
   getOfflineSong: (songId: string) => Promise<Partial<Song> | null>;
+  /** Mobile downloads stems too; omitted (web): no instrumentals offline. */
+  isInstrumentalDownloaded?: (song: Song) => boolean;
   /** Called synchronously inside the user gesture before any await (web: unlock <audio>). */
   unlockAudio: () => void;
   /** Playback is about to start / stop (web: iOS silent-audio keepalive). */
@@ -1157,8 +1159,8 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             return;
           }
 
-          // Instrumental stems are streamed/generated, never downloaded.
-          if (platform.isOffline()) {
+          // Offline only a downloaded stem can play (none are on the web).
+          if (platform.isOffline() && !platform.isInstrumentalDownloaded?.(song)) {
             platform.notify(platform.t("offline.unavailable"));
             return;
           }

@@ -15,6 +15,10 @@ import {
 } from '@moodify/shared/player/playerStore';
 import i18n from '@/lib/i18n';
 import { kvStorage } from '@/lib/storage';
+import { localPath } from '@/offline/db';
+import { isOffline } from '@/offline/network';
+import { downloadedSongs } from '@/offline/source';
+import { useOfflineStore } from '@/offline/useOfflineStore';
 import { toast } from '@/stores/useToastStore';
 
 /**
@@ -36,10 +40,14 @@ export const usePlayerStore = create<PlayerStore>()(
       notify: (message) => toast.show(message),
       notifyError: (message) => toast.error(message),
       t: (key) => i18n.t(key),
-      // Downloads arrive in phase 5 (NetInfo + downloaded tracks).
-      isOffline: () => false,
-      isSongDownloaded: () => false,
-      getOfflineSong: async () => null,
+      isOffline,
+      isSongDownloaded: (songId) => useOfflineStore.getState().downloadedSongIds.has(songId),
+      getOfflineSong: async (songId) => {
+        const userId = useOfflineStore.getState().userId;
+        return userId ? (downloadedSongs(userId).find((s) => s._id === songId) ?? null) : null;
+      },
+      isInstrumentalDownloaded: (song) =>
+        Boolean(song.instrumentalAudioUrl && localPath(song.instrumentalAudioUrl)),
       // Native audio needs no gesture unlock and no silent keepalive.
       unlockAudio: () => {},
       onPlaybackIntent: () => {},

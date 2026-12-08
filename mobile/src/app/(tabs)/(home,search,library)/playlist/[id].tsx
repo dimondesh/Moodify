@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActionSheetIOS,
   Alert,
@@ -30,6 +30,7 @@ import { Button } from '@/components/Button';
 import { CollectionActions } from '@/components/CollectionActions';
 import { CollectionTopBar, TOP_BAR_REVEAL } from '@/components/CollectionTopBar';
 import { Cover } from '@/components/Cover';
+import { DownloadButton } from '@/components/DownloadButton';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { SongRow } from '@/components/SongRow';
@@ -41,6 +42,7 @@ import { pickImageUrl } from '@/lib/images';
 import { shareEntity } from '@/lib/navigation';
 import { playFromList } from '@/lib/play';
 import { deletePlaylist } from '@/lib/playlists';
+import { refreshIfChanged } from '@/offline/useOfflineStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, spacing, typography } from '@/theme';
@@ -230,6 +232,9 @@ function Header({ playlist }: { playlist: Playlist }) {
             onPress={library.toggle}
           />
         ) : null}
+        {songs.length > 0 ? (
+          <DownloadButton itemId={playlist._id} itemType="playlists" title={title} />
+        ) : null}
         {menu.length > 0 ? (
           <IconButton
             testID="playlist-more"
@@ -249,6 +254,9 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
   const { title, editable, context } = usePlaylistPage(playlist);
   const [scrolled, setScrolled] = useState(false);
   const songs = playlist.songs ?? [];
+
+  // Edited since it was downloaded: bring the download up to date.
+  useEffect(() => refreshIfChanged(playlist), [playlist]);
 
   return (
     <>

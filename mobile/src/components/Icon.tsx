@@ -64,5 +64,8 @@ export const icons = {
   check: { ios: 'checkmark', android: 'check' },
   minus: { ios: 'minus', android: 'remove' },
   eye: { ios: 'eye', android: 'visibility' },
+  download: { ios: 'arrow.down.circle', android: 'download_for_offline' },
+  downloaded: { ios: 'arrow.down.circle.fill', android: 'download_done' },
+  offline: { ios: 'wifi.slash', android: 'wifi_off' },
   eyeOff: { ios: 'eye.slash', android: 'visibility_off' },
 } as const satisfies Record<string, IconName>;

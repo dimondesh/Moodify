@@ -16,11 +16,12 @@ import { getArtistNames, normalizeAlbumKind } from '@moodify/shared/lib/format';
 import {
   buildLibraryItems,
   filterLibraryItems,
+  transformDownloadedItems,
   type EntityTypeFilter,
 } from '@moodify/shared/lib/libraryItems';
 import type { LibraryItem, Playlist } from '@moodify/shared/types';
 import { useTranslate } from '@/hooks/useTranslate';
-import { icons } from '@/components/Icon';
+import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { MediaCard } from '@/components/MediaCard';
 import { MediaRow } from '@/components/MediaRow';
@@ -31,16 +32,18 @@ import { DEFAULT_ARTIST_IMAGES, LIKED_PLAYLIST_IMAGES } from '@/lib/cdn';
 import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
 import { quickCreatePlaylist } from '@/lib/playlists';
 import { kvStorage } from '@/lib/storage';
+import { useNetworkStore } from '@/offline/network';
+import { useOfflineStore } from '@/offline/useOfflineStore';
 import { useMyPlaylists } from '@/player/hooks';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const VIEW_KEY = 'moodify-library-view';
 const COLUMNS = 3;
-// "Downloaded" arrives with offline mode (phase 5).
 const FILTERS: { key: EntityTypeFilter; label: string }[] = [
   { key: 'playlists', label: 'common.playlists' },
   { key: 'albums', label: 'common.albums' },
   { key: 'artists', label: 'common.artists' },
+  { key: 'downloaded', label: 'common.downloaded' },
 ];
 
 export default function LibraryScreen() {
@@ -50,7 +53,12 @@ export default function LibraryScreen() {
   const library = useLibrarySummary();
   const myPlaylists = useMyPlaylists();
   const { data: artists = [] } = useArtists();
-  const [filter, setFilter] = useState<EntityTypeFilter | null>(null);
+  const [chosen, setFilter] = useState<EntityTypeFilter | null>(null);
+  // Offline only the downloads can be opened; back online the choice returns.
+  const offline = useNetworkStore((s) => s.isOffline);
+  const filter = offline ? 'downloaded' : chosen;
+  const downloadedIds = useOfflineStore((s) => s.downloadedItemIds);
+  const stored = useOfflineStore((s) => s.items);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [grid, setGrid] = useState(() => kvStorage.getItem(VIEW_KEY) === 'grid');
@@ -76,9 +84,13 @@ export default function LibraryScreen() {
       }),
     [library.data, myPlaylists.data, translate, i18n.language],
   );
+  const downloaded = useMemo(
+    () => transformDownloadedItems(stored as unknown as Playlist[], translate, i18n.language),
+    [stored, translate, i18n.language],
+  );
   const shown = filterLibraryItems({
     libraryItems: items,
-    downloadedItems: [],
+    downloadedItems: downloaded,
     entityTypeFilter: filter,
     librarySearchQuery: query,
     artists,
@@ -113,8 +125,10 @@ export default function LibraryScreen() {
   const images = (item: LibraryItem) =>
     item.images?.length || item.type !== 'artist' ? item.images : DEFAULT_ARTIST_IMAGES;
 
-  const isPending = library.isPending || myPlaylists.isPending;
-  const isError = library.isError || myPlaylists.isError;
+  // The downloaded list needs no server.
+  const fromDisk = filter === 'downloaded';
+  const isPending = !fromDisk && (library.isPending || myPlaylists.isPending);
+  const isError = !fromDisk && (library.isError || myPlaylists.isError);
   const refetch = () => {
     void library.refetch();
     void myPlaylists.refetch();
@@ -149,14 +163,14 @@ export default function LibraryScreen() {
           <IconButton
             testID="library-create"
             icon={icons.add}
-            disabled={creating}
+            disabled={creating || offline}
             label={t('sidebar.createPlaylist')}
             onPress={() => void createPlaylist()}
           />
         </View>
       }>
       <ScrollView horizontal style={styles.chipsRow} contentContainerStyle={styles.chips}>
-        {FILTERS.map(({ key, label }) => {
+        {FILTERS.filter((f) => !offline || f.key === 'downloaded').map(({ key, label }) => {
           const selected = filter === key;
           return (
             <Pressable
@@ -223,6 +237,11 @@ export default function LibraryScreen() {
                 images={images(item)}
                 round={item.type === 'artist'}
                 onPress={() => open(item)}
+                right={
+                  downloadedIds.has(item._id) ? (
+                    <Icon name={icons.downloaded} size={16} color={colors.primary} />
+                  ) : null
+                }
               />
             )
           }
@@ -231,7 +250,13 @@ export default function LibraryScreen() {
               <MessageState message={t('errors.loadingFailed')} onRetry={refetch} />
             ) : (
               <MessageState
-                message={t(query.trim() ? 'sidebar.noSearchResults' : 'sidebar.emptyLibrary')}
+                message={t(
+                  query.trim()
+                    ? 'sidebar.noSearchResults'
+                    : fromDisk
+                      ? 'mobile.noDownloads'
+                      : 'sidebar.emptyLibrary',
+                )}
               />
             )
           }

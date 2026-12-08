@@ -22,12 +22,15 @@ import { openAllSongs, openList } from '@/lib/navigation';
 import { kvStorage } from '@/lib/storage';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
+import { forceOffline } from '@/offline/network';
+import { downloadItem } from '@/offline/useOfflineStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { useChatStore } from '@/stores/useChatStore';
 import { openDrawer } from '@/stores/useDrawerStore';
 import { runAccountAutotest } from './accountAutotest';
 import { runPlaylistAutotest } from './playlistAutotest';
+import { runOfflineAutotest } from './offlineAutotest';
 
 const FLAG = 'moodifyPlayerAutotest';
 const DONE_KEY = 'moodify-dev-player-autotest-done';
@@ -51,7 +54,7 @@ const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
  * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
  * player alone), sheet | sheetpl (song options
  * of the current song, plain or as from an own playlist), seek (to 0:45), playlistcrud (see
- * playlistAutotest.ts), ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
+ * playlistAutotest.ts), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
  * user's and their first playlist's id; `showall` and `allsongs` open those
  * pages with home feed data. 3c: `account` (see accountAutotest.ts), onboarding
  * (show it without submitting), `:friend` is the first mutual follow, `chatdemo`
@@ -95,6 +98,9 @@ async function openDevScreen(value: string) {
   }
   if (variants.includes('playlistcrud')) await runPlaylistAutotest(id);
   if (variants.includes('account')) await runAccountAutotest(id);
+  if (variants.includes('offline')) await runOfflineAutotest(id, variants.includes('keep'));
+  // For screenshots of the offline states.
+  if (variants.includes('forceoffline')) forceOffline(true);
   if (variants.includes('onboarding')) {
     useAuthStore.getState().patchUser({ requiresOnboarding: true });
     return;
@@ -117,6 +123,13 @@ async function openDevScreen(value: string) {
         .replace(':me', useAuthStore.getState().user?.id ?? '')
         .replace(':owned', owned[0]?._id ?? '') as Href,
     );
+  }
+  // On an /album/<id> route: start its download (with forceoffline it waits).
+  if (variants.includes('download')) {
+    await sleep(1500);
+    downloadItem(route.split('/')[2], 'albums', 'Album');
+    // The page is loaded: the button shows the download waiting for the network.
+    if (variants.includes('pause')) forceOffline(true);
   }
   if (variants.includes('chatdemo')) await fillChatDemo();
   const current = usePlayerStore.getState().currentSong;

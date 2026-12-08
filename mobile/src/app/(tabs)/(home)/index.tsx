@@ -5,10 +5,12 @@ import type { HomeSectionId } from '@moodify/shared/api/home';
 import type { Album, DisplayItem, Song } from '@moodify/shared/types';
 import { Cover } from '@/components/Cover';
 import { EntityCarousel } from '@/components/EntityCarousel';
+import { OfflineState } from '@/components/OfflineState';
 import { Screen } from '@/components/Screen';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHomeBootstrap } from '@/hooks/queries';
 import { openAllSongs, openList } from '@/lib/navigation';
+import { useNetworkStore } from '@/offline/network';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -74,6 +76,7 @@ function FeaturedGrid({ songs }: { songs: Song[] }) {
 export default function HomeScreen() {
   const { t } = useTranslation();
   const home = useHomeBootstrap();
+  const offline = useNetworkStore((s) => s.isOffline);
   const sections = useMemo(
     () => (home.data?.sections ?? []).filter((s) => s.items.length > 0),
     [home.data],
@@ -101,7 +104,10 @@ export default function HomeScreen() {
 
   return (
     <Screen title={t(greetingKey(new Date().getHours()))} padded={false}>
-      {home.isPending ? (
+      {offline ? (
+        // Nothing on the feed can play: point to the downloads, as the web does.
+        <OfflineState />
+      ) : home.isPending ? (
         <LoadingState />
       ) : (
         <ScrollView

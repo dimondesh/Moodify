@@ -10,12 +10,14 @@ import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { MediaRow } from '@/components/MediaRow';
+import { OfflineState } from '@/components/OfflineState';
 import { Screen } from '@/components/Screen';
 import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHubs, useRecentSearches, useRecentSearchActions, useSearchQuery } from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
 import { openAlbum, openArtist, openHub, openPlaylist, openUser } from '@/lib/navigation';
+import { useNetworkStore } from '@/offline/network';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const DEBOUNCE_MS = 400;
@@ -305,6 +307,7 @@ export default function SearchScreen() {
   const [input, setInput] = useState(q ?? '');
   const [query, setQuery] = useState(q ?? '');
   const [focused, setFocused] = useState(false);
+  const offline = useNetworkStore((s) => s.isOffline);
 
   const [lastParam, setLastParam] = useState(q);
   if (q !== lastParam) {
@@ -320,6 +323,15 @@ export default function SearchScreen() {
 
   // Recent searches stay up after the keyboard closes, until "Cancel".
   const showRecent = focused && !input.trim();
+
+  // Neither search nor browsing works without the network (web: /offline).
+  if (offline) {
+    return (
+      <Screen title={t('bottomNav.search')} padded={false}>
+        <OfflineState />
+      </Screen>
+    );
+  }
 
   return (
     <Screen title={t('bottomNav.search')} padded={false}>

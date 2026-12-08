@@ -10,6 +10,7 @@ import { queryKeys } from '@moodify/shared/queryKeys';
 import type { Playlist } from '@moodify/shared/types';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
+import { removeDownload } from '@/offline/useOfflineStore';
 import { toast } from '@/stores/useToastStore';
 
 /** Every list a playlist shows up in (not the detail queries). */
@@ -65,6 +66,7 @@ export async function removeSongFromPlaylist(playlistId: string, songId: string)
 export async function deletePlaylist(playlistId: string, leave: () => void) {
   try {
     await deletePlaylistApi(playlistId);
+    removeDownload(playlistId);
     leave();
     queryClient.removeQueries({ queryKey: queryKeys.playlists.detail(playlistId) });
     void refreshPlaylistLists();

@@ -8,6 +8,7 @@ import { AccountDrawer } from '@/components/AccountDrawer';
 import { Toaster } from '@/components/Toaster';
 import { queryClient } from '@/lib/queryClient';
 import { maybeRunPlayerAutotest } from '@/dev/playerAutotest';
+import { startOffline } from '@/offline/setup';
 import { startPlayerController } from '@/player/controller';
 import { startChat } from '@/stores/useChatStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -36,8 +37,10 @@ export default function RootLayout() {
   useEffect(() => {
     const stop = startPlayerController();
     const stopChat = startChat();
+    const stopOffline = startOffline();
     maybeRunPlayerAutotest();
     return () => {
+      stopOffline();
       stopChat();
       stop();
     };

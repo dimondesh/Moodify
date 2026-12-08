@@ -1,7 +1,9 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useNetworkStore } from '@/offline/network';
 import { colors, spacing, typography } from '@/theme';
 import { Button } from './Button';
+import { OfflineState } from './OfflineState';
 
 export function LoadingState() {
   return (
@@ -22,6 +24,9 @@ export function MessageState({
   onRetry?: () => void;
 }) {
   const { t } = useTranslation();
+  const offline = useNetworkStore((s) => s.isOffline);
+  // An error with "retry" while offline is the network's fault.
+  if (offline && onRetry) return <OfflineState />;
   return (
     <View testID="message-state" style={styles.box}>
       {title ? <Text style={styles.title}>{title}</Text> : null}

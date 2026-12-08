@@ -10,6 +10,8 @@ import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
 import { StackHeader } from '@/components/StackHeader';
 import { TextField } from '@/components/TextField';
 import { deleteAccount, setAnonymous, setLanguage, setShowRecentArtists } from '@/lib/account';
+import { freeBytes } from '@/offline/db';
+import { clearAllDownloads, setWifiOnly, useOfflineStore } from '@/offline/useOfflineStore';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -91,6 +93,54 @@ function PlaybackSpeed() {
         />
       ) : null}
     </>
+  );
+}
+
+const megabytes = (bytes: number) =>
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+
+/** Web: "Storage management", plus the Wi-Fi only switch. */
+function Downloads() {
+  const { t } = useTranslation();
+  const wifiOnly = useOfflineStore((s) => s.wifiOnly);
+  const count = useOfflineStore((s) => s.downloadedItemIds.size + Object.keys(s.jobs).length);
+  const used = useOfflineStore((s) => s.usedBytes);
+
+  const confirmClear = () =>
+    Alert.alert(t('settings.clearAllDownloads'), t('settings.clearLabel'), [
+      { text: t('mobile.cancel'), style: 'cancel' },
+      {
+        text: t('settings.clearAllDownloads'),
+        style: 'destructive',
+        onPress: () => {
+          clearAllDownloads();
+          toast.show(t('toasts.downloadsCleared'));
+        },
+      },
+    ]);
+
+  return (
+    <Section title={t('settings.downloads')}>
+      <SwitchRow
+        testID="settings-wifi-only"
+        label={t('mobile.wifiOnly')}
+        description={t('mobile.wifiOnlyDesc')}
+        value={wifiOnly}
+        onChange={setWifiOnly}
+      />
+      <Row
+        label={t('settings.downloadedContent')}
+        description={t('mobile.freeSpace', { size: megabytes(freeBytes()) })}
+        right={<Text style={styles.rate}>{megabytes(used)}</Text>}
+      />
+      <Row
+        testID="settings-clear-downloads"
+        label={t('settings.clearAllDownloads')}
+        description={t('settings.clearLabel')}
+        disabled={count === 0}
+        onPress={count > 0 ? confirmClear : undefined}
+      />
+    </Section>
   );
 }
 
@@ -193,7 +243,7 @@ function DangerZone() {
   );
 }
 
-/** Web: SettingsPage. Downloads arrive with offline mode (phase 5). */
+/** Web: SettingsPage. */
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
@@ -259,6 +309,8 @@ export default function SettingsScreen() {
             onChange={setRepeatMode}
           />
         </Section>
+
+        <Downloads />
 
         <Section title={t('settings.securityTitle')}>
           <Row

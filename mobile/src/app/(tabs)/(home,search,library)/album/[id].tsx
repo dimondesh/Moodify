@@ -7,6 +7,7 @@ import type { Album, Song } from '@moodify/shared/types';
 import { CollectionActions } from '@/components/CollectionActions';
 import { CollectionTopBar, TOP_BAR_REVEAL } from '@/components/CollectionTopBar';
 import { Cover } from '@/components/Cover';
+import { DownloadButton } from '@/components/DownloadButton';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { SongRow } from '@/components/SongRow';
@@ -90,6 +91,7 @@ function Header({ album }: { album: Album }) {
           )}
           onPress={library.toggle}
         />
+        <DownloadButton itemId={album._id} itemType="albums" title={album.title} />
         <IconButton
           testID="album-share"
           icon={icons.share}

@@ -7,6 +7,7 @@ import {
   updateUserPrivacy,
 } from '@moodify/shared/api/auth';
 import i18n from '@/lib/i18n';
+import { clearAllDownloads } from '@/offline/useOfflineStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { emitActivity } from '@/stores/useChatStore';
 import { toast } from '@/stores/useToastStore';
@@ -60,5 +61,6 @@ export async function deleteAccount(payload: { password?: string; confirmEmail?:
   const token = auth().accessToken;
   if (!token) throw new Error('Not authenticated');
   await deleteAccountApi(payload, token);
+  clearAllDownloads();
   await auth().logout();
 }
