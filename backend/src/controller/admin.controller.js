@@ -497,6 +497,8 @@ export const createArtist = async (req, res, next) => {
         .status(400)
         .json({ message: "Name and image file are required." });
 
+    const coverBuf = await fs.readFile(req.files.imageFile.tempFilePath);
+    const coverAccentHex = await extractCoverAccentHexFromBuffer(coverBuf);
     const imageUpload = await uploadImageVariantsFromSource(
       req.files.imageFile,
       "artists",
@@ -505,6 +507,7 @@ export const createArtist = async (req, res, next) => {
     const newArtist = new Artist({
       name,
       bio,
+      coverAccentHex,
       ...toImageFields(imageUpload),
     });
     await newArtist.save();
@@ -525,6 +528,8 @@ export const updateArtist = async (req, res, next) => {
     if (!artist) return res.status(404).json({ message: "Artist not found." });
 
     if (imageFile) {
+      const coverBuf = await fs.readFile(imageFile.tempFilePath);
+      artist.coverAccentHex = await extractCoverAccentHexFromBuffer(coverBuf);
       await replaceEntityImageVariants(artist, imageFile, "artists");
     }
 

@@ -7,6 +7,7 @@ import SongGrid from "./SongGrid";
 import PlaylistGrid from "./PlaylistGrid";
 import ArtistGrid from "./ArtistGrid";
 import UserGrid from "./UserGrid";
+import TopResult from "./TopResult";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import HubBrowseGrid from "./HubBrowseGrid";
@@ -65,8 +66,18 @@ const SearchPage = () => {
     picked?.query === queryParam && tabs.includes(picked.tab)
       ? picked.tab
       : null;
+  // On desktop the first songs sit beside the top result instead of a grid.
+  const songsBesideTop = tab === null && !isMobile && Boolean(searchResults?.top);
+  // A section holding nothing but the top result would only repeat the card.
+  const repeatsTop = (category: Category) =>
+    tab === null &&
+    !isMobile &&
+    found[category].length === 1 &&
+    found[category][0]._id === searchResults?.top?.id;
   const visible = (category: Category) =>
-    found[category].length > 0 && (tab === null || tab === category);
+    found[category].length > 0 &&
+    (tab === null || tab === category) &&
+    !repeatsTop(category);
 
   return (
     <>
@@ -127,6 +138,15 @@ const SearchPage = () => {
                   </button>
                 ))}
               </div>
+              {tab === null && searchResults && (
+                <TopResult
+                  results={searchResults}
+                  isMobile={isMobile}
+                  onShowAllSongs={() =>
+                    setPicked({ query: queryParam, tab: "songs" })
+                  }
+                />
+              )}
               {visible("artists") && (
                 <ArtistGrid
                   title={t("searchpage.artists")}
@@ -135,7 +155,7 @@ const SearchPage = () => {
                   expanded={tab !== null}
                 />
               )}
-              {visible("songs") && (
+              {visible("songs") && !songsBesideTop && (
                 <SongGrid
                   title={t("searchpage.songs")}
                   songs={songs}

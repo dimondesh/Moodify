@@ -11,6 +11,10 @@ const artistSchema = new mongoose.Schema(
       type: String,
     },
     images: imagesField,
+    coverAccentHex: {
+      type: String,
+      default: null,
+    },
     bio: {
       type: String,
       required: false,

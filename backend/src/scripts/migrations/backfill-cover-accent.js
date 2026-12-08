@@ -3,6 +3,8 @@
  * Compute coverAccentHex (Spotify-style scoring + dark-UI tune) for albums/playlists/songs/users.
  * Run: cd backend && npm run backfill:cover-accent
  * Re-run all after algorithm change: npm run backfill:cover-accent -- --force
+ * Only artists without a colour: npm run backfill:cover-accent -- --artists
+ *   add --dry-run to print the colours without writing them.
  */
 import "dotenv/config";
 import mongoose from "mongoose";
@@ -10,6 +12,7 @@ import { Album } from "../../models/album.model.js";
 import { Song } from "../../models/song.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { User } from "../../models/user.model.js";
+import { Artist } from "../../models/artist.model.js";
 import { getLargeImageUrl } from "../../lib/media/imageVariants.service.js";
 import {
   extractCoverAccentHexFromUrl,
@@ -20,10 +23,31 @@ import { CDN_SYSTEM_PLAYLIST_ACCENT_BY_TYPE } from "../../constants/cdn.js";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const force = process.argv.includes("--force");
 
+const artistsOnly = process.argv.includes("--artists");
+const dryRun = process.argv.includes("--dry-run");
+
 const missingAccentFilter = {};
 
 function entityCoverUrl(entity) {
   return getLargeImageUrl(entity?.images) || entity?.imageUrl || null;
+}
+
+async function backfillArtists() {
+  const filter = force ? {} : { coverAccentHex: null };
+  const artists = await Artist.find(filter).select("name images").lean();
+
+  console.log(`Artists to process: ${artists.length}`);
+  for (const artist of artists) {
+    const hex = await extractCoverAccentHexFromUrl(entityCoverUrl(artist));
+    console.log(`Artist "${artist.name}": ${hex ?? "null"}`);
+    if (!dryRun && hex) {
+      await Artist.updateOne(
+        { _id: artist._id },
+        { $set: { coverAccentHex: hex } },
+      );
+    }
+    await sleep(120);
+  }
 }
 
 async function main() {
@@ -38,7 +62,20 @@ async function main() {
     );
   }
 
+  // The other passes have no dry run: never fall through to them with one.
+  if (dryRun && !artistsOnly) {
+    console.error("--dry-run works only with --artists");
+    process.exit(1);
+  }
+
   await mongoose.connect(process.env.MONGO_URI);
+
+  if (artistsOnly) {
+    await backfillArtists();
+    await mongoose.disconnect();
+    return;
+  }
+  await backfillArtists();
 
   const albumQuery = force ? {} : missingAccentFilter;
   const albums = await Album.find(albumQuery).lean();

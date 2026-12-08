@@ -26,6 +26,7 @@ import {
 } from "../media/activeUploads.service.js";
 import {
   extractCoverAccentHexFromBuffer,
+  extractCoverAccentHexFromUrl,
   isSkippableCoverImageUrl,
 } from "../media/coverAccent.service.js";
 import {
@@ -210,6 +211,7 @@ export const ingestAlbumFromSpotify = async ({
           }
           artist = new Artist({
             name: spotifyArtist.name,
+            coverAccentHex: await extractCoverAccentHexFromUrl(artistImageUrl),
             ...toImageFields(imageUploadResult),
           });
           await artist.save();
@@ -340,6 +342,7 @@ export const ingestAlbumFromSpotify = async ({
           }
           artist = new Artist({
             name: spotifyTrackArtist.name,
+            coverAccentHex: await extractCoverAccentHexFromUrl(artistImageUrl),
             ...toImageFields(imageUploadResult),
           });
           await artist.save();

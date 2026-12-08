@@ -7,7 +7,8 @@ import { searchCatalog } from "../lib/search/searchIndex.service.js";
 
 const SONG_MINIMAL_SELECT =
   "_id title artist albumId images coverAccentHex duration playCount explicit";
-const ARTIST_LIST_SELECT = "_id name images createdAt updatedAt";
+const ARTIST_LIST_SELECT =
+  "_id name images coverAccentHex createdAt updatedAt";
 const ALBUM_LIST_SELECT =
   "_id title artist images coverAccentHex releaseYear type createdAt updatedAt";
 const PLAYLIST_LIST_SELECT =
@@ -250,7 +251,8 @@ export const searchSongs = async (req, res, next) => {
       type: "user",
     }));
 
-    return res.json({ songs, albums, playlists, artists, users });
+    const { top } = result;
+    return res.json({ top, songs, albums, playlists, artists, users });
   } catch (error) {
     next(error);
   }

@@ -9,6 +9,8 @@ import type {
 } from "../types";
 
 export interface SearchResults {
+  /** The single best match, present in `songs`, `albums` or `artists`. */
+  top: { kind: "song" | "album" | "artist"; id: string } | null;
   songs: Song[];
   albums: Album[];
   playlists: Playlist[];
@@ -37,6 +39,7 @@ const CATEGORY_LIMIT = 10;
 export async function fetchSearch(q: string): Promise<SearchResults> {
   const res = await http().get("/search", { params: { q } });
   return {
+    top: res.data.top ?? null,
     songs: res.data.songs || [],
     albums: res.data.albums || [],
     playlists: res.data.playlists || [],

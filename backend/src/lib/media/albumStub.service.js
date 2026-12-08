@@ -15,6 +15,7 @@ import {
 } from "../integrations/spotifyService.js";
 import {
   extractCoverAccentHexFromBuffer,
+  extractCoverAccentHexFromUrl,
   isSkippableCoverImageUrl,
 } from "../media/coverAccent.service.js";
 import {
@@ -60,6 +61,7 @@ const resolveOrCreateArtists = async (spotifyArtists) => {
       }
       artist = new Artist({
         name: spotifyArtist.name,
+        coverAccentHex: await extractCoverAccentHexFromUrl(artistImageUrl),
         ...toImageFields(imageUploadResult),
       });
       await artist.save();

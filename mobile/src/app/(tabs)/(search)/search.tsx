@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { getHubDisplayName, getPlaylistDisplayTitle, playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
 import { getArtistNames } from '@moodify/shared/lib/format';
-import type { Hub, RecentSearchItem, Song } from '@moodify/shared/types';
+import type { Hub, ImageVariant, RecentSearchItem, Song } from '@moodify/shared/types';
 import { useTranslate } from '@/hooks/useTranslate';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
@@ -218,6 +218,53 @@ function RecentSearches() {
   );
 }
 
+/** Large card for the single best match. */
+function TopResult({
+  title,
+  subtitle,
+  note,
+  images,
+  round,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  note?: string;
+  images?: ImageVariant[] | null;
+  round?: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={[styles.heading, styles.topHeading]}>
+        {t('searchpage.topResult')}
+      </Text>
+      <Pressable
+        testID="search-top-result"
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${subtitle}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.top, pressed && styles.pressed]}>
+        <Cover images={images} size={96} rounded={round ? radius.full : radius.md} />
+        <View style={styles.topText}>
+          <Text numberOfLines={2} style={styles.topTitle}>
+            {title}
+          </Text>
+          <Text numberOfLines={1} style={styles.topSubtitle}>
+            {subtitle}
+          </Text>
+          {note ? (
+            <Text numberOfLines={2} style={styles.topNote}>
+              «{note}»
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
 /** What the field offers while typing, before the full results are opened. */
 function Suggestions({ query, onSubmit }: { query: string; onSubmit: () => void }) {
   const { t } = useTranslation();
@@ -284,7 +331,7 @@ function SearchResults({ query }: { query: string }) {
   if (search.isError) {
     return <MessageState message={t('errors.loadingFailed')} onRetry={() => void search.refetch()} />;
   }
-  const { songs, albums, artists, playlists, users } = search.data;
+  const { top, songs, albums, artists, playlists, users } = search.data;
   if (!songs.length && !albums.length && !artists.length && !playlists.length && !users.length) {
     return <MessageState message={t('searchpage.noResults')} />;
   }
@@ -300,6 +347,52 @@ function SearchResults({ query }: { query: string }) {
   const tab = picked && tabs.includes(picked) ? picked : null;
   const shown = <T,>(category: Category, items: T[]) => (tab && tab !== category ? [] : items);
   const expanded = tab !== null;
+
+  const renderTop = () => {
+    if (!top || tab) return null;
+    if (top.kind === 'artist') {
+      const artist = artists.find((a) => a._id === top.id);
+      if (!artist) return null;
+      return (
+        <TopResult
+          title={artist.name}
+          subtitle={t('searchpage.kind.artist')}
+          images={artist.images?.length ? artist.images : DEFAULT_ARTIST_IMAGES}
+          round
+          onPress={() => {
+            add(artist._id, 'Artist');
+            openArtist(artist._id);
+          }}
+        />
+      );
+    }
+    if (top.kind === 'album') {
+      const album = albums.find((a) => a._id === top.id);
+      if (!album) return null;
+      return (
+        <TopResult
+          title={album.title}
+          subtitle={`${t('searchpage.kind.album')} • ${getArtistNames(album.artist)}`}
+          images={album.images}
+          onPress={() => {
+            add(album._id, 'Album');
+            openAlbum(album._id);
+          }}
+        />
+      );
+    }
+    const song = songs.find((s) => s._id === top.id);
+    if (!song) return null;
+    return (
+      <TopResult
+        title={song.title}
+        subtitle={`${t('searchpage.kind.song')} • ${getArtistNames(song.artist)}`}
+        note={song.lyricsMatch}
+        images={song.images}
+        onPress={() => openSong(song)}
+      />
+    );
+  };
 
   return (
     <View>
@@ -324,6 +417,7 @@ function SearchResults({ query }: { query: string }) {
           </Pressable>
         ))}
       </ScrollView>
+      {renderTop()}
       <Results
         title={t('searchpage.artists')}
         items={shown('artists', artists)}
@@ -571,6 +665,19 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.foreground },
   tabText: { ...typography.label, color: colors.foreground },
   tabTextActive: { color: '#000' },
+  topHeading: { marginBottom: spacing.md },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.xl,
+    backgroundColor: colors.card,
+  },
+  topText: { flex: 1, minWidth: 0, gap: 4 },
+  topTitle: { ...typography.heading, color: colors.foreground },
+  topSubtitle: { ...typography.caption, color: colors.mutedForeground },
+  topNote: { ...typography.caption, color: colors.mutedForeground, fontStyle: 'italic' },
   allResults: {
     flexDirection: 'row',
     alignItems: 'center',

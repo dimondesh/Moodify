@@ -6,6 +6,7 @@ export interface ImageVariant {
 export interface Artist {
   _id: string;
   name: string;
+  coverAccentHex?: string | null;
   bio?: string;
   images?: ImageVariant[];
   songs: Song[];

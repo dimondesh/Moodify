@@ -131,6 +131,7 @@
     "newReleases": "Новые релизы для вас"
   },
   "searchpage": {
+    "topResult": "Лучший результат",
     "kind": {"song": "Трек", "album": "Альбом", "artist": "Исполнитель"},
     "allResultsFor": "Все результаты по «{{query}}»",
     "resultsFor": "Результаты поиска по запросу",

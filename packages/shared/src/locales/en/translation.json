@@ -132,6 +132,7 @@
     "newReleases": "New Releases For You"
   },
   "searchpage": {
+    "topResult": "Top result",
     "kind": {"song": "Song", "album": "Album", "artist": "Artist"},
     "allResultsFor": "All results for “{{query}}”",
     "resultsFor": "Search results for",
