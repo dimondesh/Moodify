@@ -30,18 +30,21 @@ export function imageUrls(entity: { images?: ImageVariant[] | null } | null | un
 }
 
 /**
- * What one download consists of. Audio must arrive; instrumentals and covers
- * are best effort.
+ * What one download consists of. Audio must arrive; instrumentals (those
+ * `wantStem` accepts) and covers are best effort.
  */
 export function planAssets(
   item: { images?: ImageVariant[] | null },
   songs: Song[],
+  wantStem: (url: string) => boolean,
 ): { required: string[]; optional: string[] } {
   const required = new Set<string>();
   const optional = new Set<string>(imageUrls(item));
   for (const song of songs) {
     if (isHttp(song.audioUrl)) required.add(song.audioUrl);
-    if (isHttp(song.instrumentalAudioUrl)) optional.add(song.instrumentalAudioUrl);
+    if (isHttp(song.instrumentalAudioUrl) && wantStem(song.instrumentalAudioUrl)) {
+      optional.add(song.instrumentalAudioUrl);
+    }
     imageUrls(song).forEach((url) => optional.add(url));
   }
   required.forEach((url) => optional.delete(url));

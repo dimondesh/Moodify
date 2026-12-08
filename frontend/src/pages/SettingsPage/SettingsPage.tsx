@@ -220,6 +220,10 @@ const SettingsPage: React.FC = () => {
   const { getDownloadedContentSize, clearAllDownloads, clearAppCache } =
     useOfflineStore((s) => s.actions);
   const downloadedItemIds = useOfflineStore((s) => s.downloadedItemIds);
+  const downloadInstrumentals = useOfflineStore((s) => s.downloadInstrumentals);
+  const setDownloadInstrumentals = useOfflineStore(
+    (s) => s.actions.setDownloadInstrumentals,
+  );
   const downloadingItemIds = useOfflineStore((s) => s.downloadingItemIds);
   const [storageUsage, setStorageUsage] = useState({ usage: 0, quota: 0 });
   const [isCalculatingStorage, setIsCalculatingStorage] = useState(false);
@@ -708,6 +712,17 @@ const SettingsPage: React.FC = () => {
           </SettingsSection>
 
           <SettingsSection title={t("settings.downloads")}>
+            <SettingsRow
+              label={t("settings.downloadInstrumentals")}
+              description={t("settings.downloadInstrumentalsDesc")}
+            >
+              <Switch
+                id="download-instrumentals"
+                checked={downloadInstrumentals}
+                onCheckedChange={setDownloadInstrumentals}
+                className="data-[state=checked]:bg-violet-600"
+              />
+            </SettingsRow>
             <SettingsRow label={t("settings.storage")}>
               <Button
                 variant="ghost"

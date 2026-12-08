@@ -196,6 +196,7 @@ const urlsOfStoredItem = async (
     if (song.offlineAssets?.length) {
       song.offlineAssets.forEach((u) => urls.add(u));
     }
+    if (song.instrumentalAudioUrl) urls.add(song.instrumentalAudioUrl);
     bySong.set(song._id, urls);
   }
   return { item: itemUrls, bySong };
@@ -234,6 +235,17 @@ const removeOrphanedOfflineUrls = async (
   }
 };
 
+/** Which of these songs' instrumentals are in the downloads cache. */
+const cachedStems = async (songs: Song[]): Promise<Set<string>> => {
+  const found = new Set<string>();
+  if (!("caches" in window)) return found;
+  const cache = await caches.open(OFFLINE_MEDIA_CACHE);
+  for (const { instrumentalAudioUrl: url } of songs) {
+    if (url && (await cache.match(url, { ignoreVary: true }))) found.add(url);
+  }
+  return found;
+};
+
 const hasPopulatedArtists = (song: Song): boolean => {
   const a: any = (song as any).artist;
   return Array.isArray(a) && a.length > 0 && typeof a[0] === "object" && !!a[0]?.name;
@@ -244,10 +256,15 @@ interface OfflineState {
   downloadedSongIds: Set<string>;
   downloadingItemIds: Set<string>;
   downloadProgress: Map<string, number>;
+  /** Instrumental URLs that are in the downloads cache. */
+  downloadedStemUrls: Set<string>;
+  /** Save a track's instrumental along with it, when it has one. */
+  downloadInstrumentals: boolean;
   isOffline: boolean;
   _hasHydrated: boolean;
   actions: {
     init: () => Promise<void>;
+    setDownloadInstrumentals: (value: boolean) => void;
     checkOnlineStatus: () => Promise<void>;
     isDownloaded: (itemId: string) => boolean;
     isSongDownloaded: (songId: string) => boolean;
@@ -278,10 +295,15 @@ export const useOfflineStore = create<OfflineState>()(
       downloadedSongIds: new Set(),
       downloadingItemIds: new Set(),
       downloadProgress: new Map(),
+      downloadedStemUrls: new Set(),
+      downloadInstrumentals: true,
       isOffline: !navigator.onLine,
       _hasHydrated: false,
 
       actions: {
+        setDownloadInstrumentals: (value) =>
+          set({ downloadInstrumentals: value }),
+
         init: async () => {
           const userId = useAuthStore.getState().user?.id;
           const isCurrentlyOffline = !navigator.onLine;
@@ -333,7 +355,11 @@ export const useOfflineStore = create<OfflineState>()(
           }
 
           if (!userId) {
-            set({ downloadedItemIds: new Set(), downloadedSongIds: new Set() });
+            set({
+              downloadedItemIds: new Set(),
+              downloadedSongIds: new Set(),
+              downloadedStemUrls: new Set(),
+            });
             return;
           }
 
@@ -356,6 +382,9 @@ export const useOfflineStore = create<OfflineState>()(
             downloadedItemIds: new Set(allItemKeys),
             downloadedSongIds: new Set(allSongKeys),
           });
+          void cachedStems(songs).then((stems) =>
+            set({ downloadedStemUrls: stems }),
+          );
 
           if (isCurrentlyOffline) {
             console.log("[Offline Startup] Forcing data fetch from IndexedDB.");
@@ -654,9 +683,22 @@ export const useOfflineStore = create<OfflineState>()(
               song.offlineAssets!.forEach((u) => requiredUrls.add(u));
               collectImageUrls(song).forEach((u) => optionalUrls.add(u));
             }
+            const cache = await caches.open(OFFLINE_MEDIA_CACHE);
+            // Instrumentals are best effort; one already cached stays.
+            const stemUrls: string[] = [];
+            for (const song of resolvedSongs) {
+              const url = song.instrumentalAudioUrl;
+              if (
+                url &&
+                (get().downloadInstrumentals ||
+                  (await cache.match(url, { ignoreVary: true })))
+              ) {
+                stemUrls.push(url);
+                optionalUrls.add(url);
+              }
+            }
             requiredUrls.forEach((u) => optionalUrls.delete(u));
 
-            const cache = await caches.open(OFFLINE_MEDIA_CACHE);
             const allUrls = [
               ...Array.from(requiredUrls).map((url) => ({ url, required: true })),
               ...Array.from(optionalUrls).map((url) => ({ url, required: false })),
@@ -713,8 +755,15 @@ export const useOfflineStore = create<OfflineState>()(
               await saveUserItem("songs", { ...song, userId });
             }
 
+            const stems = await cachedStems(
+              resolvedSongs.filter(
+                (s) => s.instrumentalAudioUrl && stemUrls.includes(s.instrumentalAudioUrl),
+              ),
+            );
+
             succeeded = true;
             set((state) => ({
+              downloadedStemUrls: new Set([...state.downloadedStemUrls, ...stems]),
               downloadedItemIds: new Set(state.downloadedItemIds).add(itemId),
               downloadedSongIds: new Set([
                 ...state.downloadedSongIds,
@@ -838,6 +887,9 @@ export const useOfflineStore = create<OfflineState>()(
               return {
                 downloadedItemIds: newDownloaded,
                 downloadedSongIds: newDownloadedSongs,
+                downloadedStemUrls: new Set(
+                  [...state.downloadedStemUrls].filter((u) => !urlsToDelete.has(u)),
+                ),
               };
             });
 
@@ -934,6 +986,7 @@ export const useOfflineStore = create<OfflineState>()(
               downloadedItemIds: new Set(),
               downloadingItemIds: new Set(),
               downloadedSongIds: new Set(),
+              downloadedStemUrls: new Set(),
               downloadProgress: new Map(),
             });
 
@@ -1018,6 +1071,8 @@ export const useOfflineStore = create<OfflineState>()(
       partialize: (state) => ({
         downloadedItemIds: state.downloadedItemIds,
         downloadedSongIds: state.downloadedSongIds,
+        downloadedStemUrls: state.downloadedStemUrls,
+        downloadInstrumentals: state.downloadInstrumentals,
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {

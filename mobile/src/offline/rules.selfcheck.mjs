@@ -16,12 +16,14 @@ const images = [{ size: 64, url: 'https://cdn.test/c64.webp' }, { size: 300, url
 assert.deepEqual(imageUrls({ images }), ['https://cdn.test/c64.webp']);
 assert.deepEqual(imageUrls(undefined), []);
 
-const plan = planAssets({ images }, [
+const songs = [
   { _id: '1', audioUrl: a, instrumentalAudioUrl: 'https://cdn.test/i.m4a', images },
   { _id: '2', audioUrl: a, instrumentalAudioUrl: null },
-]);
+];
+const plan = planAssets({ images }, songs, () => true);
 assert.deepEqual(plan.required, [a]);
 assert.deepEqual(plan.optional, ['https://cdn.test/c64.webp', 'https://cdn.test/i.m4a']);
+assert.deepEqual(planAssets({ images }, songs, () => false).optional, ['https://cdn.test/c64.webp']);
 
 assert.equal(blockedBy({ offline: true, expensive: false, wifiOnly: false }), 'network');
 assert.equal(blockedBy({ offline: false, expensive: true, wifiOnly: true }), 'wifi');

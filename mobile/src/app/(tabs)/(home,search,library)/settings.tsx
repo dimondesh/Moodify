@@ -11,7 +11,12 @@ import { StackHeader } from '@/components/StackHeader';
 import { TextField } from '@/components/TextField';
 import { deleteAccount, setAnonymous, setLanguage, setShowRecentArtists } from '@/lib/account';
 import { freeBytes } from '@/offline/db';
-import { clearAllDownloads, setWifiOnly, useOfflineStore } from '@/offline/useOfflineStore';
+import {
+  clearAllDownloads,
+  setDownloadInstrumentals,
+  setWifiOnly,
+  useOfflineStore,
+} from '@/offline/useOfflineStore';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -105,6 +110,7 @@ function Downloads() {
   const wifiOnly = useOfflineStore((s) => s.wifiOnly);
   const count = useOfflineStore((s) => s.downloadedItemIds.size + Object.keys(s.jobs).length);
   const used = useOfflineStore((s) => s.usedBytes);
+  const instrumentals = useOfflineStore((s) => s.downloadInstrumentals);
 
   const confirmClear = () =>
     Alert.alert(t('settings.clearAllDownloads'), t('settings.clearLabel'), [
@@ -127,6 +133,13 @@ function Downloads() {
         description={t('mobile.wifiOnlyDesc')}
         value={wifiOnly}
         onChange={setWifiOnly}
+      />
+      <SwitchRow
+        testID="settings-download-instrumentals"
+        label={t('settings.downloadInstrumentals')}
+        description={t('settings.downloadInstrumentalsDesc')}
+        value={instrumentals}
+        onChange={setDownloadInstrumentals}
       />
       <Row
         label={t('settings.downloadedContent')}

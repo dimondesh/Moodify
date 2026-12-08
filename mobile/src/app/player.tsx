@@ -25,6 +25,9 @@ import { openArtist } from '@/lib/navigation';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
+import { localPath } from '@/offline/db';
+import { useNetworkStore } from '@/offline/network';
+import { useOfflineStore } from '@/offline/useOfflineStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -111,6 +114,11 @@ export default function PlayerScreen() {
   const context = usePlayerStore((s) => s.currentPlaybackContext);
   const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
   const isInstrumentalLoading = usePlayerStore((s) => s.isInstrumentalLoading);
+  const offline = useNetworkStore((s) => s.isOffline);
+  const stemUrl = usePlayerStore((s) => s.currentSong?.instrumentalAudioUrl);
+  // Offline only a downloaded instrumental can play.
+  const stemOnDisk = useOfflineStore(() => Boolean(stemUrl && localPath(stemUrl)));
+  const stemBlocked = offline && !stemOnDisk;
   const { togglePlay, playNext, playPrevious, toggleShuffle, toggleInstrumental } =
     usePlayerStore.getState();
   const controls = usePlayerControlsState();
@@ -262,9 +270,18 @@ export default function PlayerScreen() {
               testID="player-instrumental"
               accessibilityRole="button"
               accessibilityLabel={t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
-              accessibilityState={{ selected: instrumentalMode, busy: isInstrumentalLoading }}
+              accessibilityState={{
+                selected: instrumentalMode && !stemBlocked,
+                busy: isInstrumentalLoading,
+                disabled: stemBlocked,
+              }}
+              disabled={stemBlocked}
               onPress={() => void toggleInstrumental()}
-              style={({ pressed }) => [styles.chip, instrumentalMode && styles.chipActive, pressed && styles.dimmed]}>
+              style={({ pressed }) => [
+                styles.chip,
+                instrumentalMode && !stemBlocked && styles.chipActive,
+                (pressed || stemBlocked) && styles.dimmed,
+              ]}>
               {isInstrumentalLoading ? (
                 <ActivityIndicator size="small" color={colors.foreground} />
               ) : (

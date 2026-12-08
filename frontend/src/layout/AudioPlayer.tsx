@@ -274,9 +274,15 @@ const AudioPlayer = () => {
     }
 
     // Prefer instrumental whenever mode is on and URL exists (including track skips).
-    // Offline: instrumentals aren't downloaded, always play the original.
+    // Offline only a downloaded instrumental can play, else the original.
+    const stemDownloaded = Boolean(
+      instrumentalAudioUrl &&
+        useOfflineStore.getState().downloadedStemUrls.has(instrumentalAudioUrl),
+    );
     const useInstrumental =
-      !isOffline && instrumentalMode && Boolean(instrumentalAudioUrl);
+      instrumentalMode &&
+      Boolean(instrumentalAudioUrl) &&
+      (!isOffline || stemDownloaded);
     const m4aUrl = useInstrumental ? instrumentalAudioUrl : audioUrl;
 
     if (!songId || !m4aUrl) {
@@ -349,8 +355,8 @@ const AudioPlayer = () => {
       loadPlainSrc(m4aUrl);
     };
 
-    // Instrumentals are never downloaded: straight to the network.
-    if (useInstrumental) {
+    // An instrumental that was not downloaded: straight to the network.
+    if (useInstrumental && !stemDownloaded) {
       loadNetworkM4a();
       return;
     }

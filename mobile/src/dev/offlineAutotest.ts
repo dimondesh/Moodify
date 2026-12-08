@@ -21,6 +21,7 @@ import {
   downloadItem,
   refreshIfChanged,
   removeDownload,
+  setDownloadInstrumentals,
   useOfflineStore,
 } from '@/offline/useOfflineStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -66,6 +67,8 @@ export async function runOfflineAutotest(runId: string, keep: boolean) {
     const main = albums.find((a) => a.songs.length >= 2) ?? albums[0];
     const [other, third] = albums.filter((a) => a !== main);
     const before = offline().usedBytes;
+
+    setDownloadInstrumentals(true);
 
     // --- download ---
     downloadItem(main._id, 'albums', main.title);
@@ -155,6 +158,33 @@ export async function runOfflineAutotest(runId: string, keep: boolean) {
     removeDownload(third._id);
     report('remove', !offline().downloadedItemIds.has(third._id) && offline().usedBytes === size);
 
+    // --- instrumentals off ---
+    // The first album is the one with an instrumental: download it anew.
+    removeDownload(main._id);
+    setDownloadInstrumentals(false);
+    downloadItem(main._id, 'albums', main.title);
+    created.push(main._id);
+    await waitFor(() => idle(main._id), 180_000);
+    const bare = offline().items.find((i) => i._id === main._id);
+    const stems = bare?.songs.filter((s) => s.instrumentalAudioUrl) ?? [];
+    report(
+      'setting off: no instrumentals',
+      stems.length > 0 && stems.every((s) => !hasFile(s.instrumentalAudioUrl!)),
+      `${stems.length} stems on the server`,
+    );
+    if (bare && stems.length) {
+      forceOffline(true);
+      await player().playAlbum(bare.songs, bare.songs.indexOf(stems[0]));
+      await waitFor(() => engine.snapshot().position > 1, 8000);
+      await player().toggleInstrumental();
+      report('setting off: no instrumental offline', !player().instrumentalMode);
+      player().clearQueue();
+      forceOffline(false);
+      await sleep(4000);
+    }
+    removeDownload(main._id);
+    setDownloadInstrumentals(true);
+
     // --- downloaded playlist follows the server ---
     playlistId = await quickCreatePlaylist();
     if (!playlistId) throw new Error('no playlist');
@@ -173,6 +203,7 @@ export async function runOfflineAutotest(runId: string, keep: boolean) {
     report('error', false, String(e));
   } finally {
     forceOffline(false);
+    setDownloadInstrumentals(true);
     if (playlistId) await deletePlaylist(playlistId, () => {});
     player().clearQueue();
     if (!keep) created.forEach((id) => removeDownload(id));

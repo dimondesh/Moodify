@@ -160,6 +160,8 @@
     "notFound": "Хаб не найден."
   },
   "settings": {
+    "downloadInstrumentals": "Скачивать инструменталы",
+    "downloadInstrumentalsDesc": "Вместе с треком сохраняется его инструментал, если он есть. Действует на новые загрузки.",
     "title": "Настройки",
     "language": "Язык интерфейса",
     "privacy": {

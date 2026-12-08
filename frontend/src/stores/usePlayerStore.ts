@@ -74,6 +74,13 @@ export const usePlayerStore = create<PlayerStore>()(
         if (!userId) return null;
         return (await getUserItem("songs", songId, userId)) ?? null;
       },
+      isInstrumentalDownloaded: (song) =>
+        Boolean(
+          song.instrumentalAudioUrl &&
+            useOfflineStore
+              .getState()
+              .downloadedStemUrls.has(song.instrumentalAudioUrl),
+        ),
       unlockAudio: unlockAudioElement,
       onPlaybackIntent: (playing) => {
         if (playing) silentAudioService.play();

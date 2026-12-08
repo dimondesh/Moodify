@@ -396,6 +396,15 @@ const PlaybackControls = () => {
   const isOffline = useOfflineStore((s) => s.isOffline);
 
   const currentSong = usePlayerStore((s) => s.currentSong);
+  // Offline only a downloaded instrumental can play.
+  const stemBlocked = useOfflineStore(
+    (s) =>
+      s.isOffline &&
+      !(
+        currentSong?.instrumentalAudioUrl &&
+        s.downloadedStemUrls.has(currentSong.instrumentalAudioUrl)
+      ),
+  );
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const playNext = usePlayerStore((s) => s.playNext);
@@ -974,15 +983,15 @@ const PlaybackControls = () => {
                             size="icon"
                             variant="ghost"
                             className={`hover:text-white ${
-                              instrumentalMode
+                              instrumentalMode && !stemBlocked
                                 ? "text-violet-500"
                                 : "text-zinc-400"
-                            } ${!user || isOffline ? "opacity-50 cursor-not-allowed" : ""}`}
+                            } ${!user || stemBlocked ? "opacity-50 cursor-not-allowed" : ""}`}
                             disabled={
-                  !currentSong || !user || isInstrumentalLoading || isOffline
+                  !currentSong || !user || isInstrumentalLoading || stemBlocked
                 }
                             title={
-                              isOffline
+                              stemBlocked
                                 ? t("offline.unavailable")
                                 : !user
                                 ? t("auth.loginRequired")
@@ -1218,13 +1227,13 @@ const PlaybackControls = () => {
                 size="icon"
                 variant="ghost"
                 className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
-                  instrumentalMode ? "text-[#8b5cf6]" : "text-gray-400"
-                } ${!user || isOffline ? "opacity-50 cursor-not-allowed" : ""}`}
+                  instrumentalMode && !stemBlocked ? "text-[#8b5cf6]" : "text-gray-400"
+                } ${!user || stemBlocked ? "opacity-50 cursor-not-allowed" : ""}`}
                 disabled={
-                  !currentSong || !user || isInstrumentalLoading || isOffline
+                  !currentSong || !user || isInstrumentalLoading || stemBlocked
                 }
                 title={
-                  isOffline
+                  stemBlocked
                     ? t("offline.unavailable")
                     : !user
                     ? t("auth.loginRequired")

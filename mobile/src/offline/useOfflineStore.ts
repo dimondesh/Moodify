@@ -17,6 +17,7 @@ import { useNetworkStore } from './network';
 import { blockedBy, planAssets, playlistChanged } from './rules';
 
 const WIFI_ONLY_KEY = 'moodify-download-wifi-only';
+const STEMS_KEY = 'moodify-download-instrumentals';
 const PARALLEL_FILES = 3;
 const FILE_RETRIES = 4;
 const RESUME_MS = 10_000;
@@ -38,6 +39,7 @@ interface OfflineState {
   usedBytes: number;
   jobs: Record<string, DownloadJob>;
   wifiOnly: boolean;
+  downloadInstrumentals: boolean;
 }
 
 export const useOfflineStore = create<OfflineState>()(() => ({
@@ -48,6 +50,7 @@ export const useOfflineStore = create<OfflineState>()(() => ({
   usedBytes: 0,
   jobs: {},
   wifiOnly: kvStorage.getItem(WIFI_ONLY_KEY) !== 'false',
+  downloadInstrumentals: kvStorage.getItem(STEMS_KEY) !== 'false',
 }));
 
 const get = useOfflineStore.getState;
@@ -98,6 +101,11 @@ export function setWifiOnly(wifiOnly: boolean) {
   kvStorage.setItem(WIFI_ONLY_KEY, String(wifiOnly));
   set({ wifiOnly });
   onConditionsChanged();
+}
+
+export function setDownloadInstrumentals(downloadInstrumentals: boolean) {
+  kvStorage.setItem(STEMS_KEY, String(downloadInstrumentals));
+  set({ downloadInstrumentals });
 }
 
 /** Pause the running download when it may no longer run, or start the next. */
@@ -202,7 +210,12 @@ async function run(userId: string, id: string, type: ItemType, signal: AbortSign
   });
   if (signal.aborted) throw new Error('aborted');
 
-  const { required, optional } = planAssets(entity, songs);
+  const { required, optional } = planAssets(
+    entity,
+    songs,
+    // A stem already on disk stays even with the setting off.
+    (url) => get().downloadInstrumentals || db.hasFile(url),
+  );
   const assets = [...required, ...optional];
   db.claimFiles(userId, id, assets);
 

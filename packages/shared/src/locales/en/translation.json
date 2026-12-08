@@ -161,6 +161,8 @@
     "notFound": "Hub not found."
   },
   "settings": {
+    "downloadInstrumentals": "Download instrumentals",
+    "downloadInstrumentalsDesc": "Downloads also save the instrumental version of tracks that have one. Applies to new downloads.",
     "title": "Settings",
     "language": "Interface Language",
     "privacy": {
