@@ -4,5 +4,12 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5002
 /** Bunny pull zone with the system covers (same value as the web's VITE_BUNNY_PULL_ZONE_HOSTNAME). */
 export const CDN_HOSTNAME = process.env.EXPO_PUBLIC_CDN_HOSTNAME ?? 'moodify-private.b-cdn.net';
 
+/**
+ * OAuth client IDs (public, not secrets). iOS: the app's own client; web: the
+ * same value as the web's VITE_GOOGLE_CLIENT_ID.
+ */
+export const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
+export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
+
 /** Socket.IO is served by the API process, at the root of the same origin. */
 export const SOCKET_URL = process.env.EXPO_PUBLIC_SOCKET_URL ?? API_URL.replace(/\/api\/?$/, '');

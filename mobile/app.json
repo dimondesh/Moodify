@@ -57,6 +57,12 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.1045637765876-d0datf6v08dcmq602dmoo8m5pd1lr0pl"
+        }
       ]
     ],
     "experiments": {

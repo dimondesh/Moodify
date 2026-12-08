@@ -46,6 +46,12 @@ export async function completeGoogleAccessToken(accessToken: string) {
   return response.data;
 }
 
+/** Native apps (the web has an access token instead). */
+export async function completeGoogleIdToken(idToken: string) {
+  const response = await http().post("/auth/google", { idToken });
+  return response.data;
+}
+
 export async function checkAuthEmail(email: string) {
   const response = await http().post("/auth/check-email", {
     email: email.trim().toLowerCase(),

@@ -3,21 +3,16 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button';
-import { Icon, icons } from '@/components/Icon';
+import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
+import { PasswordRules } from '@/components/PasswordRules';
 import { StackHeader } from '@/components/StackHeader';
 import { TextField } from '@/components/TextField';
 import { changePassword } from '@/lib/account';
+import { isStrongPassword } from '@/lib/password';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { colors, spacing, typography } from '@/theme';
-
-/** The server's rules (web: ChangePasswordPage). */
-const RULES = [
-  { key: 'auth.ruleLength', test: (p: string) => p.length >= 8 },
-  { key: 'auth.ruleUppercase', test: (p: string) => /[A-ZА-ЯЁІЇЄ]/.test(p) },
-  { key: 'auth.ruleNumber', test: (p: string) => /[0-9]/.test(p) },
-];
 
 export default function ChangePasswordScreen() {
   const { t } = useTranslation();
@@ -31,7 +26,7 @@ export default function ChangePasswordScreen() {
 
   if (user && user.hasPassword === false) return <Redirect href="/settings" />;
 
-  const valid = RULES.every((rule) => rule.test(newPassword));
+  const valid = isStrongPassword(newPassword);
 
   const submit = async () => {
     setError('');
@@ -101,21 +96,7 @@ export default function ChangePasswordScreen() {
         {field('old-password', t('settings.oldPassword'), oldPassword, setOldPassword, true)}
         {field('new-password', t('settings.newPassword'), newPassword, setNewPassword)}
         {field('confirm-password', t('settings.confirmPassword'), confirmPassword, setConfirmPassword)}
-        <View style={styles.rules}>
-          {RULES.map((rule) => {
-            const ok = rule.test(newPassword);
-            return (
-              <View key={rule.key} style={styles.rule}>
-                <Icon
-                  name={ok ? icons.check : icons.close}
-                  size={14}
-                  color={ok ? '#22c55e' : colors.mutedForeground}
-                />
-                <Text style={[styles.hint, ok && styles.ok]}>{t(rule.key)}</Text>
-              </View>
-            );
-          })}
-        </View>
+        <PasswordRules password={newPassword} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Button
           testID="update-password"
@@ -134,8 +115,5 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   intro: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   hint: { ...typography.caption, color: colors.mutedForeground, flexShrink: 1 },
-  rules: { gap: spacing.sm },
-  rule: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  ok: { color: colors.foreground },
   error: { ...typography.caption, color: colors.destructive },
 });

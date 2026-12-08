@@ -21,6 +21,10 @@ import {
   toImageFields,
   uploadImageVariantsFromSource,
 } from "../lib/media/imageVariants.service.js";
+import {
+  fetchGoogleProfile,
+  verifyGoogleIdToken,
+} from "../lib/integrations/googleAuth.service.js";
 
 const BCRYPT_ROUNDS = 12;
 const CODE_EXPIRY_MS = 15 * 60 * 1000;
@@ -310,19 +314,19 @@ export const login = async (req, res) => {
 
 export const googleAuth = async (req, res) => {
   try {
-    const { accessToken } = req.body;
-    if (!accessToken || typeof accessToken !== "string") {
-      return res.status(400).json({ error: "Google access token is required" });
+    const { accessToken, idToken } = req.body;
+    const token = idToken || accessToken;
+    if (!token || typeof token !== "string") {
+      return res.status(400).json({ error: "Google token is required" });
     }
 
-    const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!profileRes.ok) {
+    const payload = idToken
+      ? await verifyGoogleIdToken(idToken)
+      : await fetchGoogleProfile(accessToken);
+    if (!payload) {
       return res.status(401).json({ error: "Invalid Google token" });
     }
 
-    const payload = await profileRes.json();
     const googleId = payload.sub;
     const email = (payload.email || "").toLowerCase();
     if (!googleId || !email) {
