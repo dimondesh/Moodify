@@ -103,17 +103,11 @@ const HubDetailsPage = () => {
     );
   }
 
-  const heroGradient = `linear-gradient(
-    to bottom,
-    ${hub.accentColor} 0%,
-    ${hub.accentColor} 12%,
-    color-mix(in srgb, ${hub.accentColor} 82%, #121212) 28%,
-    color-mix(in srgb, ${hub.accentColor} 58%, #121212) 45%,
-    color-mix(in srgb, ${hub.accentColor} 36%, #121212) 62%,
-    color-mix(in srgb, ${hub.accentColor} 18%, #121212) 78%,
-    color-mix(in srgb, ${hub.accentColor} 6%, #121212) 90%,
-    #121212 100%
-  )`;
+  // Eased falloff: a linear fade shows a visible edge where the color ends.
+  const fade = [100, 97, 90, 78, 63, 47, 32, 19, 9, 3, 0].map(
+    (mix, i) => `color-mix(in srgb, ${hub.accentColor} ${mix}%, #121212) ${i * 10}%`,
+  );
+  const heroGradient = `linear-gradient(to bottom, ${fade.join(", ")})`;
 
   return (
     <>
@@ -122,7 +116,7 @@ const HubDetailsPage = () => {
       </Helmet>
       <div className="relative min-h-screen pb-40 lg:pb-0 bg-[#121212]">
         <div
-          className="absolute inset-x-0 top-0 h-[52vh] min-h-[400px] max-h-[580px] pointer-events-none"
+          className="absolute inset-x-0 top-0 h-[70vh] min-h-[520px] max-h-[760px] pointer-events-none"
           aria-hidden="true"
           style={{ background: heroGradient }}
         />
