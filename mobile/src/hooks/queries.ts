@@ -134,7 +134,10 @@ export function useAlbumInLibrary(albumId: string) {
   const { data } = useLibrarySummary();
   const mutation = useMutation({
     mutationFn: () => toggleAlbumInLibrary(albumId),
-    onSuccess: refreshLibrary,
+    onSuccess: () => {
+      tap();
+      return refreshLibrary();
+    },
     onError: () => toast.error(i18n.t('errors.toggleAlbumError')),
   });
   return {
@@ -142,7 +145,6 @@ export function useAlbumInLibrary(albumId: string) {
     isPending: mutation.isPending,
     toggle: () => {
       if (mutation.isPending) return;
-      tap();
       mutation.mutate();
     },
   };
@@ -152,11 +154,13 @@ export function usePlaylistInLibrary(playlistId: string) {
   const { data } = useLibrarySummary();
   const mutation = useMutation({
     mutationFn: () => togglePlaylistInLibrary(playlistId),
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: () => {
+      tap();
+      return Promise.all([
         refreshLibrary(),
         queryClient.invalidateQueries({ queryKey: queryKeys.playlists.my }),
-      ]),
+      ]);
+    },
     onError: () => toast.error(i18n.t('common.failedToUpdateLibrary')),
   });
   return {
@@ -164,7 +168,6 @@ export function usePlaylistInLibrary(playlistId: string) {
     isPending: mutation.isPending,
     toggle: () => {
       if (mutation.isPending) return;
-      tap();
       mutation.mutate();
     },
   };
@@ -174,7 +177,10 @@ export function useArtistFollow(artistId: string) {
   const { data } = useLibrarySummary();
   const mutation = useMutation({
     mutationFn: () => toggleArtistFollow(artistId),
-    onSuccess: refreshLibrary,
+    onSuccess: () => {
+      tap();
+      return refreshLibrary();
+    },
     onError: () => toast.error(i18n.t('common.failedToChangeFollowStatus')),
   });
   return {
@@ -182,7 +188,6 @@ export function useArtistFollow(artistId: string) {
     isPending: mutation.isPending,
     toggle: () => {
       if (mutation.isPending) return;
-      tap();
       mutation.mutate();
     },
   };

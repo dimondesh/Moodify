@@ -57,9 +57,10 @@ export function useSongLike(songId: string | undefined) {
   const liked = findLikedPlaylist(playlists);
   const isLiked = Boolean(songId && liked && isSongInPlaylist(liked, songId));
   const mutation = useMutation({
-    mutationFn: (id: string) => toggleSongLikeApi(id),
-    onSuccess: async (res) => {
-      toast.show(i18n.t(isLiked ? 'player.removedFromLiked' : 'player.addedToLiked'));
+    mutationFn: ({ id }: { id: string; next: boolean }) => toggleSongLikeApi(id),
+    onSuccess: async (res, { next }) => {
+      tap();
+      toast.show(i18n.t(next ? 'player.addedToLiked' : 'player.removedFromLiked'));
       await queryClient.invalidateQueries({ queryKey: queryKeys.playlists.my });
       if (res.playlistId) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.playlists.detail(res.playlistId) });
@@ -69,11 +70,12 @@ export function useSongLike(songId: string | undefined) {
   });
   return {
     isLiked,
+    /** What the user asked for, while the request is still on its way. */
+    shownLiked: mutation.isPending ? mutation.variables.next : isLiked,
     isPending: mutation.isPending,
     toggle: () => {
       if (!songId || mutation.isPending) return;
-      tap();
-      mutation.mutate(songId);
+      mutation.mutate({ id: songId, next: !isLiked });
     },
   };
 }

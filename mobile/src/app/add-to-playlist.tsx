@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -34,13 +34,16 @@ const refreshPlaylists = (playlistId?: string) =>
       : null,
   ]);
 
-function Check({ checked }: { checked: boolean }) {
+function Check({ checked, onPress }: { checked: boolean; onPress: () => void }) {
   return (
-    <Icon
-      name={checked ? icons.checkCircle : icons.circle}
-      size={24}
-      color={checked ? colors.primary : colors.mutedForeground}
-    />
+    // The row's own press stops short of `right`; screen readers use the row.
+    <Pressable accessible={false} hitSlop={10} onPress={onPress}>
+      <Icon
+        name={checked ? icons.checkCircle : icons.circle}
+        size={24}
+        color={checked ? colors.primary : colors.mutedForeground}
+      />
+    </Pressable>
   );
 }
 
@@ -54,11 +57,11 @@ function AddToPlaylist({ song }: { song: Song }) {
   const [creating, setCreating] = useState(false);
 
   const toggle = async (playlistId: string, wasIn: boolean) => {
-    tap();
     setOverrides((o) => ({ ...o, [playlistId]: !wasIn }));
     try {
       if (wasIn) await removeSongFromPlaylistApi(playlistId, song._id);
       else await addSongToPlaylistApi(playlistId, song._id);
+      tap();
       await refreshPlaylists(playlistId);
     } catch {
       setOverrides((o) => ({ ...o, [playlistId]: wasIn }));
@@ -70,6 +73,7 @@ function AddToPlaylist({ song }: { song: Song }) {
     setCreating(true);
     try {
       await createPlaylistFromSong(song._id, song.title);
+      tap();
       await refreshPlaylists();
       toast.show(t('mobile.playlistCreated', { title: song.title }));
       router.back();
@@ -105,7 +109,7 @@ function AddToPlaylist({ song }: { song: Song }) {
               subtitle={t('sidebar.subtitle.playlist')}
               images={LIKED_PLAYLIST_IMAGES}
               onPress={like.toggle}
-              right={<Check checked={like.isLiked} />}
+              right={<Check checked={like.shownLiked} onPress={like.toggle} />}
             />
           </>
         }
@@ -117,7 +121,7 @@ function AddToPlaylist({ song }: { song: Song }) {
               subtitle={`${item.songs.length} ${t('sidebar.subtitle.songs')}`}
               images={item.images}
               onPress={() => void toggle(item._id, isIn)}
-              right={<Check checked={isIn} />}
+              right={<Check checked={isIn} onPress={() => void toggle(item._id, isIn)} />}
             />
           );
         }}
