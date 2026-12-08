@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
+import { FriendsActivity } from '@/components/FriendsActivity';
 import { Icon, icons, type IconName } from '@/components/Icon';
 import { openUser } from '@/lib/navigation';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -72,9 +73,12 @@ export function AccountMenu() {
         onPress={openProfile}
         style={({ pressed }) => [styles.header, pressed && styles.pressed]}>
         <Avatar images={user?.images} size={56} />
-        <Text numberOfLines={2} style={styles.name}>
-          {user?.fullName}
-        </Text>
+        <View style={styles.titles}>
+          <Text numberOfLines={2} style={styles.name}>
+            {user?.fullName}
+          </Text>
+          <Text style={styles.hint}>{t('mobile.viewProfile')}</Text>
+        </View>
       </Pressable>
       <Item
         testID="menu-chat"
@@ -84,24 +88,12 @@ export function AccountMenu() {
         onPress={() => go('/chat')}
       />
       <Item
-        testID="menu-friends"
-        icon={icons.friends}
-        label={t('friendsActivity.title')}
-        onPress={() => go('/friends')}
-      />
-      <Item
-        testID="menu-profile"
-        icon={icons.artist}
-        label={t('topbar.profile')}
-        onPress={openProfile}
-      />
-      <Item
         testID="menu-settings"
         icon={icons.settings}
         label={t('topbar.settings')}
         onPress={() => go('/settings')}
       />
-      <View style={styles.spacer} />
+      <FriendsActivity />
       <Item
         testID="menu-logout"
         icon={icons.logout}
@@ -115,7 +107,6 @@ export function AccountMenu() {
 
 const styles = StyleSheet.create({
   menu: { flex: 1, paddingHorizontal: spacing.lg },
-  spacer: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -125,7 +116,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  name: { ...typography.heading, fontSize: 18, color: colors.foreground, flex: 1 },
+  titles: { flex: 1, gap: 2 },
+  name: { ...typography.heading, fontSize: 18, color: colors.foreground },
+  hint: { ...typography.caption, color: colors.mutedForeground },
   item: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   label: { ...typography.body, color: colors.foreground, flex: 1 },
   destructive: { color: colors.destructive },

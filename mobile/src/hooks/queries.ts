@@ -31,6 +31,7 @@ import {
   removeRecentSearch,
 } from '@moodify/shared/api/search';
 import { queryKeys } from '@moodify/shared/queryKeys';
+import { tap } from '@/lib/haptics';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -139,7 +140,9 @@ export function useAlbumInLibrary(albumId: string) {
     inLibrary: Boolean(data?.albums.some((a) => a._id === albumId)),
     isPending: mutation.isPending,
     toggle: () => {
-      if (!mutation.isPending) mutation.mutate();
+      if (mutation.isPending) return;
+      tap();
+      mutation.mutate();
     },
   };
 }
@@ -159,7 +162,9 @@ export function usePlaylistInLibrary(playlistId: string) {
     inLibrary: Boolean(data?.playlists.some((p) => p._id === playlistId)),
     isPending: mutation.isPending,
     toggle: () => {
-      if (!mutation.isPending) mutation.mutate();
+      if (mutation.isPending) return;
+      tap();
+      mutation.mutate();
     },
   };
 }
@@ -175,7 +180,9 @@ export function useArtistFollow(artistId: string) {
     isFollowed: Boolean(data?.followedArtists.some((a) => a._id === artistId)),
     isPending: mutation.isPending,
     toggle: () => {
-      if (!mutation.isPending) mutation.mutate();
+      if (mutation.isPending) return;
+      tap();
+      mutation.mutate();
     },
   };
 }
@@ -250,7 +257,9 @@ export function useUserFollow(userId: string) {
   return {
     isPending: mutation.isPending,
     toggle: () => {
-      if (!mutation.isPending) mutation.mutate();
+      if (mutation.isPending) return;
+      tap();
+      mutation.mutate();
     },
   };
 }

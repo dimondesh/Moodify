@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useTranslation } from 'react-i18next';
 import type { HomeSectionId } from '@moodify/shared/api/home';
 import type { Album, DisplayItem, Song } from '@moodify/shared/types';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { Cover } from '@/components/Cover';
 import { EntityCarousel } from '@/components/EntityCarousel';
 import { OfflineState } from '@/components/OfflineState';
@@ -76,6 +77,7 @@ function FeaturedGrid({ songs }: { songs: Song[] }) {
 export default function HomeScreen() {
   const { t } = useTranslation();
   const home = useHomeBootstrap();
+  const pull = usePullRefresh(home.refetch);
   const offline = useNetworkStore((s) => s.isOffline);
   const sections = useMemo(
     () => (home.data?.sections ?? []).filter((s) => s.items.length > 0),
@@ -116,8 +118,7 @@ export default function HomeScreen() {
           refreshControl={
             <RefreshControl
               tintColor={colors.mutedForeground}
-              refreshing={home.isRefetching}
-              onRefresh={() => void home.refetch()}
+              {...pull}
             />
           }>
           {home.isError && sections.length === 0 ? (
@@ -154,9 +155,9 @@ const styles = StyleSheet.create({
     paddingRight: spacing.sm,
     borderRadius: radius.md,
     overflow: 'hidden',
-    backgroundColor: colors.secondary,
+    backgroundColor: colors.surface,
   },
-  tileActive: { backgroundColor: 'rgba(139,92,246,0.2)' },
+  tileActive: { backgroundColor: colors.primaryTint },
   tileTitle: { ...typography.label, fontSize: 13, color: colors.foreground, flex: 1 },
   current: { color: colors.primary },
   pressed: { opacity: 0.6 },

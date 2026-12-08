@@ -15,7 +15,15 @@ export const colors = {
   border: '#2a2a2a',
   input: '#2a2a2a',
   ring: '#8b5cf6',
+  /** bg-primary/20: the current row and tile. */
+  primaryTint: 'rgba(139,92,246,0.2)',
+  /** bg-zinc-800/50: home tiles and the follow pill. */
+  surface: 'rgba(39,39,42,0.5)',
 } as const;
+
+/** The web's CollectionGradientLayout: cover color, a dim middle, the page. */
+export const collectionGradient = (accent?: string | null) =>
+  `linear-gradient(to bottom, ${accent || '#18181b'} 0%, rgba(20,20,20,0.8) 60%, ${colors.background} 100%)`;
 
 /** --radius: 0.5rem, with the web's sm/md/xl offsets. */
 export const radius = { sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const;

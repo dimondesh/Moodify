@@ -22,6 +22,14 @@ export const unstable_settings = { anchor: '(tabs)' };
 /** Metro started with EXPO_PUBLIC_SPIKE_CMD=1: open the spike for scripts/spike-cmd.mjs. */
 const OPEN_SPIKE = __DEV__ && process.env.EXPO_PUBLIC_SPIKE_CMD === '1';
 
+/** Every bottom sheet. */
+const sheet = {
+  presentation: 'formSheet' as const,
+  sheetAllowedDetents: 'fitToContents' as const,
+  sheetGrabberVisible: true,
+  contentStyle: { backgroundColor: colors.card },
+};
+
 export default function RootLayout() {
   const status = useAuthStore((s) => s.status);
   const needsOnboarding = useAuthStore(
@@ -80,22 +88,25 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen name="queue" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="song-options" options={sheet} />
+            <Stack.Screen name="menu" options={sheet} />
+            {/* A list: fixed heights instead of fitting the content. */}
             <Stack.Screen
-              name="song-options"
-              options={{
-                presentation: 'formSheet',
-                sheetAllowedDetents: 'fitToContents',
-                sheetGrabberVisible: true,
-                contentStyle: { backgroundColor: colors.card },
-              }}
+              name="add-to-playlist"
+              options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }}
             />
-            <Stack.Screen name="add-to-playlist" options={{ presentation: 'modal' }} />
             <Stack.Screen name="playlist-form" options={{ presentation: 'modal' }} />
             <Stack.Screen name="playlist-add-songs" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="lyrics" options={{ presentation: 'modal' }} />
+            <Stack.Screen
+              name="lyrics"
+              options={{
+                presentation: 'transparentModal',
+                contentStyle: { backgroundColor: 'transparent' },
+              }}
+            />
             <Stack.Screen name="track/[id]" />
             <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="share" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="share" options={sheet} />
             {/* Over the tabs: the web also hides its bottom bar in a conversation. */}
             <Stack.Screen name="conversation/[userId]" />
           </Stack.Protected>

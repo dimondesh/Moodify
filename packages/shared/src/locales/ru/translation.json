@@ -902,6 +902,7 @@
     "suffix": "Микс"
   },
   "mobile": {
+    "viewProfile": "Посмотреть профиль",
     "wifiOnly": "Скачивать только по Wi-Fi",
     "wifiOnlyDesc": "В мобильной сети загрузки ждут Wi-Fi",
     "waitingForWifi": "Загрузка начнётся по Wi-Fi",

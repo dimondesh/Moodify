@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImageVariant } from '@moodify/shared/types';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Cover } from './Cover';
+import { rankStyle } from './rank';
 
 /** Cover + title + subtitle row for albums, artists, playlists and users. */
 export function MediaRow({
@@ -13,6 +14,8 @@ export function MediaRow({
   onPress,
   right,
   testID,
+  coverSize = 52,
+  index,
 }: {
   title: string;
   subtitle: string;
@@ -21,6 +24,9 @@ export function MediaRow({
   onPress: () => void;
   right?: ReactNode;
   testID?: string;
+  coverSize?: number;
+  /** Ranked lists number their rows, like SongRow. */
+  index?: number;
 }) {
   return (
     <View style={styles.row}>
@@ -30,7 +36,8 @@ export function MediaRow({
         accessibilityLabel={`${title}, ${subtitle}`}
         onPress={onPress}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-        <Cover images={images} size={52} rounded={round ? radius.full : radius.sm} />
+        {index !== undefined ? <Text style={rankStyle}>{index}</Text> : null}
+        <Cover images={images} size={coverSize} rounded={round ? radius.full : radius.sm} />
         <View style={styles.text}>
           <Text numberOfLines={1} style={styles.title}>
             {title}
@@ -56,6 +63,6 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.6 },
   text: { flex: 1, minWidth: 0, gap: 2 },
-  title: { ...typography.body, color: colors.foreground },
+  title: { ...typography.body, fontWeight: '600', color: colors.foreground },
   subtitle: { ...typography.caption, color: colors.mutedForeground },
 });

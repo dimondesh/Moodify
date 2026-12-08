@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Cover } from '@/components/Cover';
-import { Icon, icons, type IconName } from '@/components/Icon';
+import { icons } from '@/components/Icon';
+import { SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
 import { openAlbum, openArtist, shareEntity } from '@/lib/navigation';
 import { removeSongFromPlaylist } from '@/lib/playlists';
 import { artistNames } from '@/player/format';
@@ -12,39 +11,10 @@ import { useSongLike } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useSongSheetStore } from '@/stores/useSongSheetStore';
 import { toast } from '@/stores/useToastStore';
-import { colors, radius, spacing, typography } from '@/theme';
-
-function Item({
-  icon,
-  label,
-  onPress,
-  active,
-  testID,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  active?: boolean;
-  testID?: string;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.item, pressed && styles.pressed]}>
-      <Icon name={icon} size={22} color={active ? colors.primary : colors.mutedForeground} />
-      <Text numberOfLines={1} style={styles.label}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 
 /** Song actions sheet (web: SongOptionsDrawerContent). */
 export default function SongOptionsSheet() {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const song = useSongSheetStore((s) => s.song);
   const playlistId = useSongSheetStore((s) => s.playlistId);
   const { isLiked, toggle } = useSongLike(song?._id);
@@ -90,24 +60,14 @@ export default function SongOptionsSheet() {
   };
 
   return (
-    <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.sm }]}>
-      <View style={styles.header}>
-        <Cover images={song.images} size={48} rounded={radius.sm} />
-        <View style={styles.headerText}>
-          <Text numberOfLines={1} style={styles.title}>
-            {song.title}
-          </Text>
-          <Text numberOfLines={1} style={styles.subtitle}>
-            {artistNames(song)}
-          </Text>
-        </View>
-      </View>
-
+    <View style={sheetStyles.sheet}>
+      <SheetHeader images={song.images} title={song.title} subtitle={artistNames(song)} />
+      <View style={sheetStyles.body}>
       {pickArtist ? (
         <>
-          <Item icon={icons.back} label={t('albumPage.options.goToArtist')} onPress={() => setPickArtist(false)} />
+          <SheetItem icon={icons.back} label={t('albumPage.options.goToArtist')} onPress={() => setPickArtist(false)} />
           {artists.map((artist) => (
-            <Item
+            <SheetItem
               key={artist._id}
               icon={icons.artist}
               label={artist.name}
@@ -117,24 +77,24 @@ export default function SongOptionsSheet() {
         </>
       ) : (
         <>
-          <Item testID="option-queue" icon={icons.addToQueue} label={t('player.addToQueue')} onPress={addToQueue} />
-          <Item
+          <SheetItem testID="option-queue" icon={icons.addToQueue} label={t('player.addToQueue')} onPress={addToQueue} />
+          <SheetItem
             testID="option-playlist"
             icon={icons.addToPlaylist}
             label={t('player.addToPlaylist')}
             onPress={() => router.replace('/add-to-playlist')}
           />
           {playlistId ? (
-            <Item
+            <SheetItem
               testID="option-remove"
               icon={icons.remove}
               label={t('common.removeFromPlaylist')}
               onPress={() => confirmRemove(playlistId)}
             />
           ) : null}
-          <Item
+          <SheetItem
             testID="option-like"
-            icon={isLiked ? icons.heartFill : icons.heart}
+            icon={isLiked ? icons.checkCircle : icons.addCircle}
             active={isLiked}
             label={t(isLiked ? 'player.unlike' : 'player.saveToLibrary')}
             onPress={() => {
@@ -143,7 +103,7 @@ export default function SongOptionsSheet() {
             }}
           />
           {song.albumId ? (
-            <Item
+            <SheetItem
               testID="option-album"
               icon={icons.album}
               label={t('albumPage.options.goToAlbum')}
@@ -151,7 +111,7 @@ export default function SongOptionsSheet() {
             />
           ) : null}
           {artists.length > 0 ? (
-            <Item
+            <SheetItem
               testID="option-artist"
               icon={icons.artist}
               label={t('albumPage.options.goToArtist')}
@@ -162,7 +122,7 @@ export default function SongOptionsSheet() {
               }
             />
           ) : null}
-          <Item
+          <SheetItem
             testID="option-share"
             icon={icons.share}
             label={t('albumPage.options.share')}
@@ -170,26 +130,7 @@ export default function SongOptionsSheet() {
           />
         </>
       )}
+      </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  // No flex: the sheet sizes itself to the content.
-  sheet: { paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingBottom: spacing.md,
-    marginBottom: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  headerText: { flex: 1, minWidth: 0 },
-  title: { ...typography.body, fontWeight: '700', color: colors.foreground },
-  subtitle: { ...typography.caption, color: colors.mutedForeground },
-  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
-  label: { ...typography.body, color: colors.foreground, flex: 1 },
-  pressed: { opacity: 0.6 },
-});

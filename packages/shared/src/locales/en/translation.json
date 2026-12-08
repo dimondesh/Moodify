@@ -906,6 +906,7 @@
     "suffix": "Mix"
   },
   "mobile": {
+    "viewProfile": "View profile",
     "wifiOnly": "Download over Wi-Fi only",
     "wifiOnlyDesc": "On cellular data downloads wait for Wi-Fi",
     "waitingForWifi": "Download will start on Wi-Fi",

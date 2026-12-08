@@ -1,19 +1,23 @@
-import { useCallback, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useEffect, useMemo } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import {
   getFriendsActivitySortTime,
   shouldShowInFriendsActivity,
 } from '@moodify/shared/lib/friendsActivity';
 import type { User } from '@moodify/shared/types';
-import { FriendRow, useFriendStatus } from '@/components/FriendRow';
-import { StackHeader } from '@/components/StackHeader';
-import { LoadingState, MessageState } from '@/components/States';
 import { openAlbum, openArtist, openUser } from '@/lib/navigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useChatStore } from '@/stores/useChatStore';
+import { closeDrawer, useDrawerStore } from '@/stores/useDrawerStore';
 import { colors, spacing, typography } from '@/theme';
+import { FriendRow, useFriendStatus } from './FriendRow';
+
+/** The page opens in the tab stacks: slide back while it comes in. */
+function leave(open: () => void) {
+  closeDrawer();
+  open();
+}
 
 function ActivityRow({ user }: { user: User }) {
   const { t } = useTranslation();
@@ -23,21 +27,21 @@ function ActivityRow({ user }: { user: User }) {
       testID={`friend-${user._id}`}
       user={user}
       idleLabel={t('friendsActivity.idle')}
-      onPress={() => openUser(user._id)}
+      onPress={() => leave(() => openUser(user._id))}
       details={
         listening ? (
           <View style={styles.links}>
             <Pressable
               accessibilityRole="link"
               hitSlop={4}
-              onPress={() => openAlbum(listening.albumId)}>
+              onPress={() => leave(() => openAlbum(listening.albumId))}>
               <Text numberOfLines={1} style={styles.link}>
                 {listening.songTitle}
               </Text>
             </Pressable>
             <Text numberOfLines={1} style={styles.artist}>
               {listening.artists.map((artist, index) => (
-                <Text key={artist.artistId} onPress={() => openArtist(artist.artistId)}>
+                <Text key={artist.artistId} onPress={() => leave(() => openArtist(artist.artistId))}>
                   {index > 0 ? ', ' : ''}
                   {artist.artistName}
                 </Text>
@@ -50,17 +54,17 @@ function ActivityRow({ user }: { user: User }) {
   );
 }
 
-/** Friends' activity (web: FriendsActivity sidebar). */
-export default function FriendsScreen() {
+/** Friends' activity inside the account drawer (web: FriendsActivity sidebar). */
+export function FriendsActivity() {
   const { t } = useTranslation();
+  const open = useDrawerStore((s) => s.open);
   const myId = useAuthStore((s) => s.user?.id ?? '');
   const { users, usersLoading, usersError, onlineUsers, fetchUsers } = useChatStore();
 
-  useFocusEffect(
-    useCallback(() => {
-      void fetchUsers();
-    }, [fetchUsers]),
-  );
+  // Fresh "last played" each time the drawer opens.
+  useEffect(() => {
+    if (open) void fetchUsers();
+  }, [open, fetchUsers]);
 
   const visible = useMemo(
     () =>
@@ -77,33 +81,39 @@ export default function FriendsScreen() {
   );
 
   return (
-    <View style={styles.screen}>
-      <StackHeader title={t('friendsActivity.title')} />
-      {usersLoading ? (
-        <LoadingState />
-      ) : (
-        <FlatList
-          testID="friends-activity"
-          data={visible}
-          keyExtractor={(user) => user._id}
-          contentContainerStyle={styles.list}
-          renderItem={({ item }) => <ActivityRow user={item} />}
-          ListEmptyComponent={
-            usersError ? (
-              <MessageState message={t('errors.loadingFailed')} onRetry={() => void fetchUsers()} />
-            ) : (
-              <MessageState message={t('friendsActivity.noFriends')} />
-            )
-          }
-        />
-      )}
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.heading}>
+        {t('friendsActivity.title')}
+      </Text>
+      <ScrollView testID="friends-activity" showsVerticalScrollIndicator={false}>
+        {visible.map((user) => (
+          <ActivityRow key={user._id} user={user} />
+        ))}
+        {visible.length > 0 ? null : usersLoading ? (
+          <ActivityIndicator color={colors.mutedForeground} style={styles.state} />
+        ) : usersError ? (
+          <Pressable accessibilityRole="button" onPress={() => void fetchUsers()}>
+            <Text style={styles.empty}>{t('errors.loadingFailed')}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.empty}>{t('friendsActivity.noFriends')}</Text>
+        )}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  list: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
+  section: {
+    flex: 1,
+    marginTop: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  heading: { ...typography.label, color: colors.mutedForeground, marginBottom: spacing.xs },
+  state: { marginTop: spacing.lg },
+  empty: { ...typography.caption, color: colors.mutedForeground, paddingVertical: spacing.sm },
   links: { alignItems: 'flex-start', gap: 2 },
   link: { ...typography.caption, fontWeight: '600', color: colors.foreground },
   artist: { ...typography.caption, color: colors.mutedForeground },

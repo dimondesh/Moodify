@@ -10,7 +10,7 @@ import { Icon, icons } from '@/components/Icon';
 import { DraggableList } from '@/components/player/DraggableList';
 import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 
 const ROW_HEIGHT = 60;
 
@@ -32,7 +32,7 @@ function QueueRow({
   reorderLabel: string;
 }) {
   return (
-    <View style={styles.row} testID={`queue-row-${song._id}`}>
+    <View style={[styles.row, isCurrent && styles.currentRow]} testID={`queue-row-${song._id}`}>
       <Pressable
         style={styles.rowMain}
         disabled={!onPlay}
@@ -56,7 +56,7 @@ function QueueRow({
           accessibilityRole="button"
           accessibilityLabel={removeLabel}
           style={styles.iconButton}>
-          <Icon name={icons.remove} color={colors.mutedForeground} size={20} />
+          <Icon name={icons.close} color={colors.mutedForeground} size={20} />
         </Pressable>
       ) : null}
       {handle
@@ -231,8 +231,14 @@ const styles = StyleSheet.create({
   row: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 0 },
   rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { ...typography.body, fontSize: 15, color: colors.foreground },
+  rowTitle: { ...typography.body, fontSize: 15, fontWeight: '600', color: colors.foreground },
   current: { color: colors.primary },
+  currentRow: {
+    backgroundColor: colors.primaryTint,
+    borderRadius: radius.md,
+    marginHorizontal: -spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
   rowArtist: { ...typography.caption, color: colors.mutedForeground },
   iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   empty: { ...typography.body, color: colors.mutedForeground, textAlign: 'center', marginTop: spacing.xxl },

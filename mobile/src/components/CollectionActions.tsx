@@ -29,7 +29,9 @@ export function CollectionActions({
     <View style={styles.row}>
       {empty ? null : (
         <>
-          <PlayCircle playing={playing} onPress={onPlay} />
+          <View style={styles.playSlot}>
+            <PlayCircle playing={playing} onPress={onPlay} />
+          </View>
           <EntityShuffleButton
             entityType={entityType}
             entityId={entityId}
@@ -42,17 +44,29 @@ export function CollectionActions({
   );
 }
 
-/** Big round play/pause. */
-function PlayCircle({ playing, onPress }: { playing: boolean; onPress: () => void }) {
+/** Round play/pause: under the header, and in the top bar once it scrolls away. */
+export function PlayCircle({
+  playing,
+  onPress,
+  size = 48,
+}: {
+  playing: boolean;
+  onPress: () => void;
+  size?: number;
+}) {
   const { t } = useTranslation();
   return (
     <Pressable
-      testID="collection-play"
+      testID={size === 48 ? 'collection-play' : 'bar-play'}
       accessibilityRole="button"
       accessibilityLabel={t(playing ? 'mobile.pause' : 'mobile.play')}
       onPress={onPress}
-      style={({ pressed }) => [styles.play, pressed && styles.dimmed]}>
-      <Icon name={playing ? icons.pause : icons.play} color="#000" size={26} />
+      style={({ pressed }) => [
+        styles.play,
+        { width: size, height: size, borderRadius: size / 2 },
+        pressed && styles.dimmed,
+      ]}>
+      <Icon name={playing ? icons.pause : icons.play} color="#000" size={size * 0.42} />
     </Pressable>
   );
 }
@@ -102,8 +116,11 @@ function EntityShuffleButton({
         usePlayerStore.getState().cycleEntityShufflePref(entityType, entityId, supportsSmartShuffle)
       }
       style={({ pressed }) => [styles.button, (pressed || isAutoplaySource) && styles.dimmed]}>
-      <Icon name={icons.shuffle} size={28} color={mode !== 'off' ? colors.primary : colors.foreground} />
-      {mode === 'smart' ? <View style={styles.dot} /> : null}
+      <Icon
+        name={mode === 'smart' ? icons.smartShuffle : icons.shuffle}
+        size={32}
+        color={mode !== 'off' ? colors.primary : colors.foreground}
+      />
     </Pressable>
   );
 }
@@ -111,14 +128,11 @@ function EntityShuffleButton({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   play: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
     backgroundColor: colors.foreground,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  playSlot: { marginRight: spacing.xs },
   button: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.5 },
-  dot: { position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.primary },
 });

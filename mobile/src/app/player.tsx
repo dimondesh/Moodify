@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
   Alert,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -12,15 +13,16 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { GestureDetector, useNativeGesture } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scheduleOnRN } from 'react-native-worklets';
 import type { PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
 import { Cover } from '@/components/Cover';
 import { Icon, icons, type IconName } from '@/components/Icon';
+import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { openArtist } from '@/lib/navigation';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
@@ -37,10 +39,9 @@ function ControlButton({
   onPress,
   disabled,
   active,
-  size = 26,
+  size = 24,
   label,
   testID,
-  dot,
 }: {
   icon: IconName;
   onPress: () => void;
@@ -49,7 +50,6 @@ function ControlButton({
   size?: number;
   label: string;
   testID?: string;
-  dot?: boolean;
 }) {
   return (
     <Pressable
@@ -62,7 +62,6 @@ function ControlButton({
       onPress={onPress}
       style={({ pressed }) => [styles.control, (pressed || disabled) && styles.dimmed]}>
       <Icon name={icon} color={active ? colors.primary : colors.foreground} size={size} />
-      {dot ? <View style={styles.dot} /> : null}
     </Pressable>
   );
 }
@@ -75,35 +74,8 @@ const presetLabelKey: Record<PlaybackRatePreset, string> = {
   custom: 'settings.playbackPresetCustom',
 };
 
-/** A swipe this long (pt) or this fast (pt/s) closes the player. */
-const CLOSE_DISTANCE = 120;
-const CLOSE_VELOCITY = 800;
-
-const close = () => router.back();
-
-/** Drag the screen down to close it; the tabs show through behind. */
-function useSwipeDownToClose() {
-  const dragY = useSharedValue(0);
-  const gesture = usePanGesture({
-    // Downwards only: horizontal drags belong to the seek bar.
-    activeOffsetY: 12,
-    failOffsetX: [-20, 20],
-    onUpdate: (e) => {
-      'worklet';
-      dragY.set(Math.max(0, e.translationY));
-    },
-    onDeactivate: (e) => {
-      'worklet';
-      if (!e.canceled && (e.translationY > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY)) {
-        scheduleOnRN(close);
-      } else {
-        dragY.set(withTiming(0));
-      }
-    },
-  });
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: dragY.get() }] }));
-  return { gesture, style };
-}
+/** How much of the lyrics card shows under the controls. */
+const LYRICS_PEEK = 64;
 
 /** Full-screen player (web: the mobile drawer in PlaybackControls.tsx). */
 export default function PlayerScreen() {
@@ -126,7 +98,10 @@ export default function PlayerScreen() {
   const rate = useAudioSettingsStore(selectPlaybackRate);
   // Plain padding, not SafeAreaView: its insets would shift while dragging.
   const insets = useSafeAreaInsets();
-  const swipe = useSwipeDownToClose();
+  const scroll = useNativeGesture({});
+  const swipe = useSwipeDownToClose(scroll);
+  const [viewport, setViewport] = useState(0);
+  const hasLyrics = Boolean(song?.lyrics);
 
   // Nothing to show (queue cleared, signed out): close.
   useEffect(() => {
@@ -192,7 +167,17 @@ export default function PlayerScreen() {
           />
         </View>
 
-        <View style={styles.body}>
+        <GestureDetector gesture={scroll}>
+          <ScrollView
+            testID="player-scroll"
+            // No rubber band: a drag down at the top closes the player.
+            bounces={false}
+            overScrollMode="never"
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(e) => swipe.scrollY.set(e.nativeEvent.contentOffset.y)}
+            onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
+        <View style={[styles.body, { minHeight: viewport - (hasLyrics ? LYRICS_PEEK : 0) }]}>
           <Cover images={song.images} size={coverSize} rounded={radius.lg} style={styles.cover} testID="player-cover" />
 
           <View style={styles.titleRow}>
@@ -216,7 +201,7 @@ export default function PlayerScreen() {
                 </Text>
               </View>
             </View>
-            <LikeButton songId={song._id} size={28} />
+            <LikeButton song={song} size={30} />
           </View>
 
           <SeekBar />
@@ -224,17 +209,16 @@ export default function PlayerScreen() {
           <View style={styles.controls}>
             <ControlButton
               testID="player-shuffle"
-              icon={icons.shuffle}
+              icon={controls.shuffleMode === 'smart' ? icons.smartShuffle : icons.shuffle}
               label={shuffleLabel}
               active={controls.shuffleMode !== 'off'}
-              dot={controls.shuffleMode === 'smart'}
               disabled={controls.isAutoplayActive}
               onPress={toggleShuffle}
             />
             <ControlButton
               testID="player-previous"
               icon={icons.previous}
-              size={32}
+              size={28}
               label={t('mobile.previous')}
               disabled={controls.isPrevDisabled}
               onPress={() => void playPrevious()}
@@ -250,7 +234,7 @@ export default function PlayerScreen() {
             <ControlButton
               testID="player-next"
               icon={icons.next}
-              size={32}
+              size={28}
               label={t('mobile.next')}
               disabled={controls.isNextDisabled}
               onPress={() => void playNext()}
@@ -302,12 +286,6 @@ export default function PlayerScreen() {
             </Pressable>
             <View style={styles.spacer} />
             <ControlButton
-              testID="player-lyrics"
-              icon={icons.lyrics}
-              label={t('player.lyrics')}
-              onPress={() => router.push('/lyrics')}
-            />
-            <ControlButton
               testID="player-queue"
               icon={icons.queue}
               label={t('player.queue.title')}
@@ -315,6 +293,11 @@ export default function PlayerScreen() {
             />
           </View>
         </View>
+        <View style={styles.preview}>
+          <LyricsPreview />
+        </View>
+          </ScrollView>
+        </GestureDetector>
       </Animated.View>
     </GestureDetector>
   );
@@ -337,7 +320,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.5,
   },
-  body: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'center', gap: spacing.xl },
+  body: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    justifyContent: 'center',
+    gap: spacing.xl,
+  },
+  preview: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   cover: { alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   titleText: { flex: 1, minWidth: 0 },
@@ -346,14 +335,6 @@ const styles = StyleSheet.create({
   artist: { ...typography.body, color: colors.mutedForeground, flexShrink: 1 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   control: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  dot: {
-    position: 'absolute',
-    bottom: 4,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.primary,
-  },
   playButton: {
     width: 68,
     height: 68,

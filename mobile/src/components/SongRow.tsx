@@ -9,6 +9,7 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { Cover } from './Cover';
 import { Icon, icons } from './Icon';
 import { IconButton } from './IconButton';
+import { rankStyle } from './rank';
 
 /**
  * Song list row (web: SongListRow, mobile layout): the current song is
@@ -49,7 +50,7 @@ export function SongRow({
         onPress={onPress}
         onLongPress={() => openSongOptions(song, playlistId)}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-        {index !== undefined ? <Text style={styles.index}>{index}</Text> : null}
+        {index !== undefined ? <Text style={rankStyle}>{index}</Text> : null}
         {showCover ? <Cover images={song.images} size={48} rounded={radius.sm} /> : null}
         <View style={styles.text}>
           <View style={styles.line}>
@@ -93,10 +94,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   pressed: { opacity: 0.6 },
-  index: { ...typography.caption, color: colors.mutedForeground, minWidth: 20, textAlign: 'center' },
   text: { flex: 1, minWidth: 0, gap: 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { ...typography.body, color: colors.foreground, flexShrink: 1 },
+  title: { ...typography.body, fontWeight: '600', color: colors.foreground, flexShrink: 1 },
   current: { color: colors.primary },
   artist: { ...typography.caption, color: colors.mutedForeground, flexShrink: 1 },
   explicit: {

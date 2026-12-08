@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { fetchMyPlaylists, toggleSongLikeApi } from '@moodify/shared/api/playlists';
 import { findLikedPlaylist, isSongInPlaylist } from '@moodify/shared/lib/likedPlaylist';
 import { queryKeys } from '@moodify/shared/queryKeys';
+import { tap } from '@/lib/haptics';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -70,7 +71,9 @@ export function useSongLike(songId: string | undefined) {
     isLiked,
     isPending: mutation.isPending,
     toggle: () => {
-      if (songId && !mutation.isPending) mutation.mutate(songId);
+      if (!songId || mutation.isPending) return;
+      tap();
+      mutation.mutate(songId);
     },
   };
 }

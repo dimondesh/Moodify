@@ -69,13 +69,13 @@ export function DownloadButton({
           {job.active && job.progress > 0 ? (
             <Text style={styles.percent}>{job.progress}</Text>
           ) : (
-            <Icon name={icons.close} size={12} color={colors.foreground} />
+            <Icon name={icons.close} size={14} color={colors.foreground} />
           )}
         </View>
       ) : (
         <Icon
           name={downloaded ? icons.downloaded : icons.download}
-          size={28}
+          size={32}
           color={downloaded ? colors.primary : colors.foreground}
         />
       )}

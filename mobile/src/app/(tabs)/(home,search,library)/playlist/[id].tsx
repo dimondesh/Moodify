@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
-  ActionSheetIOS,
   Alert,
   FlatList,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import {
   getPlaylistDisplayDescription,
   getPlaylistDisplayTitle,
@@ -27,7 +24,8 @@ import {
 } from '@moodify/shared/lib/playlistKinds';
 import type { Playlist, PlaylistKind } from '@moodify/shared/types';
 import { Button } from '@/components/Button';
-import { CollectionActions } from '@/components/CollectionActions';
+import { CollectionHeader, collectionMetaStyles } from '@/components/CollectionHeader';
+import { CollectionActions, PlayCircle } from '@/components/CollectionActions';
 import { CollectionTopBar, TOP_BAR_REVEAL } from '@/components/CollectionTopBar';
 import { Cover } from '@/components/Cover';
 import { DownloadButton } from '@/components/DownloadButton';
@@ -45,6 +43,7 @@ import { deletePlaylist } from '@/lib/playlists';
 import { refreshIfChanged } from '@/offline/useOfflineStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useMenuSheetStore, type MenuItem } from '@/stores/useMenuSheetStore';
 import { colors, spacing, typography } from '@/theme';
 
 const KIND_LABELS: Partial<Record<PlaylistKind, string>> = {
@@ -79,36 +78,27 @@ function usePlaylistPage(playlist: Playlist) {
   return { userId, title, isOwner, editable, context };
 }
 
-function Header({ playlist }: { playlist: Playlist }) {
-  const { t } = useTranslation();
-  const translate = useTranslate();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const { userId, title, isOwner, editable, context } = usePlaylistPage(playlist);
-  const library = usePlaylistInLibrary(playlist._id);
-  const songs = playlist.songs ?? [];
+function usePlaylistPlay(playlist: Playlist) {
+  const { context } = usePlaylistPage(playlist);
   const playing = usePlayerStore(
     (s) => s.isPlaying && s.currentPlaybackContext?.entityId === playlist._id,
   );
-  const coverSize = Math.min(Math.round(width * 0.62), 300);
-  const description = getPlaylistDisplayDescription(playlist, translate);
-
-  const meta = [
-    `${songs.length} ${t(songs.length !== 1 ? 'pages.playlist.songs' : 'pages.playlist.song')}`,
-    formatPlaylistTotalDuration(
-      songs.reduce((total, song) => total + song.duration, 0),
-      translate,
-    ),
-    (playlist.likes ?? 0) > 0 ? `${playlist.likes} ${t('pages.playlist.saved')}` : '',
-  ]
-    .filter(Boolean)
-    .join(' • ');
-
   const play = () => {
     const { currentPlaybackContext, togglePlay, playAlbum } = usePlayerStore.getState();
     if (currentPlaybackContext?.entityId === playlist._id) togglePlay();
-    else void playAlbum(songs, 0, context);
+    else void playAlbum(playlist.songs ?? [], 0, context);
   };
+  return { playing, play };
+}
+
+function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValue<number> }) {
+  const { t } = useTranslation();
+  const translate = useTranslate();
+  const { userId, title, isOwner, editable, context } = usePlaylistPage(playlist);
+  const library = usePlaylistInLibrary(playlist._id);
+  const { playing, play } = usePlaylistPlay(playlist);
+  const songs = playlist.songs ?? [];
+  const description = getPlaylistDisplayDescription(playlist, translate);
 
   const edit = () => router.push({ pathname: '/playlist-form', params: { id: playlist._id } });
 
@@ -126,134 +116,140 @@ function Header({ playlist }: { playlist: Playlist }) {
     ]);
   };
 
-  const menu = [
+  const menu: MenuItem[] = [
     ...(playlist.isPublic
-      ? [{ label: t('albumPage.options.share'), run: () => shareEntity('playlist', playlist._id) }]
+      ? [
+          {
+            icon: icons.share,
+            label: t('albumPage.options.share'),
+            run: () => shareEntity('playlist', playlist._id),
+          },
+        ]
       : []),
     ...(editable
       ? [
-          { label: t('pages.playlist.actions.edit'), run: edit },
-          { label: t('pages.playlist.actions.delete'), run: confirmDelete, destructive: true },
+          { icon: icons.edit, label: t('pages.playlist.actions.edit'), run: edit },
+          {
+            icon: icons.remove,
+            label: t('pages.playlist.actions.delete'),
+            run: confirmDelete,
+            destructive: true,
+          },
         ]
       : []),
   ];
 
   const openMenu = () => {
-    const destructive = menu.findIndex((item) => 'destructive' in item);
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title,
-          options: [...menu.map((item) => item.label), t('mobile.cancel')],
-          cancelButtonIndex: menu.length,
-          destructiveButtonIndex: destructive < 0 ? undefined : destructive,
-          userInterfaceStyle: 'dark',
-        },
-        (index) => menu[index]?.run(),
-      );
-    } else {
-      // Android alerts take three buttons: the menu has at most that many.
-      Alert.alert(title, undefined, menu.map((item) => ({ text: item.label, onPress: item.run })), {
-        cancelable: true,
-      });
-    }
+    useMenuSheetStore.setState({ images: imagesOf(playlist), title, items: menu });
+    router.push('/menu');
   };
 
-  const cover = <Cover images={imagesOf(playlist)} size={coverSize} style={styles.cover} />;
-
   return (
-    <View
-      style={[
-        styles.header,
-        {
-          paddingTop: insets.top + 52,
-          experimental_backgroundImage: `linear-gradient(to bottom, ${playlist.coverAccentHex || colors.secondary} 0%, ${colors.background} 100%)`,
-        },
-      ]}>
-      {editable ? (
-        <Pressable
-          testID="playlist-cover"
-          accessibilityRole="button"
-          accessibilityLabel={t('pages.playlist.actions.edit')}
-          onPress={edit}>
-          {cover}
-        </Pressable>
-      ) : (
-        cover
-      )}
-      <Text style={styles.kind}>
-        {isPlaylistMadeForUser(playlist, userId)
+    <CollectionHeader
+      scrollY={scrollY}
+      accent={playlist.coverAccentHex}
+      cover={(size) => {
+        const cover = <Cover images={imagesOf(playlist)} size={size} />;
+        return editable ? (
+          <Pressable
+            testID="playlist-cover"
+            accessibilityRole="button"
+            accessibilityLabel={t('pages.playlist.actions.edit')}
+            onPress={edit}>
+            {cover}
+          </Pressable>
+        ) : (
+          cover
+        );
+      }}
+      kind={
+        isPlaylistMadeForUser(playlist, userId)
           ? t('homepage.madeForYou')
-          : t(KIND_LABELS[playlist.type ?? 'USER_CREATED'] ?? 'pages.playlist.type')}
-      </Text>
-      <Text testID="playlist-title" accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
-      {description ? <Text style={styles.description}>{description}</Text> : null}
-      <View style={styles.owner}>
-        {isOwner && playlist.type !== 'LIKED_SONGS' ? (
-          <Icon name={playlist.isPublic ? icons.globe : icons.lock} size={14} color={colors.foreground} />
-        ) : null}
-        {playlist.owner?.fullName ? (
-          <Image
-            source={{
-              uri: pickImageUrl(
-                playlist.owner.images?.length ? playlist.owner.images : DEFAULT_USER_IMAGES,
-                64,
-              ),
-            }}
-            style={styles.avatar}
-          />
-        ) : null}
-        <Text numberOfLines={1} style={styles.ownerName}>
-          {playlistOwnerLabel(playlist.owner, t('common.unknownArtist'))}
-        </Text>
-      </View>
-      <Text style={styles.meta}>{meta}</Text>
-      <CollectionActions
-        entityType="playlist"
-        entityId={playlist._id}
-        supportsSmartShuffle={context.supportsSmartShuffle}
-        empty={songs.length === 0}
-        playing={playing}
-        onPlay={play}>
-        {canShowPlaylistLibraryToggle(playlist, userId) ? (
-          <IconButton
-            testID="playlist-library"
-            icon={library.inLibrary ? icons.checkCircle : icons.addCircle}
-            size={28}
-            active={library.inLibrary}
-            disabled={library.isPending}
-            label={t(
-              library.inLibrary
-                ? 'pages.playlist.actions.removeFromLibrary'
-                : 'pages.playlist.actions.addToLibrary',
-            )}
-            onPress={library.toggle}
-          />
-        ) : null}
-        {songs.length > 0 ? (
-          <DownloadButton itemId={playlist._id} itemType="playlists" title={title} />
-        ) : null}
-        {menu.length > 0 ? (
-          <IconButton
-            testID="playlist-more"
-            icon={icons.more}
-            size={26}
-            label={t('pages.playlist.actions.moreActions')}
-            onPress={openMenu}
-          />
-        ) : null}
-      </CollectionActions>
-    </View>
+          : t(KIND_LABELS[playlist.type ?? 'USER_CREATED'] ?? 'pages.playlist.type')
+      }
+      title={title}
+      titleTestID="playlist-title"
+      description={description}
+      meta={
+        <>
+          {isOwner && !playlist.isPublic && playlist.type !== 'LIKED_SONGS' ? (
+            <Icon name={icons.lock} size={13} color={colors.foreground} />
+          ) : null}
+          {playlist.owner?.fullName ? (
+            <Image
+              source={{
+                uri: pickImageUrl(
+                  playlist.owner.images?.length ? playlist.owner.images : DEFAULT_USER_IMAGES,
+                  64,
+                ),
+              }}
+              style={styles.avatar}
+            />
+          ) : null}
+          <Text numberOfLines={1} style={collectionMetaStyles.strong}>
+            {playlistOwnerLabel(playlist.owner, t('common.unknownArtist'))}
+          </Text>
+        </>
+      }
+      actions={
+        <CollectionActions
+          entityType="playlist"
+          entityId={playlist._id}
+          supportsSmartShuffle={context.supportsSmartShuffle}
+          empty={songs.length === 0}
+          playing={playing}
+          onPlay={play}>
+          {canShowPlaylistLibraryToggle(playlist, userId) ? (
+            <IconButton
+              testID="playlist-library"
+              icon={library.inLibrary ? icons.checkCircle : icons.addCircle}
+              size={32}
+              active={library.inLibrary}
+              disabled={library.isPending}
+              label={t(
+                library.inLibrary
+                  ? 'pages.playlist.actions.removeFromLibrary'
+                  : 'pages.playlist.actions.addToLibrary',
+              )}
+              onPress={library.toggle}
+            />
+          ) : null}
+          {songs.length > 0 ? (
+            <DownloadButton itemId={playlist._id} itemType="playlists" title={title} />
+          ) : null}
+          {menu.length > 0 ? (
+            <IconButton
+              testID="playlist-more"
+              icon={icons.more}
+              size={32}
+              label={t('pages.playlist.actions.moreActions')}
+              onPress={openMenu}
+            />
+          ) : null}
+        </CollectionActions>
+      }
+    />
   );
 }
 
 function PlaylistContent({ playlist }: { playlist: Playlist }) {
   const { t } = useTranslation();
   const { title, editable, context } = usePlaylistPage(playlist);
+  const translate = useTranslate();
   const [scrolled, setScrolled] = useState(false);
+  const scrollY = useSharedValue(0);
+  const { playing, play } = usePlaylistPlay(playlist);
   const songs = playlist.songs ?? [];
+  const summary = [
+    `${songs.length} ${t(songs.length !== 1 ? 'pages.playlist.songs' : 'pages.playlist.song')}`,
+    formatPlaylistTotalDuration(
+      songs.reduce((total, song) => total + song.duration, 0),
+      translate,
+    ),
+    (playlist.likes ?? 0) > 0 ? `${playlist.likes} ${t('pages.playlist.saved')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' • ');
 
   // Edited since it was downloaded: bring the download up to date.
   useEffect(() => refreshIfChanged(playlist), [playlist]);
@@ -266,9 +262,13 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
         // A playlist may hold a track twice.
         keyExtractor={(song, index) => `${song._id}-${index}`}
         contentContainerStyle={styles.list}
-        scrollEventThrottle={32}
-        onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > TOP_BAR_REVEAL)}
-        ListHeaderComponent={<Header playlist={playlist} />}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          scrollY.set(y);
+          setScrolled(y > TOP_BAR_REVEAL);
+        }}
+        ListHeaderComponent={<Header playlist={playlist} scrollY={scrollY} />}
         renderItem={({ item, index }) => (
           <View style={styles.row}>
             <SongRow
@@ -284,8 +284,9 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
           </Text>
         }
         ListFooterComponent={
-          editable ? (
-            <View style={styles.footer}>
+          <View style={styles.footer}>
+            {songs.length > 0 ? <Text style={styles.summary}>{summary}</Text> : null}
+            {editable ? (
               <Button
                 testID="playlist-add-songs"
                 variant="secondary"
@@ -294,11 +295,17 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
                   router.push({ pathname: '/playlist-add-songs', params: { id: playlist._id } })
                 }
               />
-            </View>
-          ) : undefined
+            ) : null}
+          </View>
         }
       />
-      <CollectionTopBar title={title} solid={scrolled} />
+      <CollectionTopBar
+        title={title}
+        solid={scrolled}
+        action={
+          songs.length > 0 ? <PlayCircle size={36} playing={playing} onPress={play} /> : null
+        }
+      />
     </>
   );
 }
@@ -333,16 +340,9 @@ export default function PlaylistScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   list: { paddingBottom: spacing.xxl },
-  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  cover: { alignSelf: 'center', marginBottom: spacing.lg },
-  kind: { ...typography.caption, color: colors.foreground, opacity: 0.8 },
-  title: { ...typography.title, color: colors.foreground, marginVertical: spacing.xs },
-  description: { ...typography.body, color: colors.mutedForeground, marginBottom: spacing.xs },
-  owner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  avatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.muted },
-  ownerName: { ...typography.label, color: colors.foreground, flexShrink: 1 },
-  meta: { ...typography.caption, color: colors.mutedForeground, marginTop: 4, marginBottom: spacing.md },
+  avatar: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.muted },
   row: { paddingLeft: spacing.lg, paddingRight: spacing.sm },
   empty: { ...typography.body, color: colors.mutedForeground, textAlign: 'center', padding: spacing.xl },
-  footer: { alignItems: 'center', paddingTop: spacing.xl },
+  footer: { alignItems: 'center', paddingTop: spacing.lg, gap: spacing.lg },
+  summary: { ...typography.caption, color: colors.mutedForeground },
 });

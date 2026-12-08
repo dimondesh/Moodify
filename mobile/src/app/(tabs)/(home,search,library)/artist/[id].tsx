@@ -1,3 +1,4 @@
+import { Icon, icons } from '@/components/Icon';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -76,6 +77,11 @@ function ArtistContent({ artist, appearsOn }: { artist: Artist; appearsOn: Album
               follow.isFollowed && styles.following,
               (pressed || follow.isPending) && styles.dimmed,
             ]}>
+            <Icon
+              name={follow.isFollowed ? icons.following : icons.follow}
+              size={18}
+              color={follow.isFollowed ? colors.primary : colors.foreground}
+            />
             <Text style={[styles.followText, follow.isFollowed && styles.followingText]}>
               {t(follow.isFollowed ? 'pages.artist.actions.following' : 'pages.artist.actions.follow')}
             </Text>
@@ -164,11 +170,14 @@ const styles = StyleSheet.create({
   actions: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   follow: {
     height: 36,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: colors.mutedForeground,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     marginLeft: spacing.xs,
   },
   following: { borderColor: colors.primary },

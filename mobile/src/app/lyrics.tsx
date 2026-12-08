@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activeLyricIndex, parseLrc } from '@moodify/shared/lib/lyrics';
 import type { Song } from '@moodify/shared/types';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing, typography } from '@/theme';
@@ -96,6 +99,10 @@ export default function LyricsScreen() {
   const { t } = useTranslation();
   const song = usePlayerStore((s) => s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  // Plain padding, not SafeAreaView: its insets would shift while dragging.
+  const insets = useSafeAreaInsets();
+  // The header drags the screen down; the lines scroll.
+  const swipe = useSwipeDownToClose();
   // While the next track's lyrics load, keep the previous ones up (no flash).
   const [shown, setShown] = useState(song);
   if (song !== shown && (!song || !shown || song.lyrics !== undefined)) setShown(song);
@@ -106,9 +113,11 @@ export default function LyricsScreen() {
   if (!shown) return null;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <Animated.View
+      style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: song?.coverAccentHex || colors.card }]} />
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
+      <GestureDetector gesture={swipe.gesture}>
       <View style={styles.header}>
         <IconButton
           testID="lyrics-close"
@@ -131,6 +140,7 @@ export default function LyricsScreen() {
           onPress={() => usePlayerStore.getState().togglePlay()}
         />
       </View>
+      </GestureDetector>
       {shown.lyrics === undefined ? (
         <View style={styles.empty}>
           <ActivityIndicator color={colors.mutedForeground} />
@@ -138,7 +148,7 @@ export default function LyricsScreen() {
       ) : (
         <Lines key={shown._id} song={shown} />
       )}
-    </SafeAreaView>
+    </Animated.View>
   );
 }
 

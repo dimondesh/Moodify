@@ -20,6 +20,7 @@ import {
   type EntityTypeFilter,
 } from '@moodify/shared/lib/libraryItems';
 import type { LibraryItem, Playlist } from '@moodify/shared/types';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { useTranslate } from '@/hooks/useTranslate';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
@@ -129,10 +130,8 @@ export default function LibraryScreen() {
   const fromDisk = filter === 'downloaded';
   const isPending = !fromDisk && (library.isPending || myPlaylists.isPending);
   const isError = !fromDisk && (library.isError || myPlaylists.isError);
-  const refetch = () => {
-    void library.refetch();
-    void myPlaylists.refetch();
-  };
+  const refetch = () => Promise.all([library.refetch(), myPlaylists.refetch()]);
+  const pull = usePullRefresh(refetch);
   const cardSize = Math.floor((width - spacing.lg * 2 - spacing.md * (COLUMNS - 1)) / COLUMNS);
 
   return (
@@ -214,8 +213,7 @@ export default function LibraryScreen() {
           refreshControl={
             <RefreshControl
               tintColor={colors.mutedForeground}
-              refreshing={library.isRefetching || myPlaylists.isRefetching}
-              onRefresh={refetch}
+              {...pull}
             />
           }
           renderItem={({ item }) =>
@@ -231,6 +229,7 @@ export default function LibraryScreen() {
               />
             ) : (
               <MediaRow
+              coverSize={64}
                 testID={`library-${item.type}-${item._id}`}
                 title={item.title}
                 subtitle={subtitle(item)}
@@ -247,7 +246,7 @@ export default function LibraryScreen() {
           }
           ListEmptyComponent={
             isError ? (
-              <MessageState message={t('errors.loadingFailed')} onRetry={refetch} />
+              <MessageState message={t('errors.loadingFailed')} onRetry={() => void refetch()} />
             ) : (
               <MessageState
                 message={t(

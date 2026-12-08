@@ -1,12 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { fetchSharedContent } from '@moodify/shared/api/chat';
-import { getPlaylistDisplayTitle } from '@moodify/shared/lib/entityDisplay';
-import { getArtistNames } from '@moodify/shared/lib/format';
 import type { Album, Playlist, Song } from '@moodify/shared/types';
 import { useAlbumInLibrary, usePlaylistInLibrary } from '@/hooks/queries';
-import { useTranslate } from '@/hooks/useTranslate';
+import { useSharedEntity } from '@/hooks/useSharedEntity';
 import { openAlbum, openPlaylist, type ShareType } from '@/lib/navigation';
 import { useSongLike } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -14,8 +10,6 @@ import { toast } from '@/stores/useToastStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Cover } from './Cover';
 import { Icon, icons, type IconName } from './Icon';
-
-type Entity = Song | Album | Playlist;
 
 function Action({
   icon,
@@ -47,7 +41,7 @@ function SongSave({ id }: { id: string }) {
   const { isLiked, toggle } = useSongLike(id);
   return (
     <Action
-      icon={isLiked ? icons.heartFill : icons.heart}
+      icon={isLiked ? icons.check : icons.add}
       label={t(isLiked ? 'common.added' : 'common.add')}
       active={isLiked}
       onPress={toggle}
@@ -83,38 +77,17 @@ function PlaylistSave({ id }: { id: string }) {
 
 /** A song, album or playlist sent in chat (web: SharedContentMessage). */
 export function SharedContentCard({ type, id }: { type: ShareType; id: string }) {
-  const { t, i18n } = useTranslation();
-  const translate = useTranslate();
-  const query = useQuery({
-    queryKey: ['share', type, id],
-    queryFn: () => fetchSharedContent(type, id),
-  });
-  const entity: Entity | undefined = query.data;
+  const { t } = useTranslation();
+  const { entity, isPending, title, subtitle } = useSharedEntity(type, id);
 
   if (!entity) {
     return (
       <View style={styles.card}>
         <Text style={styles.subtitle}>
-          {query.isPending ? '…' : t('common.contentNotAvailable')}
+          {isPending ? '…' : t('common.contentNotAvailable')}
         </Text>
       </View>
     );
-  }
-
-  const playlist = type === 'playlist' ? (entity as Playlist) : null;
-  const title = playlist ? getPlaylistDisplayTitle(playlist, i18n.language, translate) : entity.title;
-
-  let subtitle: string;
-  if (playlist) {
-    const artists = new Map(playlist.songs?.flatMap((s) => s.artist).map((a) => [a._id, a.name]));
-    const names = [...artists.values()].slice(0, 2).join(', ');
-    subtitle = !names
-      ? t('sidebar.subtitle.playlist')
-      : artists.size > 2
-        ? `${names} ${t('common.andMore')}`
-        : names;
-  } else {
-    subtitle = getArtistNames((entity as Song | Album).artist);
   }
 
   const open = () => {

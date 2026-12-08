@@ -36,7 +36,7 @@ export default function TopTracksScreen() {
             <SongRow
               song={item}
               index={index + 1}
-              right={<LikeButton songId={item._id} size={20} />}
+              right={<LikeButton song={item} size={22} />}
               onPress={() => playFromList(tracks, index)}
             />
           )}

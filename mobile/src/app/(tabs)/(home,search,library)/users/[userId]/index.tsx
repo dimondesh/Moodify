@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPlaylistDisplayTitle, playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { Avatar } from '@/components/Avatar';
 import { CollectionTopBar } from '@/components/CollectionTopBar';
 import { MediaRow } from '@/components/MediaRow';
@@ -58,6 +59,7 @@ export default function ProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const isMe = useAuthStore((s) => s.user?.id === userId);
   const query = useProfile(userId);
+  const pull = usePullRefresh(query.refetch);
   const follow = useUserFollow(userId);
   const data = query.data;
 
@@ -90,8 +92,7 @@ export default function ProfileScreen() {
         refreshControl={
           <RefreshControl
             tintColor={colors.mutedForeground}
-            refreshing={query.isRefetching}
-            onRefresh={() => void query.refetch()}
+            {...pull}
           />
         }>
         <View
@@ -172,9 +173,11 @@ export default function ProfileScreen() {
                 ? t('pages.profile.visibleOnlyToYou')
                 : undefined
             }>
-            {artists.slice(0, ARTIST_LIMIT).map((artist) => (
+            {artists.slice(0, ARTIST_LIMIT).map((artist, index) => (
               <MediaRow
                 key={artist._id}
+                index={index + 1}
+                coverSize={48}
                 round
                 title={artist.name}
                 subtitle={t('pages.profile.artist')}
@@ -196,7 +199,7 @@ export default function ProfileScreen() {
                 key={`${track._id}-${index}`}
                 song={track}
                 index={index + 1}
-                right={<LikeButton songId={track._id} size={20} />}
+                right={<LikeButton song={track} size={22} />}
                 onPress={() => playFromList(tracks, index)}
               />
             ))}

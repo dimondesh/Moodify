@@ -51,7 +51,7 @@ export function MiniPlayer() {
             </Text>
           </View>
         </View>
-        <LikeButton songId={song._id} size={22} />
+        <LikeButton song={song} size={26} />
         <Pressable
           testID="mini-player-toggle"
           accessibilityRole="button"

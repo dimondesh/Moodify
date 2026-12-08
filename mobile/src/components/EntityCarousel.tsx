@@ -6,7 +6,7 @@ import { useArtists } from '@/hooks/queries';
 import { colors, spacing, typography } from '@/theme';
 import { EntityCard } from './EntityCard';
 
-const CARD = 144;
+const CARD = 128;
 
 /** Titled horizontal row of mixed entities (web: HorizontalSection). */
 export function EntityCarousel({

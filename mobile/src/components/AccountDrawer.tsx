@@ -79,6 +79,8 @@ export function AccountDrawer({ enabled, children }: { enabled: boolean; childre
   };
   const openSwipe = usePanGesture(drag);
   const closeSwipe = usePanGesture(drag);
+  // The menu itself drags too: one gesture object cannot serve two views.
+  const menuSwipe = usePanGesture(drag);
 
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -width * progress.get() }],
@@ -91,13 +93,15 @@ export function AccountDrawer({ enabled, children }: { enabled: boolean; childre
 
   return (
     <View style={styles.root}>
-      <Animated.View
-        pointerEvents={open ? 'auto' : 'none'}
-        accessibilityElementsHidden={!open}
-        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-        style={[styles.menu, { width }, menuStyle]}>
-        {enabled ? <AccountMenu /> : null}
-      </Animated.View>
+      <GestureDetector gesture={menuSwipe}>
+        <Animated.View
+          pointerEvents={open ? 'auto' : 'none'}
+          accessibilityElementsHidden={!open}
+          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+          style={[styles.menu, { width }, menuStyle]}>
+          {enabled ? <AccountMenu /> : null}
+        </Animated.View>
+      </GestureDetector>
       <Animated.View style={[styles.content, contentStyle]}>
         <View
           style={styles.fill}
@@ -128,7 +132,16 @@ export function AccountDrawer({ enabled, children }: { enabled: boolean; childre
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   root: { flex: 1, backgroundColor: colors.background },
-  menu: { position: 'absolute', top: 0, bottom: 0, right: 0, backgroundColor: colors.card },
+  // The web's user drawer: the page color, set off by a border.
+  menu: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    backgroundColor: colors.background,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.border,
+  },
   content: { flex: 1, backgroundColor: colors.background },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
   edge: { position: 'absolute', top: 0, bottom: 0, right: 0, width: EDGE },
