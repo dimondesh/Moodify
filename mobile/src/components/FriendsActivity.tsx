@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import {
   getFriendsActivitySortTime,
   shouldShowInFriendsActivity,
 } from '@moodify/shared/lib/friendsActivity';
 import type { User } from '@moodify/shared/types';
+import { Loader } from '@/components/Loader';
 import { openAlbum, openArtist, openUser } from '@/lib/navigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useChatStore } from '@/stores/useChatStore';
@@ -90,7 +91,7 @@ export function FriendsActivity() {
           <ActivityRow key={user._id} user={user} />
         ))}
         {visible.length > 0 ? null : usersLoading ? (
-          <ActivityIndicator color={colors.mutedForeground} style={styles.state} />
+          <Loader style={styles.state} />
         ) : usersError ? (
           <Pressable accessibilityRole="button" onPress={() => void fetchUsers()}>
             <Text style={styles.empty}>{t('errors.loadingFailed')}</Text>

@@ -1,14 +1,15 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useNetworkStore } from '@/offline/network';
 import { colors, spacing, typography } from '@/theme';
 import { Button } from './Button';
+import { Loader } from './Loader';
 import { OfflineState } from './OfflineState';
 
 export function LoadingState() {
   return (
     <View testID="loading" style={styles.box}>
-      <ActivityIndicator color={colors.mutedForeground} />
+      <Loader />
     </View>
   );
 }

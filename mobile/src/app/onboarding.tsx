@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -22,6 +21,7 @@ import {
   TASTE_ONBOARDING_MAX_ARTISTS as MAX,
   TASTE_ONBOARDING_MIN_ARTISTS as MIN,
 } from '@moodify/shared/constants/onboarding';
+import { Loader } from '@/components/Loader';
 import { Button } from '@/components/Button';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
@@ -98,7 +98,7 @@ function Generating() {
         {t('onboarding.generatingTitle')}
       </Text>
       <Text style={styles.subtitle}>{t('onboarding.generatingSubtitle')}</Text>
-      <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
+      <Loader style={styles.spinner} />
       <Text style={styles.step}>{t(STEPS[step])}</Text>
     </View>
   );

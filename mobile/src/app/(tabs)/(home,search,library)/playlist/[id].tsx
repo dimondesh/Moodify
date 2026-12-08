@@ -175,7 +175,13 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
           {isOwner && !playlist.isPublic && playlist.type !== 'LIKED_SONGS' ? (
             <Icon name={icons.lock} size={13} color={colors.foreground} />
           ) : null}
-          {playlist.owner?.fullName ? (
+          {playlist.owner == null ? (
+            // System playlists are signed "Moodify Music": the app's logo.
+            <Image
+              source={require('../../../../../assets/images/Moodify-transparent.svg')}
+              style={styles.logo}
+            />
+          ) : playlist.owner.fullName ? (
             <Image
               source={{
                 uri: pickImageUrl(
@@ -344,6 +350,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   list: { paddingBottom: spacing.xxl },
   avatar: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.muted },
+  logo: { width: 18, height: 18 },
   row: { paddingLeft: spacing.lg, paddingRight: spacing.sm },
   empty: { ...typography.body, color: colors.mutedForeground, textAlign: 'center', padding: spacing.xl },
   footer: { alignItems: 'center', paddingTop: spacing.lg, gap: spacing.lg },

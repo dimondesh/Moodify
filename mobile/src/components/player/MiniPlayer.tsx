@@ -1,14 +1,15 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
 import { artistNames } from '@/player/format';
-import { useShowSparkles } from '@/player/hooks';
+import { usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { LikeButton } from './LikeButton';
+import { TrackCarousel } from './TrackCarousel';
 
 export const MINI_PLAYER_HEIGHT = 56;
 
@@ -21,13 +22,15 @@ const Progress = memo(function Progress() {
   );
 });
 
-/** Above the tab bar while a song is loaded (web: compact footer player). Tap opens /player. */
+/** Above the tab bar while a song is loaded (web: compact footer player). Tap opens /player, swiping the title changes the track. */
 export function MiniPlayer() {
   const { t } = useTranslation();
   const song = usePlayerStore((s) => s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const showSparkles = useShowSparkles();
+  const { isNextDisabled } = usePlayerControlsState();
+  const [textWidth, setTextWidth] = useState(0);
   if (!song) return null;
 
   return (
@@ -40,16 +43,28 @@ export function MiniPlayer() {
         style={[styles.bar, { backgroundColor: song.coverAccentHex || colors.card }]}>
         <View style={styles.shade} />
         <Cover images={song.images} size={40} rounded={radius.md} />
-        <View style={styles.text}>
-          <Text numberOfLines={1} style={styles.title}>
-            {song.title}
-          </Text>
-          <View style={styles.artistRow}>
-            {showSparkles ? <Icon name={icons.sparkles} color={colors.primary} size={12} /> : null}
-            <Text numberOfLines={1} style={styles.artist}>
-              {artistNames(song)}
-            </Text>
-          </View>
+        <View style={styles.text} onLayout={(e) => setTextWidth(e.nativeEvent.layout.width)}>
+          <TrackCarousel
+            testID="mini-player-track"
+            step={textWidth}
+            canNext={!isNextDisabled}
+            style={styles.carousel}
+            renderItem={(item) => (
+              <View style={styles.slide}>
+                <Text numberOfLines={1} style={styles.title}>
+                  {item.title}
+                </Text>
+                <View style={styles.artistRow}>
+                  {showSparkles && item._id === song._id ? (
+                    <Icon name={icons.sparkles} color={colors.primary} size={12} />
+                  ) : null}
+                  <Text numberOfLines={1} style={styles.artist}>
+                    {artistNames(item)}
+                  </Text>
+                </View>
+              </View>
+            )}
+          />
         </View>
         <LikeButton song={song} size={26} />
         <Pressable
@@ -79,7 +94,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
-  text: { flex: 1, minWidth: 0 },
+  text: { flex: 1, minWidth: 0, alignSelf: 'stretch', overflow: 'hidden' },
+  carousel: { flex: 1 },
+  slide: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
   title: { ...typography.label, color: colors.foreground },
   artistRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   artist: { ...typography.caption, color: colors.mutedForeground, flexShrink: 1 },

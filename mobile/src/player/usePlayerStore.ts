@@ -73,3 +73,26 @@ export const usePlayerStore = create<PlayerStore>()(
     },
   ),
 );
+
+/** The last track change was a pick (list, queue, play button), not a skip. */
+export let pickedByHand = false;
+
+const { playAlbum, setCurrentSong, playNext, playPrevious } = usePlayerStore.getState();
+usePlayerStore.setState({
+  playAlbum: (...args) => {
+    pickedByHand = true;
+    return playAlbum(...args);
+  },
+  setCurrentSong: (song) => {
+    pickedByHand = true;
+    return setCurrentSong(song);
+  },
+  playNext: () => {
+    pickedByHand = false;
+    return playNext();
+  },
+  playPrevious: () => {
+    pickedByHand = false;
+    return playPrevious();
+  },
+});

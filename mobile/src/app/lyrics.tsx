@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activeLyricIndex, parseLrc } from '@moodify/shared/lib/lyrics';
 import type { Song } from '@moodify/shared/types';
+import { Loader } from '@/components/Loader';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { useHeldValue } from '@/hooks/useHeldValue';
@@ -148,7 +149,7 @@ export default function LyricsScreen() {
       </GestureDetector>
       {shown.lyrics === undefined ? (
         <View style={styles.empty}>
-          <ActivityIndicator color={colors.mutedForeground} />
+          <Loader />
         </View>
       ) : (
         <Lines key={shown._id} song={shown} />
