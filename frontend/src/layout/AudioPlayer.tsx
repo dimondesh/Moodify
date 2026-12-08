@@ -10,6 +10,7 @@ import { registerAudioBridge } from "@/lib/audioBridge";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { axiosInstance } from "@/lib/axios";
 import { invalidateListenHistory } from "@/lib/invalidateQueries";
+import { createListenTracker } from "@moodify/shared/lib/listenTracker";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { notifyNetworkFailure } from "@/lib/connectivity";
 import { OFFLINE_MEDIA_CACHE } from "@/lib/offlineCacheNames";
@@ -123,9 +124,8 @@ const AudioPlayer = () => {
   const masterGainNodeRef = useRef<GainNode | null>(null);
 
   const loadGenRef = useRef(0);
-  const listenRecordedRef = useRef(false);
+  const listenTrackerRef = useRef(createListenTracker());
   const fallbackTriggeredRef = useRef(false);
-  const lastRecordedTimeRef = useRef<number>(0);
   const lastPlaybackTimeRef = useRef(0);
   const lastPlaybackProgressAtRef = useRef(Date.now());
   /** Suppress element→store sync while we drive play/pause from the store. */
@@ -141,7 +141,6 @@ const AudioPlayer = () => {
   const songDuration = usePlayerStore((s) => s.currentSong?.duration);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
-  const repeatMode = usePlayerStore((s) => s.repeatMode);
   const masterVolume = usePlayerStore((s) => s.masterVolume);
   const seekVersion = usePlayerStore((s) => s.seekVersion);
   const currentTime = usePlayerStore((s) => s.currentTime);
@@ -266,9 +265,7 @@ const AudioPlayer = () => {
       if (instrumentalMode && !instrumentalAudioUrl) {
         setInstrumentalMode(false);
       }
-      listenRecordedRef.current = false;
       fallbackTriggeredRef.current = false;
-      lastRecordedTimeRef.current = 0;
       lastPlaybackTimeRef.current = 0;
       lastPlaybackProgressAtRef.current = Date.now();
     }
@@ -828,58 +825,43 @@ const AudioPlayer = () => {
 
   // Listen recording
   useEffect(() => {
-    if (
-      isPlaying &&
-      user &&
-      !user.isAnonymous &&
-      songId &&
-      currentTime >= (songDuration || 0) / 3 &&
-      !isOffline
-    ) {
-      const shouldRecordListen =
-        !listenRecordedRef.current ||
-        (repeatMode === "one" && currentTime < lastRecordedTimeRef.current);
+    if (!songId) return;
+    const tracker = listenTrackerRef.current;
+    const record = tracker.update({
+      songId,
+      position: currentTime,
+      duration: songDuration || 0,
+      isPlaying,
+      seekVersion,
+      canRecord: Boolean(user && !user.isAnonymous && !isOffline),
+    });
+    if (!record) return;
 
-      if (shouldRecordListen) {
-        listenRecordedRef.current = true;
-        lastRecordedTimeRef.current = currentTime;
+    const playbackContext = currentPlaybackContext;
+    const validContextTypes = ["album", "playlist", "artist"];
+    const isValidContext =
+      playbackContext?.type &&
+      validContextTypes.includes(playbackContext.type);
+    const requestData = isValidContext ? { playbackContext } : {};
 
-        const playbackContext = currentPlaybackContext;
-        const validContextTypes = ["album", "playlist", "artist"];
-        const isValidContext =
-          playbackContext?.type &&
-          validContextTypes.includes(playbackContext.type);
-        const requestData = isValidContext ? { playbackContext } : {};
-
-        axiosInstance
-          .post(`/songs/${songId}/listen`, requestData)
-          .then(() => {
-            void invalidateListenHistory();
-          })
-          .catch((e) => {
-            listenRecordedRef.current = false;
-            console.error("Failed to record listen", e);
-          });
-      }
-    }
-
-    if (
-      songId &&
-      currentTime < (songDuration || 0) / 3 &&
-      listenRecordedRef.current
-    ) {
-      listenRecordedRef.current = false;
-      lastRecordedTimeRef.current = 0;
-    }
+    axiosInstance
+      .post(`/songs/${songId}/listen`, requestData)
+      .then(() => {
+        void invalidateListenHistory();
+      })
+      .catch((e) => {
+        tracker.failed(songId);
+        console.error("Failed to record listen", e);
+      });
   }, [
     currentTime,
     isPlaying,
+    seekVersion,
     songId,
     songDuration,
     user,
     isOffline,
     currentPlaybackContext,
-    repeatMode,
   ]);
 
   return (

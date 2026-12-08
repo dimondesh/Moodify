@@ -8,13 +8,14 @@
  * - play/pause, seek (seekVersion only, never position echoes), rate, volume;
  * - one end-of-track path (engine 'ended' + stall near the end), repeat one
  *   restarts, otherwise playNext (single-flight in the store);
- * - listen recorded at 1/3 of the track, like the web (same endpoint/context);
+ * - listen recorded by the shared listenTracker, same endpoint/context as the web;
  * - a missing file stops with "track unavailable", Play retries it.
  * Mobile only: the next track is fetched and opened on the standby deck 30 s
  * before the end (gapless start), Now Playing + remote commands, audio
  * interruptions and "headphones unplugged → pause".
  */
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
+import { createListenTracker } from '@moodify/shared/lib/listenTracker';
 import { peekNextSong } from '@moodify/shared/player/peekNextSong';
 import type { PlayerStore } from '@moodify/shared/player/playerStore';
 import { queryKeys } from '@moodify/shared/queryKeys';
@@ -85,8 +86,7 @@ export function startPlayerController(): () => void {
   let endHandled = false;
   let lastPos = 0;
   let lastProgressAt = Date.now();
-  let listenRecorded = false;
-  let lastRecordedTime = 0;
+  const listenTracker = createListenTracker();
   /** Song id whose successor was already prepared/preloaded. */
   let preparedFor: string | null = null;
   let resumeAfterInterruption = false;
@@ -224,8 +224,6 @@ export function startPlayerController(): () => void {
       endHandled = false;
       lastPos = 0;
       lastProgressAt = Date.now();
-      listenRecorded = false;
-      lastRecordedTime = 0;
       preparedFor = null;
     }
     const url = playbackUrl(get());
@@ -323,38 +321,33 @@ export function startPlayerController(): () => void {
     });
   };
 
-  // --- Listen recording (AudioPlayer.tsx thresholds and request) ---
+  // --- Listen recording (same rules and request as the web) ---
   const maybeRecordListen = () => {
     const s = get();
     const song = s.currentSong;
     if (!song) return;
     const user = useAuthStore.getState().user;
-    const threshold = (song.duration || 0) / 3;
-    const t = s.currentTime;
-    if (s.isPlaying && user && !user.isAnonymous && t >= threshold) {
-      const shouldRecord =
-        !listenRecorded || (s.repeatMode === 'one' && t < lastRecordedTime);
-      if (shouldRecord) {
-        listenRecorded = true;
-        lastRecordedTime = t;
-        const ctx = s.currentPlaybackContext;
-        const valid = ctx?.type === 'album' || ctx?.type === 'playlist' || ctx?.type === 'artist';
-        http
-          .post(`/songs/${song._id}/listen`, valid ? { playbackContext: ctx } : {})
-          .then(() => {
-            log(`listen recorded ${song._id}`);
-            void queryClient.invalidateQueries({ queryKey: queryKeys.listenHistory });
-          })
-          .catch((e) => {
-            listenRecorded = false;
-            console.warn('[player] failed to record listen', e);
-          });
-      }
-    }
-    if (t < threshold && listenRecorded) {
-      listenRecorded = false;
-      lastRecordedTime = 0;
-    }
+    const record = listenTracker.update({
+      songId: song._id,
+      position: s.currentTime,
+      duration: song.duration || 0,
+      isPlaying: s.isPlaying,
+      seekVersion: s.seekVersion,
+      canRecord: Boolean(user && !user.isAnonymous),
+    });
+    if (!record) return;
+    const ctx = s.currentPlaybackContext;
+    const valid = ctx?.type === 'album' || ctx?.type === 'playlist' || ctx?.type === 'artist';
+    http
+      .post(`/songs/${song._id}/listen`, valid ? { playbackContext: ctx } : {})
+      .then(() => {
+        log(`listen recorded ${song._id}`);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.listenHistory });
+      })
+      .catch((e) => {
+        listenTracker.failed(song._id);
+        console.warn('[player] failed to record listen', e);
+      });
   };
 
   // --- Preload: fetch the next song's data and open it on the standby deck ---
