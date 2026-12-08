@@ -1,7 +1,7 @@
 // frontend/src/pages/ProfilePage/ProfilePage.tsx
 
 import { useMemo } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useAuthStore } from "../../stores/useAuthStore";
 import type { Playlist, Artist } from "@moodify/shared/types";
 import type { DisplayItem } from "@moodify/shared/types";
@@ -16,7 +16,7 @@ import ProfilePageSkeleton from "@/components/ui/skeletons/ProfilePageSkeleton";
 import { EditProfileDialog } from "./EditProfileDialog";
 import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
 import { useDominantCoverGradient } from "@/hooks/useDominantCoverGradient";
-import PlaylistRow from "./PlaylistRow";
+import CardStrip from "@/components/profile/CardStrip";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import { useUIStore } from "../../stores/useUIStore";
@@ -29,6 +29,8 @@ import {
   getImageUrlByKey,
 } from "@/lib/imageUrl";
 import { useProfileData, useToggleFollow } from "@/hooks/queries/useProfile";
+
+const PHONE_PLAYLIST_LIMIT = 10;
 
 function relationToDisplayItem(item: ProfileListItem): DisplayItem {
   switch (item.type) {
@@ -59,7 +61,6 @@ function relationToDisplayItem(item: ProfileListItem): DisplayItem {
 const ProfilePage = () => {
   const { t } = useTranslation();
   const { userId } = useParams<{ userId: string }>();
-  const navigate = useNavigate();
   const { isEditProfileDialogOpen, openEditProfileDialog, closeAllDialogs } =
     useUIStore();
 
@@ -95,13 +96,13 @@ const ProfilePage = () => {
 
   const publicPlaylistDisplayItems = useMemo(
     () =>
-      (profileData?.playlists ?? []).map(
+      (data?.playlists ?? []).map(
         (p): Playlist & { itemType: "playlist" } => ({
           ...p,
           itemType: "playlist",
         }),
       ),
-    [profileData?.playlists],
+    [data?.playlists],
   );
 
   if (isLoading || (profileData && isColorLoading)) {
@@ -132,6 +133,36 @@ const ProfilePage = () => {
 
   const metaDescription = `${profileData.fullName} on Moodify Music. Check out their public playlists, followers, and who they follow.`;
 
+  const playlistsList = {
+    title: t("pages.profile.playlistsSection"),
+    apiEndpoint: `/users/${userId}/playlists`,
+  };
+  const stats = [
+    {
+      value: profileData.followersCount ?? 0,
+      label: t("pages.profile.followers"),
+      list: {
+        title: t("pages.profile.followersSection"),
+        apiEndpoint: `/users/${userId}/followers`,
+      },
+    },
+    {
+      value:
+        (profileData.followingUsersCount ?? 0) +
+        (profileData.followingArtistsCount ?? 0),
+      label: t("pages.profile.following"),
+      list: {
+        title: t("pages.profile.followingSection"),
+        apiEndpoint: `/users/${userId}/following`,
+      },
+    },
+    {
+      value: publicPlaylistDisplayItems.length,
+      label: t("hubpage.playlists"),
+      list: playlistsList,
+    },
+  ];
+
   return (
     <>
       <Helmet>
@@ -144,7 +175,7 @@ const ProfilePage = () => {
         </div>
         <div className="relative z-10 p-4 pt-8 sm:pt-16 sm:p-8">
           <div className="flex flex-col items-center sm:flex-row sm:items-end gap-4">
-            <Avatar className="w-24 h-24 sm:w-48 sm:h-48 shadow-2xl ring-0 ring-black/20 flex-shrink-0">
+            <Avatar className="w-40 h-40 sm:w-48 sm:h-48 shadow-2xl ring-0 ring-black/20 flex-shrink-0">
               <AvatarImage
                 src={getImageUrlByKey(
                   profileData,
@@ -152,7 +183,7 @@ const ProfilePage = () => {
                   CDN_DEFAULT_USER_IMAGE,
                 )}
                 srcSet={buildImageSrcSet(profileData)}
-                sizes="(min-width: 640px) 192px, 96px"
+                sizes="(min-width: 640px) 192px, 160px"
                 className="object-cover"
               />
               <AvatarFallback>{profileData.fullName[0]}</AvatarFallback>
@@ -164,49 +195,18 @@ const ProfilePage = () => {
               <h1 className="text-4xl sm:text-5xl lg:text-7xl font-black break-words">
                 {profileData.fullName}
               </h1>
-              <div className="flex flex-row gap-2 justify-center sm:justify-start items-center gap-y-1 sm:gap-x-4 text-sm mt-1 text-zinc-300">
-                <span className="hidden">
-                  {profileData.publicPlaylistsCount ?? 0}{" "}
-                  {t("pages.profile.playlists")}
-                </span>
-                <Link
-                  to="/list"
-                  state={{
-                    title: t("pages.profile.playlistsSection"),
-                    apiEndpoint: `/users/${userId}/playlists`,
-                  }}
-                  className="hidden sm:block hover:underline"
-                >
-                  {profileData.publicPlaylistsCount ?? 0}{" "}
-                  {t("pages.profile.playlists")}
-                </Link>
-                <Link
-                  to="/list"
-                  state={{
-                    title: t("pages.profile.followersSection"),
-                    apiEndpoint: `/users/${userId}/followers`,
-                  }}
-                  className="hover:underline"
-                >
-                  <span>
-                    {profileData.followersCount ?? 0}{" "}
-                    {t("pages.profile.followers")}
-                  </span>
-                </Link>
-                <Link
-                  to="/list"
-                  state={{
-                    title: t("pages.profile.followingSection"),
-                    apiEndpoint: `/users/${userId}/following`,
-                  }}
-                  className="hover:underline"
-                >
-                  <span>
-                    {(profileData.followingUsersCount ?? 0) +
-                      (profileData.followingArtistsCount ?? 0)}{" "}
-                    {t("pages.profile.following")}
-                  </span>
-                </Link>
+              <div className="hidden sm:flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-zinc-300">
+                {stats.map((stat) => (
+                  <Link
+                    key={stat.list.apiEndpoint}
+                    to="/list"
+                    state={stat.list}
+                    className="hover:underline"
+                  >
+                    <span className="font-bold text-white">{stat.value}</span>{" "}
+                    <span className="lowercase">{stat.label}</span>
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
@@ -233,35 +233,29 @@ const ProfilePage = () => {
             )}
           </div>
 
-          {profileData.playlists && profileData.playlists.length > 0 && (
-            <div className="mt-8 sm:hidden">
-              <h2 className="text-xl font-bold mb-2">
-                {t("pages.profile.playlists")}
-              </h2>
-              <div className="flex flex-col gap-2">
-                {profileData.playlists.slice(0, 5).map((playlist: Playlist) => (
-                  <PlaylistRow key={playlist._id} playlist={playlist} />
-                ))}
-              </div>
-              {profileData.playlists.length > 5 && (
-                <div className="text-center mt-4">
-                  <Button
-                    onClick={() =>
-                      navigate("/list", {
-                        state: {
-                          title: t("pages.profile.playlistsSection"),
-                          apiEndpoint: `/users/${userId}/playlists`,
-                        },
-                      })
-                    }
-                    variant="outline"
-                    className="rounded-full"
-                  >
-                    {t("pages.profile.showAllPlaylists")}
-                  </Button>
-                </div>
-              )}
-            </div>
+          <div className="mt-6 grid grid-cols-3 gap-2 sm:hidden">
+            {stats.map((stat) => (
+              <Link
+                key={stat.list.apiEndpoint}
+                to="/list"
+                state={stat.list}
+                className="min-w-0 rounded-xl bg-zinc-800/50 py-3 text-center"
+              >
+                <span className="block text-xl font-bold">{stat.value}</span>
+                <span className="block truncate text-sm lowercase text-zinc-400">
+                  {stat.label}
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          {userId && (
+            <TopTracksThisMonth
+              userId={userId}
+              isMyProfile={isMyProfile}
+              tracks={topTracksThisMonth}
+              errorMessage={topTracksError}
+            />
           )}
 
           {userId && (
@@ -275,13 +269,38 @@ const ProfilePage = () => {
             />
           )}
 
-          {userId && (
-            <TopTracksThisMonth
-              userId={userId}
-              isMyProfile={isMyProfile}
-              tracks={topTracksThisMonth}
-              errorMessage={topTracksError}
-            />
+          {publicPlaylistDisplayItems.length > 0 && (
+            <>
+              <div className="mt-12 sm:hidden">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-xl font-bold">
+                    {t("pages.profile.playlists")}
+                  </h2>
+                  {publicPlaylistDisplayItems.length > PHONE_PLAYLIST_LIMIT && (
+                    <Link
+                      to="/list"
+                      state={playlistsList}
+                      className="text-sm font-bold text-zinc-400"
+                    >
+                      {t("pages.profile.showAll")}
+                    </Link>
+                  )}
+                </div>
+                <CardStrip
+                  items={publicPlaylistDisplayItems.slice(
+                    0,
+                    PHONE_PLAYLIST_LIMIT,
+                  )}
+                />
+              </div>
+              <div className="hidden sm:block">
+                <FixedRowEntitySection
+                  title={playlistsList.title}
+                  items={publicPlaylistDisplayItems}
+                  apiEndpoint={playlistsList.apiEndpoint}
+                />
+              </div>
+            </>
           )}
 
           <div className="hidden sm:block mt-12 space-y-12">
@@ -295,14 +314,6 @@ const ProfilePage = () => {
               items={followingDisplayItems}
               apiEndpoint={`/users/${userId}/following`}
             />
-
-            {publicPlaylistDisplayItems.length > 0 && (
-              <FixedRowEntitySection
-                title={t("pages.profile.playlistsSection")}
-                items={publicPlaylistDisplayItems}
-                apiEndpoint={`/users/${userId}/playlists`}
-              />
-            )}
           </div>
         </div>
       </div>

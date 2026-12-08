@@ -1,13 +1,10 @@
 // frontend/src/components/RecentlyListenedArtists.tsx
 
 import React, { useMemo } from "react";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import UniversalPlayButton from "@/layout/UniversalPlayButton";
+import CardStrip from "./CardStrip";
 import type { Artist } from "@moodify/shared/types";
 import FixedRowEntitySection from "@/components/home/FixedRowEntitySection";
-import { CDN_DEFAULT_ARTIST_IMAGE } from "@/lib/cdn";
-import { getImageUrlByKey } from "@/lib/imageUrl";
 
 interface RecentlyListenedArtistsProps {
   isMyProfile: boolean;
@@ -77,49 +74,7 @@ const RecentlyListenedArtists: React.FC<RecentlyListenedArtistsProps> = ({
           {t("pages.profile.recentlyListenedArtists")}
         </h2>
         {noticeSlot}
-        <div className="flex flex-col gap-2">
-          {artists.slice(0, 4).map((artist, index) => (
-            <Link
-              to={`/artists/${artist._id}`}
-              key={artist._id}
-              className="flex items-center gap-4 p-2 rounded-md hover:bg-zinc-800/50 cursor-pointer group"
-            >
-              <div className="flex items-center justify-center w-4 text-zinc-400">
-                <span className="group-hover:hidden">{index + 1}</span>
-              </div>
-              <div className="w-12 h-12 flex-shrink-0">
-                <div className="relative aspect-square shadow-lg overflow-hidden rounded-full">
-                  <img
-                    src={getImageUrlByKey(
-                      artist,
-                      "card",
-                      CDN_DEFAULT_ARTIST_IMAGE,
-                    )}
-                    alt={artist.name}
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src =
-                        CDN_DEFAULT_ARTIST_IMAGE;
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-white truncate">
-                  {artist.name}
-                </h3>
-                <p className="text-sm text-zinc-400 truncate">
-                  {t("pages.profile.artist")}
-                </p>
-              </div>
-              <UniversalPlayButton
-                entity={artist}
-                entityType="artist"
-                size="sm"
-              />
-            </Link>
-          ))}
-        </div>
+        <CardStrip items={displayItems} />
       </div>
 
       <div className="hidden sm:block">

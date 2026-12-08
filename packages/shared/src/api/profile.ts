@@ -1,5 +1,5 @@
 import { getApiPlatform, http } from "./platform";
-import type { Artist, Song, User } from "../types";
+import type { Artist, Playlist, Song, User } from "../types";
 
 export interface ProfileListItem {
   _id: string;
@@ -23,6 +23,8 @@ export interface ProfilePageData {
   profile: User;
   followers: ProfileListItem[];
   following: ProfileListItem[];
+  /** Public playlists: `GET /users/:id` does not include them. */
+  playlists: Playlist[];
   recentlyListenedArtists: Artist[];
   recentlyListenedStatus: RecentlyListenedStatus;
   topTracksThisMonth: ProfileTopTrack[];
@@ -47,6 +49,11 @@ export async function fetchUserFollowing(
 ): Promise<{ items: ProfileListItem[] }> {
   const response = await http().get(`/users/${userId}/following`);
   return response.data;
+}
+
+export async function fetchUserPlaylists(userId: string): Promise<Playlist[]> {
+  const response = await http().get(`/users/${userId}/playlists`);
+  return response.data.items || [];
 }
 
 export async function fetchRecentlyListenedArtists(
@@ -110,11 +117,12 @@ export async function fetchProfilePageData(
   const currentId = getApiPlatform().getCurrentUserId();
   const isOwner = currentId === userId;
 
-  const [profile, followersRes, followingRes, recentPack, topPack] =
+  const [profile, followersRes, followingRes, playlists, recentPack, topPack] =
     await Promise.all([
       fetchUserProfile(userId),
       fetchUserFollowers(userId),
       fetchUserFollowing(userId),
+      fetchUserPlaylists(userId),
       fetchRecentlyListenedArtists(userId),
       isOwner
         ? fetchTopTracksThisMonth(userId)
@@ -125,6 +133,7 @@ export async function fetchProfilePageData(
     profile,
     followers: followersRes.items,
     following: followingRes.items,
+    playlists,
     recentlyListenedArtists: recentPack.artists,
     recentlyListenedStatus: recentPack.ok ? "ok" : recentPack.code,
     topTracksThisMonth: topPack.tracks,
