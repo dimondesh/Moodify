@@ -118,7 +118,7 @@ export function DownloadButton({
         <Icon
           name={downloaded ? icons.downloaded : icons.download}
           size={32}
-          color={downloaded ? '#805AD5' : 'rgba(255,255,255,0.8)'}
+          color={downloaded ? '#805AD5' : colors.foreground}
         />
       )}
     </Pressable>
@@ -136,5 +136,5 @@ const styles = StyleSheet.create({
     animationIterationCount: 'infinite',
     animationTimingFunction: 'linear',
   },
-  stop: { width: 10, height: 10, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.8)' },
+  stop: { width: 10, height: 10, borderRadius: 2, backgroundColor: colors.foreground },
 });

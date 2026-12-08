@@ -163,7 +163,7 @@ export default function PlayerScreen() {
   return (
     <GestureDetector gesture={swipe.gesture}>
       <Animated.View
-        style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
+        style={[styles.safe, { paddingTop: insets.top }, swipe.style]}>
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.accent, { backgroundColor: accent || colors.card }]}
         />
@@ -195,6 +195,8 @@ export default function PlayerScreen() {
         <GestureDetector gesture={scroll}>
           <ScrollView
             testID="player-scroll"
+            // The inset is inside the content: the lyrics card runs to the screen edge.
+            contentContainerStyle={{ paddingBottom: insets.bottom }}
             // No rubber band: a drag down at the top closes the player.
             bounces={false}
             overScrollMode="never"
@@ -203,7 +205,7 @@ export default function PlayerScreen() {
             onScroll={(e) => swipe.scrollY.set(e.nativeEvent.contentOffset.y)}
             onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
         {/* Same height with or without lyrics, so the controls never shift between tracks. */}
-        <View style={[styles.body, { minHeight: viewport - LYRICS_PEEK }]}>
+        <View style={[styles.body, { minHeight: viewport - LYRICS_PEEK - insets.bottom }]}>
           <CoverCarousel size={coverSize} canNext={!controls.isNextDisabled} />
 
           <View style={styles.titleRow}>
