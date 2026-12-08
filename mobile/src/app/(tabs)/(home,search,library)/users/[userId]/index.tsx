@@ -1,9 +1,8 @@
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPlaylistDisplayTitle, playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
-import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { Avatar } from '@/components/Avatar';
 import { CollectionTopBar } from '@/components/CollectionTopBar';
 import { MediaRow } from '@/components/MediaRow';
@@ -59,7 +58,6 @@ export default function ProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const isMe = useAuthStore((s) => s.user?.id === userId);
   const query = useProfile(userId);
-  const pull = usePullRefresh(query.refetch);
   const follow = useUserFollow(userId);
   const data = query.data;
 
@@ -88,13 +86,7 @@ export default function ProfileScreen() {
     <View style={styles.screen}>
       <ScrollView
         testID="profile"
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            tintColor={colors.mutedForeground}
-            {...pull}
-          />
-        }>
+        contentContainerStyle={styles.content}>
         <View
           style={[
             styles.header,

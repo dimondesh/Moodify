@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,7 +19,6 @@ import {
   type EntityTypeFilter,
 } from '@moodify/shared/lib/libraryItems';
 import type { LibraryItem, Playlist } from '@moodify/shared/types';
-import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { useTranslate } from '@/hooks/useTranslate';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
@@ -131,7 +129,6 @@ export default function LibraryScreen() {
   const isPending = !fromDisk && (library.isPending || myPlaylists.isPending);
   const isError = !fromDisk && (library.isError || myPlaylists.isError);
   const refetch = () => Promise.all([library.refetch(), myPlaylists.refetch()]);
-  const pull = usePullRefresh(refetch);
   const cardSize = Math.floor((width - spacing.lg * 2 - spacing.md * (COLUMNS - 1)) / COLUMNS);
 
   return (
@@ -210,12 +207,6 @@ export default function LibraryScreen() {
           contentContainerStyle={styles.list}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          refreshControl={
-            <RefreshControl
-              tintColor={colors.mutedForeground}
-              {...pull}
-            />
-          }
           renderItem={({ item }) =>
             grid ? (
               <MediaCard

@@ -1,9 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { HomeSectionId } from '@moodify/shared/api/home';
 import type { Album, DisplayItem, Song } from '@moodify/shared/types';
-import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { Cover } from '@/components/Cover';
 import { EntityCarousel } from '@/components/EntityCarousel';
 import { OfflineState } from '@/components/OfflineState';
@@ -77,7 +76,6 @@ function FeaturedGrid({ songs }: { songs: Song[] }) {
 export default function HomeScreen() {
   const { t } = useTranslation();
   const home = useHomeBootstrap();
-  const pull = usePullRefresh(home.refetch);
   const offline = useNetworkStore((s) => s.isOffline);
   const sections = useMemo(
     () => (home.data?.sections ?? []).filter((s) => s.items.length > 0),
@@ -114,13 +112,7 @@ export default function HomeScreen() {
       ) : (
         <ScrollView
           testID="home-feed"
-          contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl
-              tintColor={colors.mutedForeground}
-              {...pull}
-            />
-          }>
+          contentContainerStyle={styles.content}>
           {home.isError && sections.length === 0 ? (
             <MessageState message={t('errors.loadingFailed')} onRetry={() => void home.refetch()} />
           ) : (
