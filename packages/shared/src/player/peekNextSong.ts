@@ -59,3 +59,36 @@ export function peekNextSong(state: PeekState): Song | null {
   if (index === null || index === state.currentIndex) return null;
   return queue[index] ?? null;
 }
+
+/**
+ * The song playPrevious() will switch to (it restarts the current one instead
+ * past 3 s), if it is cached. Same order and limits as peekNextSong.
+ */
+export function peekPreviousSong(state: PeekState): Song | null {
+  const { queue, currentSong } = state;
+  if (!currentSong) return null;
+  const wrap = (prev: number, length: number): number | null => {
+    if (prev >= 0) return prev;
+    return state.repeatMode === "all" ? length - 1 : null;
+  };
+
+  if (state.playbackOrderIds && state.playbackPointer >= 0) {
+    const order = state.playbackOrderIds;
+    const ptr = wrap(state.playbackPointer - 1, order.length);
+    if (ptr === null) return null;
+    return queue.find((s) => s._id === order[ptr]) ?? null;
+  }
+
+  if (queue.length === 0) return null;
+
+  if (state.shuffleMode !== "off") {
+    const history = state.shuffleHistory;
+    const ptr = wrap(state.shufflePointer - 1, history.length);
+    if (ptr === null) return null;
+    return queue[history[ptr]] ?? null;
+  }
+
+  const index = wrap(state.currentIndex - 1, queue.length);
+  if (index === null || index === state.currentIndex) return null;
+  return queue[index] ?? null;
+}

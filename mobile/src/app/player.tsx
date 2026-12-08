@@ -17,8 +17,8 @@ import { GestureDetector, useNativeGesture } from 'react-native-gesture-handler'
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
-import { Cover } from '@/components/Cover';
 import { Icon, icons, type IconName } from '@/components/Icon';
+import { CoverCarousel } from '@/components/player/CoverCarousel';
 import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
@@ -104,6 +104,7 @@ export default function PlayerScreen() {
   const [viewport, setViewport] = useState(0);
   const hasLyrics = Boolean(song?.lyrics);
   const albumTitle = useHeldValue(song?.albumTitle);
+  const accent = useHeldValue(song?.coverAccentHex ?? undefined);
 
   // Nothing to show (queue cleared, signed out): close.
   useEffect(() => {
@@ -163,7 +164,9 @@ export default function PlayerScreen() {
     <GestureDetector gesture={swipe.gesture}>
       <Animated.View
         style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: song.coverAccentHex || colors.card }]} />
+        <Animated.View
+          style={[StyleSheet.absoluteFill, styles.accent, { backgroundColor: accent || colors.card }]}
+        />
         <View style={[StyleSheet.absoluteFill, styles.shade]} />
 
         <View style={styles.header}>
@@ -201,7 +204,7 @@ export default function PlayerScreen() {
             onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
         {/* Same height with or without lyrics, so the controls never shift between tracks. */}
         <View style={[styles.body, { minHeight: viewport - LYRICS_PEEK }]}>
-          <Cover images={song.images} size={coverSize} rounded={radius.lg} style={styles.cover} testID="player-cover" />
+          <CoverCarousel size={coverSize} canNext={!controls.isNextDisabled} />
 
           <View style={styles.titleRow}>
             <View style={styles.titleText}>
@@ -322,8 +325,8 @@ export default function PlayerScreen() {
           </View>
         </View>
         {hasLyrics ? (
-          // Keyed: every track's card slides in, even when its lyrics are already loaded.
-          <Animated.View key={song._id} style={[styles.preview, styles.slideIn]}>
+          // Slides in when it appears, and stays put between tracks that have lyrics.
+          <Animated.View style={[styles.preview, styles.slideIn]}>
             <LyricsPreview />
           </Animated.View>
         ) : null}
@@ -336,6 +339,8 @@ export default function PlayerScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  // The colour flows from one track's to the next.
+  accent: { transitionProperty: 'backgroundColor', transitionDuration: 600 },
   shade: { backgroundColor: 'rgba(0,0,0,0.55)' },
   header: {
     flexDirection: 'row',
@@ -364,7 +369,6 @@ const styles = StyleSheet.create({
     animationDuration: 700,
     animationTimingFunction: 'ease-out',
   },
-  cover: { alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   titleText: { flex: 1, minWidth: 0 },
   title: { ...typography.heading, fontSize: 22, color: colors.foreground },
