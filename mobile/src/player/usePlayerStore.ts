@@ -20,6 +20,7 @@ import { isOffline } from '@/offline/network';
 import { downloadedSongs } from '@/offline/source';
 import { useOfflineStore } from '@/offline/useOfflineStore';
 import { toast } from '@/stores/useToastStore';
+import { skipUnchangedPersist } from './skipUnchangedPersist';
 
 /**
  * The web player's queue / shuffle / repeat / autoplay / instrumental logic
@@ -56,8 +57,7 @@ export const usePlayerStore = create<PlayerStore>()(
     }),
     {
       name: 'moodify-player-storage',
-      storage: createJSONStorage(() => kvStorage),
-      partialize: partializePlayerState,
+      ...skipUnchangedPersist(partializePlayerState, createJSONStorage(() => kvStorage)!),
       onRehydrateStorage: () => (persistedState, error) => {
         if (error) console.warn('[player] rehydrate failed', error);
         if (persistedState) {
