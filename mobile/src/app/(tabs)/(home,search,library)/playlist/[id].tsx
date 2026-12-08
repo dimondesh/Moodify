@@ -262,6 +262,8 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
         // A playlist may hold a track twice.
         keyExtractor={(song, index) => `${song._id}-${index}`}
         contentContainerStyle={styles.list}
+        // The header gradient overflows its cell; clipping would cut it off.
+        removeClippedSubviews={false}
         scrollEventThrottle={16}
         onScroll={(e) => {
           const y = e.nativeEvent.contentOffset.y;
@@ -301,6 +303,7 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
       />
       <CollectionTopBar
         title={title}
+        accent={playlist.coverAccentHex}
         solid={scrolled}
         action={
           songs.length > 0 ? <PlayCircle size={36} playing={playing} onPress={play} /> : null

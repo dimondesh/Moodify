@@ -16,11 +16,14 @@ export function CollectionTopBar({
   title,
   solid,
   action,
+  accent,
 }: {
   title?: string;
   solid: boolean;
   /** Shown on the right once the bar is solid. */
   action?: ReactNode;
+  /** Cover color that tints the solid bar. */
+  accent?: string | null;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -28,7 +31,11 @@ export function CollectionTopBar({
   const shown = [styles.fade, { opacity: solid ? 1 : 0 }];
   return (
     <View style={[styles.bar, { paddingTop: insets.top }]} pointerEvents="box-none">
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.solid, shown]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.solid, shown]}>
+        {accent ? (
+          <View style={[StyleSheet.absoluteFill, styles.tint, { backgroundColor: accent }]} />
+        ) : null}
+      </Animated.View>
       <View>
         <Animated.View
           pointerEvents="none"
@@ -69,6 +76,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xs,
   },
   solid: { backgroundColor: colors.background },
+  tint: { opacity: 0.6 },
   circle: { borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.35)' },
   fade: { transitionProperty: 'opacity', transitionDuration: 220 },
   titleSlot: { flex: 1 },

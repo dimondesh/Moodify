@@ -151,6 +151,8 @@ export default function AlbumScreen() {
         data={album.songs}
         keyExtractor={(song) => song._id}
         contentContainerStyle={styles.list}
+        // The header gradient overflows its cell; clipping would cut it off.
+        removeClippedSubviews={false}
         scrollEventThrottle={16}
         onScroll={(e) => {
           const y = e.nativeEvent.contentOffset.y;
@@ -178,6 +180,7 @@ export default function AlbumScreen() {
       />
       <CollectionTopBar
         title={album.title}
+        accent={album.coverAccentHex}
         solid={scrolled}
         action={<PlayCircle size={36} playing={playing} onPress={playThis} />}
       />

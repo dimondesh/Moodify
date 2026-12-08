@@ -11,11 +11,9 @@ import { LoadingState, MessageState } from '@/components/States';
 import { useHub } from '@/hooks/queries';
 import { useTranslate } from '@/hooks/useTranslate';
 import { openList } from '@/lib/navigation';
-import { colors, spacing } from '@/theme';
+import { colors, fadeGradient, spacing } from '@/theme';
 
 const REVEAL = 120;
-// Eased alpha every 10%: a linear fade shows a visible edge where the color ends.
-const FADE = ['ff', 'f7', 'e6', 'c7', 'a1', '78', '52', '30', '17', '08', '00'];
 
 function Sections({ data }: { data: HubDetailResponse }) {
   const { t } = useTranslation();
@@ -68,7 +66,7 @@ export default function HubScreen() {
               styles.gradient,
               {
                 height: height * 0.6,
-                experimental_backgroundImage: `linear-gradient(to bottom, ${FADE.map((alpha, i) => `${hub.accentColor}${alpha} ${i * 10}%`).join(', ')})`,
+                experimental_backgroundImage: fadeGradient(hub.accentColor),
               },
             ]}
           />

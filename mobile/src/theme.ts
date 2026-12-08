@@ -21,9 +21,12 @@ export const colors = {
   surface: 'rgba(39,39,42,0.5)',
 } as const;
 
-/** The web's CollectionGradientLayout: cover color, a dim middle, the page. */
-export const collectionGradient = (accent?: string | null) =>
-  `linear-gradient(to bottom, ${accent || '#18181b'} 0%, rgba(20,20,20,0.8) 60%, ${colors.background} 100%)`;
+// Eased alpha every 10%: a linear fade shows a visible edge where the color ends.
+const FADE = ['ff', 'f7', 'e6', 'c7', 'a1', '78', '52', '30', '17', '08', '00'];
+
+/** A `#rrggbb` color fading out downwards into whatever is behind it. */
+export const fadeGradient = (color: string) =>
+  `linear-gradient(to bottom, ${FADE.map((alpha, i) => `${color}${alpha} ${i * 10}%`).join(', ')})`;
 
 /** --radius: 0.5rem, with the web's sm/md/xl offsets. */
 export const radius = { sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const;

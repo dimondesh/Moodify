@@ -7,7 +7,10 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { collectionGradient, colors, spacing, typography } from '@/theme';
+import { colors, fadeGradient, spacing, typography } from '@/theme';
+
+/** How far the cover color runs below the header, behind the first rows. */
+const TAIL = 160;
 
 /** Centered album/playlist header, as the web draws it on a phone. */
 export function CollectionHeader({
@@ -33,6 +36,7 @@ export function CollectionHeader({
   /** The list offset: the cover shrinks and fades as it scrolls away. */
   scrollY: SharedValue<number>;
 }) {
+  const color = accent || '#27272a';
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const coverSize = Math.min(Math.round(width * 0.64), 300);
@@ -44,11 +48,13 @@ export function CollectionHeader({
     };
   });
   return (
-    <View
-      style={[
-        styles.header,
-        { paddingTop: insets.top + 12, experimental_backgroundImage: collectionGradient(accent) },
-      ]}>
+    <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      {/* Keeps the color going when the list is pulled down past its top. */}
+      <View pointerEvents="none" style={[styles.overscroll, { backgroundColor: color }]} />
+      <View
+        pointerEvents="none"
+        style={[styles.gradient, { experimental_backgroundImage: fadeGradient(color) }]}
+      />
       <Animated.View style={[styles.cover, coverStyle]}>{cover(coverSize)}</Animated.View>
       <Text style={styles.kind}>{kind}</Text>
       <Text
@@ -77,6 +83,8 @@ export const collectionMetaStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  overscroll: { position: 'absolute', bottom: '100%', left: 0, right: 0, height: 600 },
+  gradient: { position: 'absolute', top: 0, bottom: -TAIL, left: 0, right: 0 },
   cover: { alignItems: 'center', marginBottom: spacing.lg },
   kind: { ...typography.caption, color: colors.foreground, textAlign: 'center' },
   title: {
