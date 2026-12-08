@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+} from 'react-native-gesture-handler';
 import { formatTime } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing, typography } from '@/theme';
@@ -22,8 +27,7 @@ export function SeekBar() {
 
   const pan = usePanGesture({
     runOnJS: true,
-    minDistance: 0,
-    hitSlop: { top: 16, bottom: 16 },
+    minDistance: 4,
     onActivate: (e) => setPreview(timeAt(e.x)),
     onUpdate: (e) => setPreview(timeAt(e.x)),
     onDeactivate: (e) => {
@@ -32,12 +36,22 @@ export function SeekBar() {
     },
   });
 
+  // A pan activates only once the finger moves, so a still tap needs its own gesture.
+  const tap = useTapGesture({
+    runOnJS: true,
+    maxDuration: 2000,
+    onDeactivate: (e) => {
+      if (!e.canceled && duration > 0) seekToTime(timeAt(e.x));
+    },
+  });
+  const gesture = useCompetingGestures(pan, tap);
+
   const shown = preview ?? currentTime;
   const pct = duration > 0 ? Math.min(1, shown / duration) : 0;
 
   return (
     <View testID="seek-bar">
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={gesture}>
         <View
           style={styles.touch}
           onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -55,7 +69,8 @@ export function SeekBar() {
           />
         </View>
       </GestureDetector>
-      <View style={styles.times}>
+      {/* Under the touch area's lower edge: must not swallow taps. */}
+      <View style={styles.times} pointerEvents="none">
         <Text style={styles.time}>{formatTime(shown)}</Text>
         <Text style={styles.time}>{formatTime(duration)}</Text>
       </View>
@@ -64,7 +79,8 @@ export function SeekBar() {
 }
 
 const styles = StyleSheet.create({
-  touch: { height: 24, justifyContent: 'center' },
+  // 44 pt to hit, 24 pt in the layout.
+  touch: { height: 44, marginVertical: -10, justifyContent: 'center' },
   track: {
     height: 4,
     borderRadius: 2,

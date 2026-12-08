@@ -9,6 +9,7 @@ import { activeLyricIndex, parseLrc } from '@moodify/shared/lib/lyrics';
 import type { Song } from '@moodify/shared/types';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
+import { useHeldValue } from '@/hooks/useHeldValue';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -107,6 +108,8 @@ export default function LyricsScreen() {
   const [shown, setShown] = useState(song);
   if (song !== shown && (!song || !shown || song.lyrics !== undefined)) setShown(song);
 
+  const accent = useHeldValue(song?.coverAccentHex ?? undefined);
+
   useEffect(() => {
     if (!song && router.canGoBack()) router.back();
   }, [song]);
@@ -115,7 +118,9 @@ export default function LyricsScreen() {
   return (
     <Animated.View
       style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: song?.coverAccentHex || colors.card }]} />
+      <Animated.View
+        style={[StyleSheet.absoluteFill, styles.accent, { backgroundColor: accent || colors.card }]}
+      />
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
       <GestureDetector gesture={swipe.gesture}>
       <View style={styles.header}>
@@ -154,6 +159,8 @@ export default function LyricsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  // The colour flows from one track's to the next, as in the player.
+  accent: { transitionProperty: 'backgroundColor', transitionDuration: 600 },
   shade: { backgroundColor: 'rgba(0,0,0,0.6)' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   titles: { flex: 1, alignItems: 'center' },
