@@ -28,7 +28,7 @@ import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { hideNowPlaying, showNowPlaying } from './nowPlaying';
-import { selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
+import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
 import { usePlayerStore } from './usePlayerStore';
 
 const POSITION_SYNC_MS = 500;
@@ -462,6 +462,11 @@ export function startPlayerController(): () => void {
       engine.setRate(next);
       refreshNowPlaying();
     }
+    const fx = selectEffects(s);
+    const prevFx = selectEffects(prev);
+    if ((Object.keys(fx) as (keyof typeof fx)[]).some((k) => fx[k] !== prevFx[k])) {
+      engine.effects.apply(fx);
+    }
   });
 
   // Signing out stops playback (the next account must not inherit it).
@@ -521,6 +526,7 @@ export function startPlayerController(): () => void {
 
   engine.setRate(rate());
   engine.setVolume(get().masterVolume / 100);
+  engine.effects.apply(selectEffects(useAudioSettingsStore.getState()));
   reconcileSource();
 
   return () => {

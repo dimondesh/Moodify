@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import Animated, { steps } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { colors } from '@/theme';
 
 const SIZE = 12;
@@ -20,6 +21,8 @@ const BARS = [
 
 /** "This track is playing" bars (web: EqualizerTitle, same timings). */
 export function Equalizer() {
+  // Reduce Motion: still bars of different heights.
+  const reducedMotion = useReducedMotion();
   return (
     <View style={styles.box}>
       {BARS.map(([duration, delay, count]) => (
@@ -27,7 +30,7 @@ export function Equalizer() {
           key={delay}
           style={[
             styles.bar,
-            {
+            reducedMotion ? { height: SIZE * (0.4 + (delay / 300) * 0.6) } : {
               animationName: jump,
               animationDuration: duration,
               animationDelay: delay,

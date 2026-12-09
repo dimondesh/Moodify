@@ -11,194 +11,27 @@ import {
   type PlaybackRatePreset,
 } from "@moodify/shared/lib/playbackRate";
 
-export type NormalizationMode = "off" | "loud" | "normal" | "quiet";
+import {
+  defaultFrequencies,
+  equalizerPresets,
+  reverbIRFiles,
+  NORMALIZATION_PARAMS,
+  type EqualizerPreset,
+  type NormalizationMode,
+  type ReverbRoomSize,
+} from "@moodify/shared/lib/audioEffects";
 
-export const defaultFrequencies = [
-  "60",
-  "310",
-  "1000",
-  "3000",
-  "6000",
-  "12000",
-];
+export {
+  defaultFrequencies,
+  equalizerPresets,
+  type EqualizerPreset,
+  type NormalizationMode,
+  type ReverbRoomSize,
+} from "@moodify/shared/lib/audioEffects";
 
-export interface EqualizerPreset {
-  name: string;
-  gains: { [key: string]: number };
-}
-
-export const equalizerPresets: EqualizerPreset[] = [
-  {
-    name: "flat",
-    gains: Object.fromEntries(defaultFrequencies.map((freq) => [freq, 0])),
-  },
-  {
-    name: "bassBoost",
-    gains: {
-      "60": 6,
-      "310": 3,
-      "1000": 0,
-      "3000": -1,
-      "6000": -2,
-      "12000": -3,
-    },
-  },
-  {
-    name: "vocalBoost",
-    gains: {
-      "60": -3,
-      "310": 2,
-      "1000": 5,
-      "3000": 3,
-      "6000": 1,
-      "12000": 0,
-    },
-  },
-  {
-    name: "trebleBoost",
-    gains: {
-      "60": -3,
-      "310": -2,
-      "1000": 0,
-      "3000": 3,
-      "6000": 5,
-      "12000": 6,
-    },
-  },
-  {
-    name: "rock",
-    gains: {
-      "60": 4,
-      "310": -2,
-      "1000": -1,
-      "3000": 2,
-      "6000": 4,
-      "12000": 5,
-    },
-  },
-  {
-    name: "pop",
-    gains: {
-      "60": 2,
-      "310": 3,
-      "1000": 0,
-      "3000": -2,
-      "6000": 1,
-      "12000": 2,
-    },
-  },
-  {
-    name: "acoustic",
-    gains: {
-      "60": 3,
-      "310": 0,
-      "1000": -1,
-      "3000": -2,
-      "6000": 1,
-      "12000": 3,
-    },
-  },
-  {
-    name: "electronic",
-    gains: {
-      "60": 5,
-      "310": 0,
-      "1000": -2,
-      "3000": 3,
-      "6000": 5,
-      "12000": 4,
-    },
-  },
-  {
-    name: "jazz",
-    gains: {
-      "60": 2,
-      "310": 0,
-      "1000": -2,
-      "3000": -1,
-      "6000": 2,
-      "12000": 4,
-    },
-  },
-  {
-    name: "classical",
-    gains: {
-      "60": 0,
-      "310": 0,
-      "1000": 0,
-      "3000": 0,
-      "6000": 0,
-      "12000": 0,
-    },
-  },
-  {
-    name: "dance",
-    gains: {
-      "60": 5,
-      "310": 0,
-      "1000": -1,
-      "3000": 2,
-      "6000": 4,
-      "12000": 5,
-    },
-  },
-  {
-    name: "rnb",
-    gains: {
-      "60": 4,
-      "310": 0,
-      "1000": -1,
-      "3000": 2,
-      "6000": 3,
-      "12000": 4,
-    },
-  },
-  {
-    name: "lounge",
-    gains: {
-      "60": 3,
-      "310": 1,
-      "1000": -1,
-      "3000": -2,
-      "6000": -1,
-      "12000": 1,
-    },
-  },
-  {
-    name: "gaming",
-    gains: {
-      "60": 4,
-      "310": 0,
-      "1000": 1,
-      "3000": 3,
-      "6000": 5,
-      "12000": 4,
-    },
-  },
-  {
-    name: "speech",
-    gains: {
-      "60": -6,
-      "310": -2,
-      "1000": 4,
-      "3000": 6,
-      "6000": 4,
-      "12000": 2,
-    },
-  },
-  {
-    name: "custom",
-    gains: Object.fromEntries(defaultFrequencies.map((freq) => [freq, 0])),
-  },
-];
-
-export type ReverbRoomSize = "small" | "medium" | "large";
-
-export const reverbIRPaths: Record<ReverbRoomSize, string> = {
-  small: "/ir/small-room.wav",
-  medium: "/ir/medium-room.wav",
-  large: "/ir/large-hall.wav",
-};
+export const reverbIRPaths = Object.fromEntries(
+  Object.entries(reverbIRFiles).map(([size, file]) => [size, `/ir/${file}`]),
+) as Record<ReverbRoomSize, string>;
 
 export {
   PLAYBACK_RATE_PRESETS,
@@ -670,80 +503,15 @@ class WebAudioService {
 
   private applyNormalizationSettings(mode: NormalizationMode) {
     if (!this.compressorNode || !this.audioContext) return;
-
-    this.compressorNode.threshold.setValueAtTime(
-      0,
-      this.audioContext.currentTime,
-    );
-    this.compressorNode.ratio.setValueAtTime(1, this.audioContext.currentTime);
-    this.compressorNode.attack.setValueAtTime(
-      0.003,
-      this.audioContext.currentTime,
-    );
-    this.compressorNode.release.setValueAtTime(
-      0.25,
-      this.audioContext.currentTime,
-    );
-
-    switch (mode) {
-      case "loud":
-        this.compressorNode.threshold.setValueAtTime(
-          -12,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.ratio.setValueAtTime(
-          3,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.attack.setValueAtTime(
-          0.01,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.release.setValueAtTime(
-          0.2,
-          this.audioContext.currentTime,
-        );
-        break;
-      case "normal":
-        this.compressorNode.threshold.setValueAtTime(
-          -18,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.ratio.setValueAtTime(
-          2.5,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.attack.setValueAtTime(
-          0.008,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.release.setValueAtTime(
-          0.3,
-          this.audioContext.currentTime,
-        );
-        break;
-      case "quiet":
-        this.compressorNode.threshold.setValueAtTime(
-          -24,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.ratio.setValueAtTime(
-          2,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.attack.setValueAtTime(
-          0.005,
-          this.audioContext.currentTime,
-        );
-        this.compressorNode.release.setValueAtTime(
-          0.4,
-          this.audioContext.currentTime,
-        );
-        break;
-      case "off":
-      default:
-        break;
-    }
+    const now = this.audioContext.currentTime;
+    const params =
+      mode === "off"
+        ? { threshold: 0, ratio: 1, attack: 0.003, release: 0.25 }
+        : NORMALIZATION_PARAMS[mode];
+    this.compressorNode.threshold.setValueAtTime(params.threshold, now);
+    this.compressorNode.ratio.setValueAtTime(params.ratio, now);
+    this.compressorNode.attack.setValueAtTime(params.attack, now);
+    this.compressorNode.release.setValueAtTime(params.release, now);
   }
 
   public getAnalyserNode(): AnalyserNode | null {

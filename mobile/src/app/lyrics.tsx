@@ -11,6 +11,7 @@ import { Loader } from '@/components/Loader';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { useHeldValue } from '@/hooks/useHeldValue';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -110,6 +111,7 @@ export default function LyricsScreen() {
   if (song !== shown && (!song || !shown || song.lyrics !== undefined)) setShown(song);
 
   const accent = useHeldValue(song?.coverAccentHex ?? undefined);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!song && router.canGoBack()) router.back();
@@ -120,7 +122,7 @@ export default function LyricsScreen() {
     <Animated.View
       style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
       <Animated.View
-        style={[StyleSheet.absoluteFill, styles.accent, { backgroundColor: accent || colors.card }]}
+        style={[StyleSheet.absoluteFill, !reducedMotion && styles.accent, { backgroundColor: accent || colors.card }]}
       />
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
       <GestureDetector gesture={swipe.gesture}>

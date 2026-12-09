@@ -46,6 +46,8 @@ import {
   UserPlus,
   WifiOff,
   X,
+  Waves,
+  SlidersVertical,
 } from 'lucide-react-native';
 import { colors } from '@/theme';
 import { CheckedGlyph, DownloadedGlyph, DownloadGlyph, Repeat, RepeatOne, SmartShuffle } from './glyphs';
@@ -87,6 +89,8 @@ export const icons = {
   queue: List,
   instrumental: AudioLines,
   speed: Gauge,
+  reverb: Waves,
+  equalizer: SlidersVertical,
   sparkles: Sparkles,
   dragHandle: GripVertical,
   remove: CircleMinus,

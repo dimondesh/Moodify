@@ -14,7 +14,7 @@ import {
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { GestureDetector, useNativeGesture } from 'react-native-gesture-handler';
-import Animated from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
 import { Icon, icons, type IconName } from '@/components/Icon';
@@ -22,7 +22,9 @@ import { CoverCarousel } from '@/components/player/CoverCarousel';
 import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
+import { Slider } from '@/components/Slider';
 import { useHeldValue } from '@/hooks/useHeldValue';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
 import { artistNames } from '@/player/format';
@@ -97,6 +99,11 @@ export default function PlayerScreen() {
   const controls = usePlayerControlsState();
   const showSparkles = useShowSparkles();
   const rate = useAudioSettingsStore(selectPlaybackRate);
+  const reverbEnabled = useAudioSettingsStore((s) => s.reverbEnabled);
+  // A boolean: dragging the mix must not re-render the whole player.
+  const reverbActive = useAudioSettingsStore((s) => s.reverbMix > 0);
+  const [reverbOpen, setReverbOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
   // Plain padding, not SafeAreaView: its insets would shift while dragging.
   const insets = useSafeAreaInsets();
   const scroll = useNativeGesture({});
@@ -165,7 +172,7 @@ export default function PlayerScreen() {
       <Animated.View
         style={[styles.safe, { paddingTop: insets.top }, swipe.style]}>
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.accent, { backgroundColor: accent || colors.card }]}
+          style={[StyleSheet.absoluteFill, !reducedMotion && styles.accent, { backgroundColor: accent || colors.card }]}
         />
         <View style={[StyleSheet.absoluteFill, styles.shade]} />
 
@@ -282,6 +289,8 @@ export default function PlayerScreen() {
             />
           </View>
 
+          {/* One block: the folded reverb row adds no gap. */}
+          <View>
           <View style={styles.extras}>
             <Pressable
               testID="player-instrumental"
@@ -317,6 +326,23 @@ export default function PlayerScreen() {
               <Icon name={icons.speed} size={16} color={colors.foreground} />
               <Text style={styles.chipText}>{`${Number(rate.toFixed(2))}×`}</Text>
             </Pressable>
+            {reverbEnabled ? (
+              // Web: the Waves button next to the volume, a mix slider in its menu.
+              <Pressable
+                testID="player-reverb"
+                accessibilityRole="button"
+                accessibilityLabel={t('player.reverb')}
+                accessibilityState={{ expanded: reverbOpen }}
+                onPress={() => setReverbOpen(!reverbOpen)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  styles.iconChip,
+                  reverbActive && styles.chipActive,
+                  pressed && styles.dimmed,
+                ]}>
+                <Icon name={icons.reverb} size={16} color={colors.foreground} />
+              </Pressable>
+            ) : null}
             <View style={styles.spacer} />
             <ControlButton
               testID="player-queue"
@@ -325,10 +351,12 @@ export default function PlayerScreen() {
               onPress={() => router.push('/queue')}
             />
           </View>
+          {reverbEnabled ? <ReverbMix open={reverbOpen} /> : null}
+          </View>
         </View>
         {hasLyrics ? (
           // Slides in when it appears, and stays put between tracks that have lyrics.
-          <Animated.View style={[styles.preview, styles.slideIn]}>
+          <Animated.View style={[styles.preview, !reducedMotion && styles.slideIn]}>
             <LyricsPreview />
           </Animated.View>
         ) : null}
@@ -336,6 +364,50 @@ export default function PlayerScreen() {
         </GestureDetector>
       </Animated.View>
     </GestureDetector>
+  );
+}
+
+const REVERB_ROW_HEIGHT = 44;
+
+/**
+ * Web: the mix slider in the Waves button's menu. Unfolds under the extras
+ * row (height, fade, slight drop); Reduce Motion makes it instant
+ * (ReducedMotionConfig in the root layout).
+ */
+function ReverbMix({ open }: { open: boolean }) {
+  const { t } = useTranslation();
+  const mix = useAudioSettingsStore((s) => s.reverbMix);
+  const progress = useSharedValue(open ? 1 : 0);
+  useEffect(() => {
+    progress.set(withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [open, progress]);
+  const style = useAnimatedStyle(() => ({
+    height: progress.value * REVERB_ROW_HEIGHT,
+    opacity: progress.value,
+    transform: [{ translateY: (progress.value - 1) * 8 }],
+  }));
+  const percent = Math.round(mix * 100);
+  return (
+    <Animated.View
+      style={[styles.reverbClip, style]}
+      pointerEvents={open ? 'auto' : 'none'}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+      <View style={styles.reverbRow}>
+        <Text style={styles.reverbLabel}>{t('player.reverb')}</Text>
+        <Slider
+          testID="player-reverb-mix"
+          label={t('player.reverb')}
+          value={percent}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(v) => useAudioSettingsStore.getState().setReverbMix(v / 100)}
+          style={styles.reverbSlider}
+        />
+        <Text style={styles.reverbValue}>{`${percent}%`}</Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -399,5 +471,24 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
   chipActive: { backgroundColor: colors.primary },
+  iconChip: { width: 36, paddingHorizontal: 0, justifyContent: 'center' },
+  reverbClip: { overflow: 'hidden' },
+  reverbRow: {
+    height: REVERB_ROW_HEIGHT,
+    paddingTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  reverbLabel: { ...typography.label, fontSize: 13, color: colors.mutedForeground },
+  reverbSlider: { flex: 1 },
+  reverbValue: {
+    ...typography.label,
+    fontSize: 13,
+    color: colors.foreground,
+    minWidth: 40,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
+  },
   chipText: { ...typography.label, fontSize: 13, color: colors.foreground },
 });

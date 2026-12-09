@@ -11,6 +11,7 @@ import {
   useOfflineStore,
 } from '@/offline/useOfflineStore';
 import { toast } from '@/stores/useToastStore';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { colors } from '@/theme';
 import { Icon, icons } from './Icon';
 
@@ -25,6 +26,7 @@ function ProgressRing({ progress, active }: { progress: number; active: boolean 
     shown.set(withTiming(progress, { duration: 280 }));
   }, [progress, shown]);
   const arc = useAnimatedProps(() => ({ strokeDashoffset: LENGTH * (1 - shown.get() / 100) }));
+  const reducedMotion = useReducedMotion();
   const spinning = active && progress === 0;
 
   return (
@@ -42,7 +44,7 @@ function ProgressRing({ progress, active }: { progress: number; active: boolean 
         />
       </Svg>
       {spinning ? (
-        <Animated.View style={[StyleSheet.absoluteFill, styles.spin]}>
+        <Animated.View style={[StyleSheet.absoluteFill, !reducedMotion && styles.spin]}>
           <Svg width={32} height={32} viewBox="0 0 24 24">
             <Circle
               {...RING}

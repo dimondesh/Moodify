@@ -4,12 +4,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { AccountDrawer } from '@/components/AccountDrawer';
 import { Toaster } from '@/components/Toaster';
 import { queryClient } from '@/lib/queryClient';
 import { maybeRunPlayerAutotest } from '@/dev/playerAutotest';
 import { startOffline } from '@/offline/setup';
 import { startPlayerController } from '@/player/controller';
+import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { startChat } from '@/stores/useChatStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, navigationTheme } from '@/theme';
@@ -32,6 +34,7 @@ const sheet = {
 
 export default function RootLayout() {
   const status = useAuthStore((s) => s.status);
+  const reduceMotion = useAudioSettingsStore((s) => s.isReduceMotionEnabled);
   const needsOnboarding = useAuthStore(
     (s) => Boolean(s.user?.requiresOnboarding) || s.isBuildingFeed,
   );
@@ -66,6 +69,9 @@ export default function RootLayout() {
   const signedIn = status === 'signedIn';
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+    {/* The in-app setting turns Reanimated animations off; else the OS decides
+        (unmounting restores it). Mounted only when on: in dev it warns on mount. */}
+    {reduceMotion ? <ReducedMotionConfig mode={ReduceMotion.Always} /> : null}
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />

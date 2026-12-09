@@ -1,12 +1,21 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import {
+  defaultFrequencies,
+  EQ_GAIN_MAX,
+  EQ_GAIN_MIN,
+  equalizerPresets,
+  NORMALIZATION_MODES,
+  REVERB_ROOM_SIZES,
+} from '@moodify/shared/lib/audioEffects';
 import { PLAYBACK_RATE_PRESETS, type PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
 import { Button } from '@/components/Button';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
+import { Slider } from '@/components/Slider';
 import { StackHeader } from '@/components/StackHeader';
 import { TextField } from '@/components/TextField';
 import { deleteAccount, setAnonymous, setLanguage, setShowRecentArtists } from '@/lib/account';
@@ -33,7 +42,7 @@ const RATE_STEP = 0.05;
 const RATE_MIN = 0.5;
 const RATE_MAX = 1.5;
 
-/** Speed only for now; EQ, reverb, normalization and the analyser are phase 6. */
+/** Web: the playback speed rows of the audio section. */
 function PlaybackSpeed() {
   const { t } = useTranslation();
   const {
@@ -97,6 +106,137 @@ function PlaybackSpeed() {
           }
         />
       ) : null}
+    </>
+  );
+}
+
+const bandLabel = (freq: string) => (Number(freq) >= 1000 ? `${Number(freq) / 1000}k` : freq);
+
+/** Web: equalizer and reverb rows of the audio section (webAudioFxSupported is always true here). */
+function Effects() {
+  const { t } = useTranslation();
+  const s = useAudioSettingsStore();
+
+  return (
+    <>
+      <SwitchRow
+        testID="settings-eq"
+        label={t('settings.equalizer')}
+        value={s.equalizerEnabled}
+        onChange={s.setEqualizerEnabled}
+      />
+      <SelectRow
+        testID="settings-eq-preset"
+        label={t('settings.preset')}
+        value={s.activePresetName}
+        disabled={!s.equalizerEnabled}
+        options={equalizerPresets.map((p) => ({
+          value: p.name,
+          label: t(`equalizerPresets.${p.name}`),
+        }))}
+        onChange={(name) => {
+          const preset = equalizerPresets.find((p) => p.name === name);
+          if (preset) s.applyPreset(preset);
+        }}
+      />
+      {s.equalizerEnabled ? (
+        <View testID="settings-eq-bands" style={styles.bands}>
+          {defaultFrequencies.map((freq) => {
+            const gain = s.equalizerGains[freq] ?? 0;
+            return (
+              <View key={freq} style={styles.band}>
+                <Text style={styles.bandValue}>{gain > 0 ? `+${gain}` : `${gain}`}</Text>
+                <Slider
+                  testID={`settings-eq-${freq}`}
+                  vertical
+                  label={t('mobile.eqBand', { freq })}
+                  value={gain}
+                  min={EQ_GAIN_MIN}
+                  max={EQ_GAIN_MAX}
+                  step={0.5}
+                  onChange={(v) => s.setEqualizerGain(freq, v)}
+                  style={styles.bandSlider}
+                />
+                <Text style={styles.bandFreq}>{bandLabel(freq)}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+
+      <SwitchRow
+        testID="settings-reverb"
+        label={t('settings.reverb')}
+        value={s.reverbEnabled}
+        onChange={s.setReverbEnabled}
+      />
+      <SelectRow
+        testID="settings-reverb-room"
+        label={t('settings.roomSize')}
+        value={s.reverbRoomSize}
+        disabled={!s.reverbEnabled}
+        options={REVERB_ROOM_SIZES.map((size) => ({ value: size, label: t(`settings.${size}`) }))}
+        onChange={s.setReverbRoomSize}
+      />
+      {s.reverbEnabled ? (
+        <Row
+          label={t('settings.dryWetMix')}
+          right={
+            <View style={styles.mix}>
+              <Slider
+                testID="settings-reverb-mix"
+                label={t('settings.dryWetMix')}
+                value={Math.round(s.reverbMix * 100)}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(v) => s.setReverbMix(v / 100)}
+                style={styles.mixSlider}
+              />
+              <Text style={styles.mixValue}>{`${Math.round(s.reverbMix * 100)}%`}</Text>
+            </View>
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+function NormalizationAndReset() {
+  const { t } = useTranslation();
+  const mode = useAudioSettingsStore((s) => s.normalizationMode);
+  const wave = useAudioSettingsStore((s) => s.waveAnalyzerEnabled);
+  const { setNormalizationMode, setWaveAnalyzerEnabled, resetAudioSettings } =
+    useAudioSettingsStore.getState();
+
+  return (
+    <>
+      <SelectRow
+        testID="settings-normalization"
+        label={t('settings.normalization')}
+        description={t('settings.normalizationDesc')}
+        value={mode}
+        options={NORMALIZATION_MODES.map((m) => ({ value: m, label: t(`settings.${m}`) }))}
+        onChange={setNormalizationMode}
+      />
+      <SwitchRow
+        testID="settings-wave"
+        label={t('settings.waveAnalyzer')}
+        description={t('mobile.waveAnalyzerDesc')}
+        value={wave}
+        onChange={setWaveAnalyzerEnabled}
+      />
+      <Row
+        testID="settings-reset-audio"
+        label={t('settings.resetAudio')}
+        description={t('settings.resetAudioDesc')}
+        onPress={() =>
+          Alert.alert(t('settings.resetAudio'), t('settings.resetAudioDesc'), [
+            { text: t('mobile.cancel'), style: 'cancel' },
+            { text: t('settings.resetAudio'), style: 'destructive', onPress: resetAudioSettings },
+          ])
+        }
+      />
     </>
   );
 }
@@ -265,11 +405,16 @@ export default function SettingsScreen() {
   const setAutoplay = usePlayerStore((s) => s.setAutoplayEnabled);
   const repeatMode = usePlayerStore((s) => s.smartShuffleRepeatMode);
   const setRepeatMode = usePlayerStore((s) => s.setSmartShuffleRepeatMode);
+  const reduceMotion = useAudioSettingsStore((s) => s.isReduceMotionEnabled);
+  // `/settings?section=audio` opens on the audio section.
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   return (
     <View style={styles.screen}>
       <StackHeader title={t('settings.title')} />
       <ScrollView
+        ref={scrollRef}
         testID="settings"
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -290,6 +435,12 @@ export default function SettingsScreen() {
             onChange={(value) => void setAnonymous(value)}
           />
           <SwitchRow
+            testID="settings-reduce-motion"
+            label={t('settings.reduceMotion')}
+            value={reduceMotion}
+            onChange={useAudioSettingsStore.getState().setIsReduceMotionEnabled}
+          />
+          <SwitchRow
             testID="settings-recent-artists"
             label={t('settings.privacy.showRecentlyListenedArtists')}
             description={t('settings.privacy.showRecentlyListenedArtistsDesc')}
@@ -298,9 +449,16 @@ export default function SettingsScreen() {
           />
         </Section>
 
+        <View
+          onLayout={(e) => {
+            if (section === 'audio') scrollRef.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
+          }}>
         <Section title={t('settings.audioTitle')}>
+          <Effects />
           <PlaybackSpeed />
+          <NormalizationAndReset />
         </Section>
+        </View>
 
         <Section title={t('settings.playbackTitle')}>
           <SwitchRow
@@ -367,6 +525,29 @@ const styles = StyleSheet.create({
     color: colors.foreground,
     minWidth: 52,
     textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  bands: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+  },
+  band: { alignItems: 'center', gap: spacing.xs, flex: 1 },
+  bandSlider: { height: 120 },
+  bandValue: {
+    ...typography.caption,
+    color: colors.foreground,
+    fontVariant: ['tabular-nums'],
+  },
+  bandFreq: { ...typography.caption, color: colors.mutedForeground },
+  mix: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, width: 170 },
+  mixSlider: { flex: 1 },
+  mixValue: {
+    ...typography.caption,
+    color: colors.foreground,
+    minWidth: 36,
+    textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
   danger: { gap: spacing.md, paddingVertical: spacing.md },

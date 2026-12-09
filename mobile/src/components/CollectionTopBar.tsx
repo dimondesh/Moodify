@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { colors, spacing, typography } from '@/theme';
 import { icons } from './Icon';
 import { IconButton } from './IconButton';
@@ -28,7 +29,8 @@ export function CollectionTopBar({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   // Layers are always mounted so they can cross-fade.
-  const shown = [styles.fade, { opacity: solid ? 1 : 0 }];
+  const fade = useReducedMotion() ? null : styles.fade;
+  const shown = [fade, { opacity: solid ? 1 : 0 }];
   return (
     <View style={[styles.bar, { paddingTop: insets.top }]} pointerEvents="box-none">
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.solid, shown]}>
@@ -39,7 +41,7 @@ export function CollectionTopBar({
       <View>
         <Animated.View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.circle, styles.fade, { opacity: solid ? 0 : 1 }]}
+          style={[StyleSheet.absoluteFill, styles.circle, fade, { opacity: solid ? 0 : 1 }]}
         />
         <IconButton
           testID="back"

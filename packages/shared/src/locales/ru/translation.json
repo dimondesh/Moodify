@@ -940,6 +940,8 @@
     "profileUpdateFailed": "Не удалось обновить профиль",
     "decrease": "Уменьшить",
     "increase": "Увеличить",
-    "typing": "Печатает…"
+    "typing": "Печатает…",
+    "waveAnalyzerDesc": "Показывать визуализатор волны в шапке.",
+    "eqBand": "Полоса {{freq}} Гц"
   }
 }

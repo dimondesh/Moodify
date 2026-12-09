@@ -4,7 +4,7 @@ export type PlaybackRatePreset = "slowed" | "normal" | "spedUp" | "custom";
 export const PLAYBACK_RATE_PRESETS = {
   slowed: 0.85,
   normal: 1.0,
-  spedUp: 1.15,
+  spedUp: 1.25,
 } as const;
 
 export function inferPlaybackRatePreset(rate: number): PlaybackRatePreset {

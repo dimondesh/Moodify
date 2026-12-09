@@ -31,6 +31,9 @@ import { openDrawer } from '@/stores/useDrawerStore';
 import { runAccountAutotest } from './accountAutotest';
 import { runPlaylistAutotest } from './playlistAutotest';
 import { runOfflineAutotest } from './offlineAutotest';
+import { runFxAutotest } from './fxAutotest';
+import { equalizerPresets } from '@moodify/shared/lib/audioEffects';
+import { PLAYBACK_RATE_PRESETS } from '@moodify/shared/lib/playbackRate';
 
 const FLAG = 'moodifyPlayerAutotest';
 const DONE_KEY = 'moodify-dev-player-autotest-done';
@@ -54,7 +57,7 @@ const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
  * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
  * player alone), sheet | sheetpl (song options
  * of the current song, plain or as from an own playlist), seek (to 0:45), playlistcrud (see
- * playlistAutotest.ts), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
+ * playlistAutotest.ts), fx | fx,cpu (fxAutotest.ts), fxdemo (EQ and reverb on), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
  * user's and their first playlist's id; `showall` and `allsongs` open those
  * pages with home feed data. 3c: `account` (see accountAutotest.ts), onboarding
  * (show it without submitting), `:friend` is the first mutual follow, `chatdemo`
@@ -99,6 +102,16 @@ async function openDevScreen(value: string) {
   if (variants.includes('playlistcrud')) await runPlaylistAutotest(id);
   if (variants.includes('account')) await runAccountAutotest(id);
   if (variants.includes('offline')) await runOfflineAutotest(id, variants.includes('keep'));
+  if (variants.includes('fx')) void runFxAutotest(id, variants.includes('cpu'));
+  if (variants.includes('fxdemo')) {
+    const audio = useAudioSettingsStore.getState();
+    audio.setEqualizerEnabled(true);
+    audio.applyPreset(equalizerPresets.find((p) => p.name === 'rock')!);
+    audio.setEqualizerGain('1000', -2.5);
+    audio.setReverbEnabled(true);
+    audio.setReverbMix(0.3);
+    if (!usePlayerStore.getState().isPlaying) usePlayerStore.getState().togglePlay();
+  }
   // For screenshots of the offline states.
   if (variants.includes('forceoffline')) forceOffline(true);
   if (variants.includes('onboarding')) {
@@ -287,7 +300,7 @@ async function run(runId: string) {
     useAudioSettingsStore.getState().setPlaybackRateEnabled(false);
     await sleep(500);
     const normal = await measureRate(2000);
-    report('rate', Math.abs(fast - 1.15) < 0.03 && Math.abs(normal - 1) < 0.03, `spedUp=${fast.toFixed(3)} normal=${normal.toFixed(3)}`);
+    report('rate', Math.abs(fast - PLAYBACK_RATE_PRESETS.spedUp) < 0.03 && Math.abs(normal - 1) < 0.03, `spedUp=${fast.toFixed(3)} normal=${normal.toFixed(3)}`);
 
     // 5. Instrumental keeps the position (needs a stem on the current song).
     const withStem = store().currentSong?.instrumentalAudioUrl;

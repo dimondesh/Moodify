@@ -1,5 +1,6 @@
 import { AudioContext, GainNode } from 'react-native-audio-api';
 import { Deck, type DeckState } from './Deck';
+import { AudioEffects } from './effects';
 import type { AudioEngine, EngineEvent, EngineSnapshot, EngineState, LoadOptions } from './types';
 
 const STATE: Record<DeckState, EngineState> = {
@@ -16,17 +17,18 @@ const STATE: Record<DeckState, EngineState> = {
  * AudioEngine on react-native-audio-api (decision of phase 0, mobile/SPIKE.md).
  *
  *   deck A ─ gain A ─┐
- *                    ├─ fxInput ─ master ─ destination
+ *                    ├─ fxInput ─ effects ─ master ─ destination
  *   deck B ─ gain B ─┘
  *
  * One deck plays; the other is the standby that preload() opens ahead of time.
- * Phase 6 inserts EQ / reverb / normalization / analyser between `fxInput` and
- * `master`; phase 7 crossfades the two deck gains.
+ * `effects` (effects.ts): EQ, normalization, reverb, analyser; phase 7
+ * crossfades the two deck gains.
  */
 export class RNAudioEngine implements AudioEngine {
   readonly ctx: AudioContext;
   readonly fxInput: GainNode;
   readonly master: GainNode;
+  readonly effects: AudioEffects;
   private readonly decks: [Deck, Deck];
   private active = 0;
   private rate = 1;
@@ -42,7 +44,7 @@ export class RNAudioEngine implements AudioEngine {
     this.ctx = new AudioContext();
     this.fxInput = this.ctx.createGain();
     this.master = this.ctx.createGain();
-    this.fxInput.connect(this.master);
+    this.effects = new AudioEffects(this.ctx, this.fxInput, this.master);
     this.master.connect(this.ctx.destination);
     this.decks = [
       new Deck(this.ctx, 'A', this.fxInput, () => this.onDeckChange(0)),
@@ -68,7 +70,9 @@ export class RNAudioEngine implements AudioEngine {
     // audio: a running context rendering silence keeps it at "playing" and the
     // next tap there sends pause again. Suspend when nothing plays; Deck.play
     // resumes the context.
-    if (this.ctx.state === 'running' && !this.decks.some((d) => d.state === 'playing')) {
+    const playing = this.decks.some((d) => d.state === 'playing');
+    this.effects.setRunning(playing);
+    if (this.ctx.state === 'running' && !playing) {
       void this.ctx.suspend().catch(() => {});
     }
     if (index !== this.active) return;

@@ -944,6 +944,8 @@
     "profileUpdateFailed": "Could not update the profile",
     "decrease": "Decrease",
     "increase": "Increase",
-    "typing": "Typing…"
+    "typing": "Typing…",
+    "waveAnalyzerDesc": "Show the wave visualizer in the top bar.",
+    "eqBand": "{{freq}} Hz band"
   }
 }
