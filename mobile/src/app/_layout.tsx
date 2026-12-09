@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { AccountDrawer } from '@/components/AccountDrawer';
@@ -17,6 +18,13 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, navigationTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
+
+// Dev-only Reanimated notices that the reduce motion setting (in-app via
+// ReducedMotionConfig below, or the OS one) is on: expected, not a problem.
+LogBox.ignoreLogs([
+  'Reduced motion setting is overwritten',
+  'Reduced motion setting is enabled on this device',
+]);
 
 /** Deep links and sheets always have the tabs underneath. */
 export const unstable_settings = { anchor: '(tabs)' };
@@ -70,7 +78,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
     {/* The in-app setting turns Reanimated animations off; else the OS decides
-        (unmounting restores it). Mounted only when on: in dev it warns on mount. */}
+        (unmounting restores it). Mounted only when on; its dev warning is ignored above. */}
     {reduceMotion ? <ReducedMotionConfig mode={ReduceMotion.Always} /> : null}
     <QueryClientProvider client={queryClient}>
       <ThemeProvider value={navigationTheme}>

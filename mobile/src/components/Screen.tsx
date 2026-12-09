@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useIsFocused, usePathname } from 'expo-router';
+import { useIsFocused, useNavigation, usePathname } from 'expo-router';
+import type { NativeStackNavigationProp } from 'expo-router/native-stack';
+import type { ParamListBase } from 'expo-router/react-navigation';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '@/theme';
@@ -47,19 +49,23 @@ export function Screen({
  * The title, and in its place the wave (web: the wave in the top bar) while
  * music plays; pausing crossfades back to the title. The title keeps its
  * place in the layout (header height, screen readers). The three tab roots
- * stay mounted: only the focused one runs the wave. When the player or a
- * sheet opens over the screen the wave stops, so it fades out (the title stays
- * hidden) and fades back in on close; after another tab it is just there.
+ * stay mounted: only the focused one runs the wave, plus a screen the stack is
+ * sliding in or out (a pushed page, an iOS swipe back), so it never freezes
+ * in sight. When the player or a sheet opens over the screen the wave stops,
+ * so it fades out (the title stays hidden) and fades back in on close; after
+ * another tab it is just there.
  */
 function TitleOrWave({ title }: { title: string }) {
   const hasSong = usePlayerStore((s) => !!s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const enabled = useAudioSettingsStore((s) => s.waveAnalyzerEnabled);
   const focused = useIsFocused();
+  const moving = useStackTransition();
   const reducedMotion = useReducedMotion();
   const mounted = hasSong && enabled;
   const showWave = mounted && isPlaying;
-  const active = showWave && focused;
+  // Not focused but still on screen while the stack slides it (push, swipe back).
+  const active = showWave && (focused || moving);
   const overlay = OVERLAYS.has(usePathname().split('/')[1] ?? '');
   const waveVisible = showWave && (focused || !overlay);
   const fade = reducedMotion ? null : styles.fade;
@@ -82,6 +88,27 @@ function TitleOrWave({ title }: { title: string }) {
       ) : null}
     </View>
   );
+}
+
+/**
+ * True while the tab's stack is sliding this screen in or out: from "will
+ * appear/disappear" to "did appear/disappear". A push covers the screen only
+ * after its animation; an iOS swipe back shows it under the finger the whole
+ * gesture before focus returns, and a cancelled swipe ends with "did
+ * disappear". Outside that the screen is either focused or fully covered.
+ */
+function useStackTransition() {
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    const offStart = navigation.addListener('transitionStart', () => setMoving(true));
+    const offEnd = navigation.addListener('transitionEnd', () => setMoving(false));
+    return () => {
+      offStart();
+      offEnd();
+    };
+  }, [navigation]);
+  return moving;
 }
 
 /**
