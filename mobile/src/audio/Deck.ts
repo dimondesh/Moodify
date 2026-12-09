@@ -162,12 +162,13 @@ export class Deck {
     return (this.state as DeckState) === 'ready';
   }
 
-  play() {
+  /** `when`: context time to start at (sample-accurate gapless start), default now. */
+  play(when?: number) {
     if (!this.raw) return;
     // Like <audio>: play after the end starts the track over.
     if (!this.reopenIfEnded()) return;
     void this.ctx.resume().catch(() => {});
-    this.raw.start(this.ctx.currentTime);
+    this.raw.start(Math.max(when ?? 0, this.ctx.currentTime));
     this.state = 'playing';
     if (!this.sampler) {
       this.sampler = setInterval(() => {

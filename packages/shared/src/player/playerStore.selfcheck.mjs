@@ -314,4 +314,49 @@ const cur = (store) => store.get().currentSong?._id;
   }
 }
 
+// Autoplay prefetch: ~30 s before the end of the queue's last song the
+// recommendations are fetched once, peekNextSong shows the first one (so it
+// can be preloaded) and the queue end reuses the response.
+{
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const store = makeStore({ autoplay: ["r1", "r2"] });
+  const s = () => store.get();
+  await s().playAlbum(bare(["a", "b"]), 0, { type: "album", entityId: "al" });
+  s().setDuration(200);
+  s().setCurrentTime(190, true);
+  await flush();
+  assert.equal(store.calls.fetchAutoplayTracks, 0, "not the last song: no prefetch");
+  await s().playNext();
+  s().setDuration(200);
+  s().setCurrentTime(100, true);
+  await flush();
+  assert.equal(store.calls.fetchAutoplayTracks, 0, "too early");
+  s().setCurrentTime(171, true);
+  s().setCurrentTime(172, true);
+  await flush();
+  await flush();
+  assert.equal(store.calls.fetchAutoplayTracks, 1, "fetched once");
+  assert.equal(peekNextSong(s())?._id, "r1", "the recommendation is preloadable");
+  assert.equal(peekNextSong(s())?.audioUrl, "https://cdn/r1.m4a", "and hydrated");
+  await s().playNext();
+  assert.equal(cur(store), "r1");
+  assert.equal(store.calls.fetchAutoplayTracks, 1, "the queue end reused the prefetch");
+  assert.equal(peekNextSong(s())?._id, "r2", "then the autoplay queue goes on");
+}
+{
+  // Autoplay off, or repeat one: nothing to prefetch.
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const store = makeStore({ autoplay: ["r1"] });
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a"]), 0);
+  s().setDuration(200);
+  s().setCurrentTime(190, true);
+  s().setAutoplayEnabled(true);
+  s().setRepeatMode("one");
+  s().setCurrentTime(191, true);
+  await flush();
+  assert.equal(store.calls.fetchAutoplayTracks, 0);
+}
+
 console.log("ok");

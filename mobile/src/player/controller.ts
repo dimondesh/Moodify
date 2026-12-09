@@ -11,15 +11,30 @@
  * - listen recorded by the shared listenTracker, same endpoint/context as the web;
  * - a missing file stops with "track unavailable", Play retries it.
  * Mobile only: the next track is fetched and opened on the standby deck 30 s
- * before the end (gapless start), Now Playing + remote commands, audio
- * interruptions and "headphones unplugged → pause".
+ * before the end (gapless start), crossfade (phase 7a, transitions.ts), Now
+ * Playing + remote commands, audio interruptions and "headphones unplugged →
+ * pause".
+ *
+ * Gapless: ~2 s before the end the preloaded next track is scheduled on the
+ * audio clock to start exactly where the current one ends (engine.armGapless);
+ * the usual end path (ended → playNext → reconciler) then only switches decks.
+ * Without it the JS round trip left ~30 ms of silence between album tracks.
+ *
+ * Crossfade: N s before the end the controller calls playNext() itself with a
+ * pending transition; the source reconciler then loads the new song with a
+ * crossfade instead of a cut, so the store, Now Playing and the listen counter
+ * switch to the new song as it fades in. The old song's tail still counts
+ * toward its listen. A manual skip while playing fades for SKIP_FADE_SEC
+ * (crossfade on) or SKIP_DECLICK_SEC (off).
  */
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
 import { createListenTracker } from '@moodify/shared/lib/listenTracker';
-import { peekNextSong } from '@moodify/shared/player/peekNextSong';
-import type { PlayerStore } from '@moodify/shared/player/playerStore';
+import { peekNextSong, peekPreviousSong } from '@moodify/shared/player/peekNextSong';
+import type { PlaybackContext, PlayerStore } from '@moodify/shared/player/playerStore';
+import type { Song } from '@moodify/shared/types';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import { getAudioEngine } from '@/audio/RNAudioEngine';
+import type { Transition } from '@/audio/types';
 import { http } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
@@ -28,13 +43,24 @@ import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { hideNowPlaying, showNowPlaying } from './nowPlaying';
+import { crossfadeStart, planTrackTransition, SKIP_DECLICK_SEC, SKIP_FADE_SEC } from './transitions';
 import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
 import { usePlayerStore } from './usePlayerStore';
 
 const POSITION_SYNC_MS = 500;
-const PRELOAD_BEFORE_END_SEC = 30;
+/**
+ * Prepare the next song this long after the current one starts: its data (an
+ * API request) and its file opened on the standby deck, so a skip doesn't wait
+ * on the network (measured: ~220 ms on a fast network otherwise, ~70 ms with
+ * it). Not at once: rapid skipping would open files nobody hears.
+ */
+const PRELOAD_AFTER_START_SEC = 2;
 const STALL_NEAR_END_SEC = 2;
 const STALL_TIMEOUT_MS = 1500;
+/** Schedule the fade's start with a timer once it is this close (the tick is 500 ms). */
+const CROSSFADE_SCHEDULE_AHEAD_SEC = 0.6;
+/** Arm the gapless start this close to the end (wall seconds; the tick is 500 ms). */
+const GAPLESS_ARM_SEC = 2;
 /** 5xx / 429 retries before giving up (~1+2+4+8+10 s), as on the web. */
 const MAX_SERVER_RETRIES = 5;
 /** No network: keep retrying this long, then stop with "unavailable". */
@@ -86,12 +112,29 @@ export function startPlayerController(): () => void {
   let endHandled = false;
   let lastPos = 0;
   let lastProgressAt = Date.now();
-  const listenTracker = createListenTracker();
+  let listenTracker = createListenTracker();
   /** Song id whose successor was already prepared/preloaded. */
   let preparedFor: string | null = null;
+  /** Song id whose "previous" song data was already requested. */
+  let previousPreparedFor: string | null = null;
+  /** Song id whose crossfade was already scheduled or started. */
+  let crossfadeFor: string | null = null;
+  let crossfadeTimer: ReturnType<typeof setTimeout> | null = null;
+  type ListenFrom = { song: Song; ctx: PlaybackContext | null; seekVersion: number };
+  /** Set by beginCrossfade, taken by the source reconciler on the song change. */
+  let pendingTransition: { songId: string; fadeSec: number; from: ListenFrom } | null = null;
+  /** The song fading out: its tail still counts toward its listen. */
+  let outgoingListen: (ListenFrom & { tracker: ReturnType<typeof createListenTracker> }) | null =
+    null;
   let resumeAfterInterruption = false;
 
   const rate = () => selectPlaybackRate(useAudioSettingsStore.getState());
+  const crossfadeSec = () => useAudioSettingsStore.getState().crossfadeSeconds;
+
+  const cancelCrossfadeTimer = () => {
+    if (crossfadeTimer) clearTimeout(crossfadeTimer);
+    crossfadeTimer = null;
+  };
 
   const refreshNowPlaying = () => {
     const s = get();
@@ -130,7 +173,12 @@ export function startPlayerController(): () => void {
     toast.error(i18n.t(reason));
   };
 
-  const openSource = (url: string, startAt: number, gen: number) => {
+  const openSource = (
+    url: string,
+    startAt: number,
+    gen: number,
+    transition: Transition = { kind: 'cut' },
+  ) => {
     if (gen !== loadGen) return;
     loadPending = false;
     if (pendingSeek !== null) {
@@ -148,8 +196,11 @@ export function startPlayerController(): () => void {
       return;
     }
     const t0 = Date.now();
-    const ok = engine.load(source, { startAt, autoplay: get().isPlaying });
-    log(`open ${ok ? 'ok' : 'FAILED'} ${Date.now() - t0}ms preloaded=${wasPreloaded} local=${local} at=${startAt.toFixed(1)}`);
+    const ok = engine.load(source, { startAt, autoplay: get().isPlaying, transition });
+    log(
+      `open ${ok ? 'ok' : 'FAILED'} ${Date.now() - t0}ms preloaded=${wasPreloaded} local=${local} at=${startAt.toFixed(1)}` +
+        (transition.kind === 'crossfade' ? ` crossfade=${transition.duration.toFixed(2)}s` : ''),
+    );
     if (!ok) {
       // A broken download: drop the file, the retry streams the URL.
       if (local) forgetFile(url);
@@ -218,6 +269,7 @@ export function startPlayerController(): () => void {
     const song = s.currentSong;
     const songId = song?._id ?? null;
     const songChanged = loaded.songId !== songId;
+    let transition: Transition = { kind: 'cut' };
     if (songChanged) {
       // Chain break: sticky instrumental ends when the new track has no stem.
       if (s.instrumentalMode && !song?.instrumentalAudioUrl) s.setInstrumentalMode(false);
@@ -225,6 +277,22 @@ export function startPlayerController(): () => void {
       lastPos = 0;
       lastProgressAt = Date.now();
       preparedFor = null;
+      cancelCrossfadeTimer();
+      crossfadeFor = null;
+      const pending = pendingTransition;
+      pendingTransition = null;
+      if (songId && pending?.songId === songId) {
+        transition = { kind: 'crossfade', duration: pending.fadeSec };
+        outgoingListen = { ...pending.from, tracker: listenTracker };
+        listenTracker = createListenTracker();
+      } else if (songId && engine.snapshot().state === 'playing') {
+        // Skip, previous or another song picked while playing: never a hard
+        // cut (that clicks twice), a short overlap of the two decks instead.
+        transition = {
+          kind: 'crossfade',
+          duration: crossfadeSec() > 0 ? SKIP_FADE_SEC : SKIP_DECLICK_SEC,
+        };
+      }
     }
     const url = playbackUrl(get());
     if (!songId || !url) {
@@ -250,7 +318,7 @@ export function startPlayerController(): () => void {
     const gen = ++loadGen;
     loadPending = true;
     // Opening blocks the JS thread: let the new title render first.
-    setTimeout(() => openSource(url, resumeAt, gen), 0);
+    setTimeout(() => openSource(url, resumeAt, gen, transition), 0);
   };
 
   // --- Play / pause reconciler ---
@@ -258,6 +326,9 @@ export function startPlayerController(): () => void {
     const s = get();
     if (!s.isPlaying) {
       engine.pause();
+      // A crossfade scheduled to start is planned again after resuming.
+      if (crossfadeTimer) crossfadeFor = null;
+      cancelCrossfadeTimer();
       refreshNowPlaying();
       return;
     }
@@ -288,6 +359,9 @@ export function startPlayerController(): () => void {
   const reconcileSeek = () => {
     const target = get().currentTime;
     if (!Number.isFinite(target)) return;
+    // Seeking back out of the tail lets the crossfade be planned again.
+    cancelCrossfadeTimer();
+    crossfadeFor = null;
     if (loadPending) {
       pendingSeek = target;
       return;
@@ -310,8 +384,16 @@ export function startPlayerController(): () => void {
     log(`track end (repeat=${s.repeatMode})`);
     if (s.repeatMode === 'one') {
       endHandled = false;
-      engine.seek(0);
-      engine.play();
+      // The song stays the same: prepare the next loop's copy again.
+      preparedFor = null;
+      // Armed: the second copy already started where this one ended (gapless loop).
+      const looped = engine.gaplessArmed && loaded.url
+        ? engine.load(sourceFor(loaded.url), { autoplay: true })
+        : false;
+      if (!looped) {
+        engine.seek(0);
+        engine.play();
+      }
       s.setCurrentTime(0, true);
       refreshNowPlaying();
       return;
@@ -322,21 +404,23 @@ export function startPlayerController(): () => void {
   };
 
   // --- Listen recording (same rules and request as the web) ---
-  const maybeRecordListen = () => {
-    const s = get();
-    const song = s.currentSong;
-    if (!song) return;
+  const recordListen = (
+    tracker: ReturnType<typeof createListenTracker>,
+    from: ListenFrom,
+    position: number,
+    isPlaying: boolean,
+  ) => {
+    const { song, ctx } = from;
     const user = useAuthStore.getState().user;
-    const record = listenTracker.update({
+    const record = tracker.update({
       songId: song._id,
-      position: s.currentTime,
+      position,
       duration: song.duration || 0,
-      isPlaying: s.isPlaying,
-      seekVersion: s.seekVersion,
+      isPlaying,
+      seekVersion: from.seekVersion,
       canRecord: Boolean(user && !user.isAnonymous),
     });
     if (!record) return;
-    const ctx = s.currentPlaybackContext;
     const valid = ctx?.type === 'album' || ctx?.type === 'playlist' || ctx?.type === 'artist';
     http
       .post(`/songs/${song._id}/listen`, valid ? { playbackContext: ctx } : {})
@@ -345,9 +429,88 @@ export function startPlayerController(): () => void {
         void queryClient.invalidateQueries({ queryKey: queryKeys.listenHistory });
       })
       .catch((e) => {
-        listenTracker.failed(song._id);
+        tracker.failed(song._id);
         console.warn('[player] failed to record listen', e);
       });
+  };
+
+  const maybeRecordListen = () => {
+    const s = get();
+    if (!s.currentSong) return;
+    recordListen(
+      listenTracker,
+      { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
+      s.currentTime,
+      s.isPlaying,
+    );
+  };
+
+  /** The fading-out song keeps counting until its deck is gone. */
+  const feedOutgoingListen = () => {
+    if (!outgoingListen) return;
+    const out = engine.outgoing();
+    if (!out) {
+      outgoingListen = null;
+      return;
+    }
+    recordListen(outgoingListen.tracker, outgoingListen, out.position, get().isPlaying);
+  };
+
+  // --- Crossfade: plan once the next song is known, start N s before the end ---
+  const beginCrossfade = (songId: string, nextId: string, fadeSec: number) => {
+    const s = get();
+    if (s.currentSong?._id !== songId || !s.isPlaying || engine.snapshot().state !== 'playing') {
+      crossfadeFor = null;
+      return;
+    }
+    const next = peekNextSong(s);
+    if (next?._id !== nextId) {
+      // The queue changed meanwhile: plan again on the next tick.
+      crossfadeFor = null;
+      return;
+    }
+    log(`crossfade ${songId} → ${nextId} over ${fadeSec.toFixed(2)}s`);
+    pendingTransition = {
+      songId: nextId,
+      fadeSec,
+      from: { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
+    };
+    // The reconciler takes the pending transition on the song change; if
+    // playNext lands elsewhere (or nowhere), it is dropped.
+    void s.playNext().finally(() => {
+      if (pendingTransition?.songId === nextId) pendingTransition = null;
+    });
+  };
+
+  /** Where a crossfade into the next song would start, null when it won't (off, album, too late). */
+  const plannedCrossfade = (s: PlayerStore, song: Song, position: number, duration: number) => {
+    const seconds = crossfadeSec();
+    if (seconds <= 0) return null;
+    const next = peekNextSong(s);
+    const plan = planTrackTransition({
+      crossfadeSec: seconds,
+      current: { ...song, duration },
+      next,
+      contextType: s.currentPlaybackContext?.type,
+      shuffle: s.shuffleMode !== 'off',
+    });
+    const start = crossfadeStart(plan, position, rate());
+    return start && next ? { ...start, next } : null;
+  };
+
+  const maybeCrossfade = (position: number, duration: number) => {
+    const s = get();
+    const song = s.currentSong;
+    if (!song || !s.isPlaying || crossfadeFor === song._id || engine.transitioning) return;
+    const start = plannedCrossfade(s, song, position, duration);
+    if (!start || start.inSec > CROSSFADE_SCHEDULE_AHEAD_SEC) return;
+    const { next } = start;
+    crossfadeFor = song._id;
+    cancelCrossfadeTimer();
+    crossfadeTimer = setTimeout(() => {
+      crossfadeTimer = null;
+      beginCrossfade(song._id, next._id, start.fadeSec);
+    }, start.inSec * 1000);
   };
 
   // --- Preload: fetch the next song's data and open it on the standby deck ---
@@ -355,11 +518,28 @@ export function startPlayerController(): () => void {
     const s = get();
     const song = s.currentSong;
     if (!song || preparedFor === song._id) return;
-    if (duration - position > PRELOAD_BEFORE_END_SEC) return;
-    preparedFor = song._id;
+    if (position < Math.min(PRELOAD_AFTER_START_SEC, duration / 2)) return;
+    // The standby deck is still fading out the previous song.
+    if (engine.transitioning) return;
+    // Repeat one: a second copy of the same file, for a gapless loop.
+    if (s.repeatMode === 'one') {
+      preparedFor = song._id;
+      if (loaded.url && loaded.songId === song._id) engine.preload(sourceFor(loaded.url));
+      log('preload: repeat one');
+      return;
+    }
+    // "Previous" needs data only (it opens on the active deck).
+    if (previousPreparedFor !== song._id) {
+      previousPreparedFor = song._id;
+      const previous = peekPreviousSong(s);
+      if (previous && !previous.audioUrl) void get().prepareSong(previous._id);
+    }
     const next = peekNextSong(s);
-    log(`preload: next=${next?._id ?? 'none'}`);
+    // Not known yet (the autoplay recommendation arrives ~30 s before the
+    // end): try again on the next tick.
     if (!next) return;
+    preparedFor = song._id;
+    log(`preload: next=${next._id}`);
     void (async () => {
       let candidate = next;
       if (!candidate.audioUrl || candidate.lyrics === undefined) {
@@ -382,13 +562,42 @@ export function startPlayerController(): () => void {
     })();
   };
 
+  // --- Gapless: the preloaded next track starts on the audio clock at the end ---
+  /**
+   * The source that plays after this one, if known now (same rule as
+   * maybePreload): the next song's, or this song's again on repeat one.
+   */
+  const nextSource = (s: PlayerStore): string | null => {
+    if (s.repeatMode === 'one') return loaded.url ? sourceFor(loaded.url) : null;
+    const next = peekNextSong(s);
+    if (!next) return null;
+    const stem = s.instrumentalMode ? usableStem(next.instrumentalAudioUrl) : null;
+    const url = stem ?? next.audioUrl;
+    if (!url || (isOffline() && !localPath(url))) return null;
+    return sourceFor(url);
+  };
+
+  const maybeArmGapless = (position: number, duration: number) => {
+    const s = get();
+    const song = s.currentSong;
+    if (!song || !s.isPlaying || engine.gaplessArmed || engine.transitioning) return;
+    if (crossfadeFor === song._id || crossfadeTimer) return;
+    if ((duration - position) / rate() > GAPLESS_ARM_SEC) return;
+    // A crossfade will take this end.
+    if (plannedCrossfade(s, song, position, duration)) return;
+    const source = nextSource(s);
+    if (!source || engine.preloadedSource !== source) return;
+    if (engine.armGapless(source)) log(`gapless armed ${(duration - position).toFixed(2)}s before the end`);
+  };
+
   // --- Engine → store: position every 500 ms, end of track, errors ---
   const tick = setInterval(() => {
     const s = get();
     const song = s.currentSong;
-    if (!song) return;
+    if (!song || loadPending) return;
     const snap = engine.snapshot();
     if (snap.state !== 'playing') return;
+    feedOutgoingListen();
     const now = Date.now();
     const pos = snap.position;
     const duration = snap.duration || song.duration;
@@ -409,6 +618,8 @@ export function startPlayerController(): () => void {
     }
     s.setCurrentTime(pos, true);
     maybePreload(pos, duration);
+    maybeCrossfade(pos, duration);
+    maybeArmGapless(pos, duration);
   }, POSITION_SYNC_MS);
 
   const offEnded = engine.on('ended', handleTrackEnd);
@@ -450,9 +661,21 @@ export function startPlayerController(): () => void {
       s.userQueue !== prev.userQueue ||
       s.queue !== prev.queue ||
       s.shuffleHistory !== prev.shuffleHistory ||
-      s.repeatMode !== prev.repeatMode
+      s.repeatMode !== prev.repeatMode ||
+      s.shuffleMode !== prev.shuffleMode ||
+      s.instrumentalMode !== prev.instrumentalMode
     ) {
       preparedFor = null;
+      // The armed next song may no longer be next. playNext() itself changes
+      // the queue in the same update as the song: that is the armed switch.
+      if (!songChanged && engine.gaplessArmed && nextSource(s) !== engine.preloadedSource) {
+        engine.disarmGapless('queue changed');
+      }
+      // A crossfade about to start toward the old next song is planned again.
+      if (crossfadeTimer) {
+        cancelCrossfadeTimer();
+        crossfadeFor = null;
+      }
     }
   });
 
@@ -533,6 +756,7 @@ export function startPlayerController(): () => void {
     started = false;
     clearInterval(tick);
     cancelRetry();
+    cancelCrossfadeTimer();
     offEnded();
     offChange();
     unsubPlayer();

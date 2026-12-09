@@ -946,6 +946,10 @@
     "increase": "Increase",
     "typing": "Typing…",
     "waveAnalyzerDesc": "Show the wave visualizer in the top bar.",
-    "eqBand": "{{freq}} Hz band"
+    "eqBand": "{{freq}} Hz band",
+    "crossfade": "Crossfade",
+    "crossfadeDesc": "Blend the end of a track into the next. Neighbouring album tracks play gapless.",
+    "crossfadeOff": "Off",
+    "crossfadeSeconds": "{{count}} s"
   }
 }

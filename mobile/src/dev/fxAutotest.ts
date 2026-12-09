@@ -167,4 +167,5 @@ export async function runFxAutotest(runId: string, cpu: boolean) {
     settings().resetAudioSettings();
     send(`[player] AUTOTEST ${runId} done ${failed === 0 ? 'PASS' : 'FAIL'} failed=${failed}`);
   }
+  return failed;
 }

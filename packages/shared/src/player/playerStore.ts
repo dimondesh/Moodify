@@ -27,6 +27,10 @@ import {
   type EntityShuffleMode,
   type EntityType,
 } from "../lib/entityShufflePrefs";
+import { willHandOverToAutoplay } from "./peekNextSong";
+
+/** Fetch the autoplay recommendations this long before the queue's last song ends. */
+const AUTOPLAY_PREFETCH_BEFORE_END_SEC = 30;
 
 /** API calls the store makes; both apps pass the @moodify/shared/api functions. */
 export interface PlayerApi {
@@ -115,6 +119,12 @@ export interface PlayerStore {
   autoplayPlayedIds: string[];
   /** Entity context active when autoplay was triggered (for shuffle UI). */
   autoplaySourceContext: PlayerStore["currentPlaybackContext"];
+  /**
+   * The recommendation autoplay will switch to after `forSongId` (the last
+   * song of the queue), fetched ~30 s before its end by prefetchAutoplay.
+   * peekNextSong returns it so players can preload it. Not persisted.
+   */
+  autoplayNext: { forSongId: string; song: Song } | null;
   instrumentalMode: boolean;
   isInstrumentalLoading: boolean;
 
@@ -122,6 +132,12 @@ export interface PlayerStore {
   disableRepeatAndShuffleForAutoplay: () => void;
   startAutoplay: (sourceSong: Song) => Promise<void>;
   handleQueueEnd: () => Promise<void>;
+  /**
+   * At the last song of the queue with autoplay on: fetch the recommendations
+   * now (once per song) so the queue end doesn't wait for the request.
+   * setCurrentTime calls it ~30 s before the end.
+   */
+  prefetchAutoplay: () => void;
   setRepeatMode: (mode: "off" | "all" | "one") => void;
   setSmartShuffleRepeatMode: (mode: SmartShuffleRepeatMode) => void;
   toggleShuffle: () => void;
@@ -518,6 +534,79 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         get().applyShuffleMode("off");
       };
 
+      // --- Autoplay requests: one shape for start, append and the prefetch ---
+      type AutoplayRequest = {
+        sourceId: string;
+        excludeIds: string[];
+        repeatMode: SmartShuffleRepeatMode;
+      };
+      const autoplayRequest = (state: PlayerStore, sourceSong: Song): AutoplayRequest => ({
+        sourceId: sourceSong._id,
+        excludeIds: [
+          ...new Set([
+            ...state.contextSourceSongIds,
+            ...state.queue.map((s) => s._id),
+            ...state.autoplayPlayedIds,
+            // Starting fresh excludes the song it starts from; appending doesn't.
+            ...(state.isAutoplayActive ? [] : [sourceSong._id]),
+          ]),
+        ],
+        repeatMode: state.smartShuffleRepeatMode,
+      });
+      const requestKey = (r: AutoplayRequest) =>
+        `${r.sourceId}|${r.repeatMode}|${[...r.excludeIds].sort().join(",")}`;
+      /** The prefetched request, taken by the next identical one. */
+      let autoplayPrefetch: { key: string; promise: Promise<Song[]> } | null = null;
+      let autoplayPrefetchedFor: string | null = null;
+      const fetchAutoplay = (r: AutoplayRequest): Promise<Song[]> => {
+        const cached = autoplayPrefetch;
+        autoplayPrefetch = null;
+        const fresh = () =>
+          platform.api.fetchAutoplayTracks(r.sourceId, {
+            excludeIds: r.excludeIds,
+            repeatMode: r.repeatMode,
+          });
+        if (cached && cached.key === requestKey(r)) return cached.promise.catch(fresh);
+        return fresh();
+      };
+
+      const prefetchAutoplay = () => {
+        const state = get();
+        const song = state.currentSong;
+        if (
+          !song ||
+          autoplayPrefetchedFor === song._id ||
+          platform.isOffline() ||
+          !willHandOverToAutoplay(state)
+        ) {
+          return;
+        }
+        autoplayPrefetchedFor = song._id;
+        const request = autoplayRequest(state, song);
+        const promise = platform.api.fetchAutoplayTracks(request.sourceId, {
+          excludeIds: request.excludeIds,
+          repeatMode: request.repeatMode,
+        });
+        autoplayPrefetch = { key: requestKey(request), promise };
+        promise
+          .then(async (tracks) => {
+            // What playNext will switch to: start takes the first track, append
+            // the first one not already queued.
+            const queued = new Set(get().queue.map((s) => s._id));
+            const first = state.isAutoplayActive
+              ? tracks.find((t) => !queued.has(t._id))
+              : tracks[0];
+            if (!first) return;
+            const full = await ensureSongData(first, { silent: true });
+            if (!full?.audioUrl || get().currentSong?._id !== song._id) return;
+            set({ autoplayNext: { forSongId: song._id, song: full } });
+          })
+          .catch(() => {
+            // The queue end fetches again.
+            if (autoplayPrefetch?.promise === promise) autoplayPrefetch = null;
+          });
+      };
+
       const handleQueueEnd = async () => {
         const state = get();
         const isOffline = platform.isOffline();
@@ -560,19 +649,8 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         }
 
         // Исключаем все уже проигранные и добавленные в очередь треки
-        const excludeIds = [
-          ...new Set([
-            ...state.contextSourceSongIds,
-            ...state.queue.map((s) => s._id),
-            ...state.autoplayPlayedIds,
-          ]),
-        ];
-
         try {
-          const tracks = await platform.api.fetchAutoplayTracks(state.currentSong._id, {
-            excludeIds,
-            repeatMode: state.smartShuffleRepeatMode,
-          });
+          const tracks = await fetchAutoplay(autoplayRequest(state, state.currentSong));
 
           if (tracks.length > 0) {
             set((s) => {
@@ -636,19 +714,10 @@ export function createPlayerSlice(platform: PlayerPlatform) {
 
         disableRepeatAndShuffleForAutoplay();
 
-        const excludeIds = [
-          ...new Set([
-            ...state.contextSourceSongIds,
-            ...state.queue.map((s) => s._id),
-            ...state.autoplayPlayedIds,
-            sourceSong._id,
-          ]),
-        ];
-
         let tracks: Song[];
         try {
-          tracks = await platform.api.fetchAutoplayTracks(sourceSong._id, {
-            excludeIds,
+          tracks = await fetchAutoplay({
+            ...autoplayRequest(state, sourceSong),
             repeatMode: get().smartShuffleRepeatMode,
           });
         } catch {
@@ -683,7 +752,11 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         }
 
         // Первоначальный запуск автоплея (первый раз перешли из обычной очереди)
-        const firstTrack = await ensureSongData(queueCache[0]);
+        const prefetched = get().autoplayNext?.song;
+        const firstTrack =
+          prefetched?._id === queueCache[0]._id && prefetched.audioUrl
+            ? prefetched
+            : await ensureSongData(queueCache[0]);
         if (!firstTrack?.audioUrl) {
           await pauseAtEntityFirstTrack();
           return;
@@ -754,6 +827,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         isAutoplayActive: false,
         autoplayPlayedIds: [],
         autoplaySourceContext: null,
+        autoplayNext: null,
         instrumentalMode: false,
         isInstrumentalLoading: false,
 
@@ -1042,6 +1116,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         startAutoplay,
         appendAutoplayTracks,
         handleQueueEnd,
+        prefetchAutoplay,
 
         setCurrentSong: async (song: Song | null) => {
           platform.unlockAudio();
@@ -1942,6 +2017,11 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               seekVersion: state.seekVersion + 1,
             }));
           else set({ currentTime: time });
+          const state = get();
+          const duration = state.duration || state.currentSong?.duration || 0;
+          if (isPlayerUpdate && duration > 0 && duration - time <= AUTOPLAY_PREFETCH_BEFORE_END_SEC) {
+            prefetchAutoplay();
+          }
         },
         setDuration: (duration, originalDuration) =>
           set({

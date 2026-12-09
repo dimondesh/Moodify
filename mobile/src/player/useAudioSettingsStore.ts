@@ -13,6 +13,7 @@ import {
   type PlaybackRatePreset,
 } from '@moodify/shared/lib/playbackRate';
 import type { EffectsSettings } from '@/audio/effects';
+import { CROSSFADE_MAX_SEC } from './transitions';
 import { kvStorage } from '@/lib/storage';
 
 /**
@@ -34,6 +35,8 @@ interface AudioSettings {
   playbackRate: number;
   /** In-app "Reduce motion" (web: same store); the OS setting counts too. */
   isReduceMotionEnabled: boolean;
+  /** Mobile only: crossfade between tracks, seconds (0 = off, up to CROSSFADE_MAX_SEC). */
+  crossfadeSeconds: number;
 }
 
 interface AudioSettingsStore extends AudioSettings {
@@ -49,6 +52,7 @@ interface AudioSettingsStore extends AudioSettings {
   setPlaybackRatePreset: (preset: PlaybackRatePreset) => void;
   setPlaybackRate: (rate: number) => void;
   setIsReduceMotionEnabled: (enabled: boolean) => void;
+  setCrossfadeSeconds: (seconds: number) => void;
   resetAudioSettings: () => void;
 }
 
@@ -67,6 +71,7 @@ const DEFAULTS: AudioSettings = {
   playbackRatePreset: 'normal',
   playbackRate: 1,
   isReduceMotionEnabled: false,
+  crossfadeSeconds: 0,
 };
 
 export const useAudioSettingsStore = create<AudioSettingsStore>()(
@@ -94,10 +99,17 @@ export const useAudioSettingsStore = create<AudioSettingsStore>()(
         })),
       setPlaybackRate: (rate) => set({ playbackRate: rate, playbackRatePreset: 'custom' }),
       setIsReduceMotionEnabled: (enabled) => set({ isReduceMotionEnabled: enabled }),
+      setCrossfadeSeconds: (seconds) =>
+        set({ crossfadeSeconds: Math.round(Math.min(CROSSFADE_MAX_SEC, Math.max(0, seconds))) }),
       // Back to the defaults above (the web resets to a slightly different set);
-      // Reduce motion isn't an audio setting and stays.
+      // Reduce motion and crossfade (other settings sections) stay.
       resetAudioSettings: () =>
-        set(({ isReduceMotionEnabled }) => ({ ...DEFAULTS, equalizerGains: flat(), isReduceMotionEnabled })),
+        set(({ isReduceMotionEnabled, crossfadeSeconds }) => ({
+          ...DEFAULTS,
+          equalizerGains: flat(),
+          isReduceMotionEnabled,
+          crossfadeSeconds,
+        })),
     }),
     {
       name: 'audio-settings-storage',

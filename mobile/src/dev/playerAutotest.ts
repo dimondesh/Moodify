@@ -32,6 +32,8 @@ import { runAccountAutotest } from './accountAutotest';
 import { runPlaylistAutotest } from './playlistAutotest';
 import { runOfflineAutotest } from './offlineAutotest';
 import { runFxAutotest } from './fxAutotest';
+import { runAlbumGaplessAutotest, runCrossfadeAutotest } from './crossfadeAutotest';
+import { runClickAutotest, runSkipLatencyAutotest } from './clickAutotest';
 import { equalizerPresets } from '@moodify/shared/lib/audioEffects';
 import { PLAYBACK_RATE_PRESETS } from '@moodify/shared/lib/playbackRate';
 
@@ -57,7 +59,7 @@ const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
  * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
  * player alone), sheet | sheetpl (song options
  * of the current song, plain or as from an own playlist), seek (to 0:45), playlistcrud (see
- * playlistAutotest.ts), fx | fx,cpu (fxAutotest.ts), fxdemo (EQ and reverb on), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
+ * playlistAutotest.ts), fx | fx,cpu (fxAutotest.ts), xfade | gapless=<albumId> (crossfadeAutotest.ts), clicks | latency (clickAutotest.ts), audio (all audio suites in one launch), fxdemo (EQ and reverb on), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
  * user's and their first playlist's id; `showall` and `allsongs` open those
  * pages with home feed data. 3c: `account` (see accountAutotest.ts), onboarding
  * (show it without submitting), `:friend` is the first mutual follow, `chatdemo`
@@ -103,6 +105,14 @@ async function openDevScreen(value: string) {
   if (variants.includes('account')) await runAccountAutotest(id);
   if (variants.includes('offline')) await runOfflineAutotest(id, variants.includes('keep'));
   if (variants.includes('fx')) void runFxAutotest(id, variants.includes('cpu'));
+  if (variants.includes('xfade')) void runCrossfadeAutotest(id);
+  // All audio suites in one launch: `<id>|/|audio` (wait with
+  // `node scripts/autotest-log.mjs 8099 <id>`; each suite also reports its own done).
+  if (variants.includes('audio')) void runAudioSuites(id);
+  if (variants.includes('clicks')) void runClickAutotest(id);
+  if (variants.includes('latency')) void runSkipLatencyAutotest(id);
+  const gapless = variants.find((v) => v.startsWith('gapless='));
+  if (gapless) void runAlbumGaplessAutotest(id, gapless.slice('gapless='.length));
   if (variants.includes('fxdemo')) {
     const audio = useAudioSettingsStore.getState();
     audio.setEqualizerEnabled(true);
@@ -151,6 +161,21 @@ async function openDevScreen(value: string) {
     await sleep(1500);
     openSongOptions(current, variants.includes('sheetpl') ? 'dev' : undefined);
   }
+}
+
+/** Alive 2007: mixed as one continuous set, the user's gapless reference. */
+const GAPLESS_ALBUM_ID = '6b19cc5a67f7d8b4dd3b9161';
+
+async function runAudioSuites(id: string) {
+  const started = Date.now();
+  let failed = 0;
+  failed += await runCrossfadeAutotest(`${id}.xfade`);
+  failed += await runClickAutotest(`${id}.clicks`);
+  failed += await runAlbumGaplessAutotest(`${id}.gapless`, GAPLESS_ALBUM_ID);
+  failed += await runFxAutotest(`${id}.fx`, false);
+  const line = `[player] AUTOTEST ${id} done ${failed === 0 ? 'PASS' : 'FAIL'} failed=${failed} in ${Math.round((Date.now() - started) / 1000)}s`;
+  console.log(line);
+  void fetch('http://localhost:8099/autotest-log', { method: 'POST', body: line }).catch(() => {});
 }
 
 /** After the screen has loaded its (empty) data, so this is what stays. */

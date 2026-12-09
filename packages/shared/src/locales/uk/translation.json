@@ -957,6 +957,10 @@
     "increase": "Збільшити",
     "typing": "Друкує…",
     "waveAnalyzerDesc": "Показувати візуалізатор хвилі у шапці.",
-    "eqBand": "Смуга {{freq}} Гц"
+    "eqBand": "Смуга {{freq}} Гц",
+    "crossfade": "Кросфейд",
+    "crossfadeDesc": "Плавно зводити кінець треку з наступним. Сусідні треки альбому йдуть без зведення.",
+    "crossfadeOff": "Вимк",
+    "crossfadeSeconds": "{{count}} с"
   }
 }

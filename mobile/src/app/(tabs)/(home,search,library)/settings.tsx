@@ -26,6 +26,7 @@ import {
   setWifiOnly,
   useOfflineStore,
 } from '@/offline/useOfflineStore';
+import { CROSSFADE_MAX_SEC } from '@/player/transitions';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -107,6 +108,40 @@ function PlaybackSpeed() {
         />
       ) : null}
     </>
+  );
+}
+
+/** Mobile only: crossfade length, off or 1–12 s (player/transitions.ts). */
+function Crossfade() {
+  const { t } = useTranslation();
+  const seconds = useAudioSettingsStore((s) => s.crossfadeSeconds);
+  const setSeconds = useAudioSettingsStore((s) => s.setCrossfadeSeconds);
+  return (
+    <Row
+      label={t('mobile.crossfade')}
+      description={t('mobile.crossfadeDesc')}
+      right={
+        <View style={styles.stepper}>
+          <IconButton
+            testID="settings-crossfade-decrease"
+            icon={icons.minus}
+            label={t('mobile.decrease')}
+            disabled={seconds <= 0}
+            onPress={() => setSeconds(seconds - 1)}
+          />
+          <Text testID="settings-crossfade-value" style={styles.rate}>
+            {seconds > 0 ? t('mobile.crossfadeSeconds', { count: seconds }) : t('mobile.crossfadeOff')}
+          </Text>
+          <IconButton
+            testID="settings-crossfade-increase"
+            icon={icons.add}
+            label={t('mobile.increase')}
+            disabled={seconds >= CROSSFADE_MAX_SEC}
+            onPress={() => setSeconds(seconds + 1)}
+          />
+        </View>
+      }
+    />
   );
 }
 
@@ -406,7 +441,7 @@ export default function SettingsScreen() {
   const repeatMode = usePlayerStore((s) => s.smartShuffleRepeatMode);
   const setRepeatMode = usePlayerStore((s) => s.setSmartShuffleRepeatMode);
   const reduceMotion = useAudioSettingsStore((s) => s.isReduceMotionEnabled);
-  // `/settings?section=audio` opens on the audio section.
+  // `/settings?section=audio|playback` opens on that section.
   const { section } = useLocalSearchParams<{ section?: string }>();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -460,6 +495,10 @@ export default function SettingsScreen() {
         </Section>
         </View>
 
+        <View
+          onLayout={(e) => {
+            if (section === 'playback') scrollRef.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
+          }}>
         <Section title={t('settings.playbackTitle')}>
           <SwitchRow
             testID="settings-autoplay"
@@ -468,6 +507,7 @@ export default function SettingsScreen() {
             value={autoplay}
             onChange={setAutoplay}
           />
+          <Crossfade />
           <SelectRow
             testID="settings-smart-shuffle"
             label={t('settings.smartShuffleRepeats')}
@@ -480,6 +520,7 @@ export default function SettingsScreen() {
             onChange={setRepeatMode}
           />
         </Section>
+        </View>
 
         <Downloads />
 

@@ -14,14 +14,36 @@ type PeekState = Pick<
   | "playbackOrderIds"
   | "playbackPointer"
   | "autoplayEnabled"
+  | "autoplayNext"
 >;
+
+/**
+ * playNext() at this point hands over to autoplay (the queue ends and autoplay
+ * is on): the next song is a recommendation, not known without a request.
+ * Mirrors the end checks of playNext (offline skipping aside).
+ */
+export function willHandOverToAutoplay(state: PeekState): boolean {
+  const { currentSong, queue, repeatMode } = state;
+  if (!currentSong || !state.autoplayEnabled || repeatMode === "one") return false;
+  if (state.userQueue.length > 0) return false;
+  if (state.playbackOrderIds && state.playbackPointer >= 0) {
+    return state.playbackPointer + 1 >= state.playbackOrderIds.length;
+  }
+  if (queue.length === 0) return false;
+  if (state.shuffleMode !== "off") {
+    const history = state.shuffleHistory;
+    return history.length > 0 && state.shufflePointer + 1 >= history.length;
+  }
+  return state.currentIndex + 1 >= queue.length;
+}
 
 /**
  * The song playNext() will switch to when the current one ends, if that is
  * already known without a request (used to preload it). Mirrors playNext's
  * order: user queue, id order (large shuffled playlists), shuffle history,
- * then the linear queue. Returns null when the track repeats, when the queue
- * end hands over to autoplay (recommendations arrive later), or when the next
+ * then the linear queue. At the queue end with autoplay on it is the
+ * prefetched recommendation (autoplayNext) once it arrived. Returns null when
+ * the track repeats, when the recommendation isn't here yet, or when the next
  * song is only an id that is not cached in the queue yet. Offline skipping of
  * not-downloaded tracks is not modelled: callers don't preload offline.
  */
@@ -29,6 +51,10 @@ export function peekNextSong(state: PeekState): Song | null {
   const { queue, repeatMode, currentSong } = state;
   if (!currentSong || repeatMode === "one") return null;
   if (state.userQueue.length > 0) return state.userQueue[0];
+  if (willHandOverToAutoplay(state)) {
+    const next = state.autoplayNext;
+    return next && next.forSongId === currentSong._id ? next.song : null;
+  }
 
   // At the end, playNext hands over to autoplay when it is on (not preloadable).
   const autoplayTakesOver = state.autoplayEnabled;
