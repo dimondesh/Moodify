@@ -1,6 +1,7 @@
 // backend/src/models/song.model.js
 import mongoose from "mongoose";
 import { imagesField } from "./schemas/imageVariants.schema.js";
+import { SongMix } from "./songMix.model.js";
 
 const songSchema = new mongoose.Schema(
   {
@@ -126,6 +127,18 @@ songSchema.index({ genres: 1 });
 songSchema.index({ moods: 1 });
 songSchema.index({ title: "text" });
 songSchema.index({ createdAt: -1 });
+
+// Deleting songs drops their AutoMix analysis (best effort: never blocks the delete).
+async function dropSongMix() {
+  try {
+    const ids = await this.model.find(this.getFilter()).distinct("_id");
+    if (ids.length) await SongMix.deleteMany({ song: { $in: ids } });
+  } catch (err) {
+    console.warn("[SongMix] cleanup failed:", err.message);
+  }
+}
+songSchema.pre("deleteMany", dropSongMix);
+songSchema.pre("findOneAndDelete", dropSongMix);
 
 export const Song = mongoose.model("Song", songSchema);
 

@@ -112,7 +112,7 @@ export class Deck {
       const raw = (this.ctx.context as unknown as RawContext).createFileSource({
         source,
         playbackRate: this.rate,
-        preservesPitch: false,
+        preservesPitch: this.preservesPitch,
         volume: 1,
       });
       this.openMs = Date.now() - t0;
@@ -238,13 +238,21 @@ export class Deck {
     this.onChange();
   }
 
-  setRate(rate: number) {
+  /**
+   * `preservesPitch`: WSOLA time-stretch (AutoMix tempo matching). The library
+   * treats |rate − 1| < 0.01 as 1 (no stretch) and resets the stretcher when it
+   * leaves WSOLA mode.
+   */
+  setRate(rate: number, preservesPitch = false) {
     this.rate = rate;
+    this.preservesPitch = preservesPitch;
     if (this.raw) {
-      this.raw.preservesPitch = false;
+      this.raw.preservesPitch = preservesPitch;
       this.raw.playbackRate = rate;
     }
   }
+
+  private preservesPitch = false;
 
   get position(): number {
     const p = this.raw?.currentTime ?? 0;

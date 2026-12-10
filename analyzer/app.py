@@ -1,5 +1,7 @@
+import asyncio
 import os
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 import uvicorn
@@ -12,6 +14,8 @@ np.bool = bool
 
 from madmom.features.beats import RNNBeatProcessor
 from madmom.features.tempo import TempoEstimationProcessor
+
+from mix import analyze_mix
 
 app = FastAPI(title="Moodify Music Analysis Service")
 
@@ -137,14 +141,24 @@ def _bpm_from_audio(audio: np.ndarray) -> float:
             os.remove(wav_path)
 
 
+def _mix_from_audio(audio: np.ndarray):
+    """AutoMix analysis (mix.py); None when it fails, so BPM/Camelot still go through."""
+    try:
+        return analyze_mix(audio)
+    except Exception as e:
+        print(f"[mix] analysis failed: {e}")
+        return None
+
+
 def extract_features(file_path: str) -> dict:
     """
-    Fast path for /analyze: Camelot on full decode (cheap), BPM on ~60s mid window.
-    beats always [] (grid unused downstream).
+    /analyze: Camelot on full decode (cheap), BPM on ~60s mid window, plus the
+    full-track AutoMix analysis (`mix`, ~10-30 s). beats always [] (the beat
+    grid lives in `mix`).
     """
     full = load_full_audio(file_path)
     if len(full) == 0:
-        return {"bpm": 0.0, "camelot": None, "beats": []}
+        return {"bpm": 0.0, "camelot": None, "beats": [], "mix": None}
 
     camelot_key = _camelot_from_audio(full)
     bpm = _bpm_from_audio(sample_mid_window(full))
@@ -152,6 +166,7 @@ def extract_features(file_path: str) -> dict:
         "bpm": round(bpm, 2),
         "camelot": camelot_key,
         "beats": [],
+        "mix": _mix_from_audio(full),
     }
 
 
@@ -180,29 +195,63 @@ async def health_check():
     return {
         "status": "OK",
         "message": "Moodify Music Analysis Service is running",
-        "features": "Madmom RNN (BPM), Essentia Temperley (Camelot)",
+        "features": "Madmom RNN (BPM), Essentia Temperley (Camelot), AutoMix grid/phrases (mix.py)",
         "sampleBudgetSec": BUDGET_SEC,
+        "workers": WORKERS,
     }
 
 
-@app.post("/analyze")
-async def analyze_audio(file: UploadFile = File(...)):
+def mix_features(file_path: str) -> dict:
+    """/mix: AutoMix analysis alone (catalog backfill)."""
+    return {"mix": analyze_mix(load_full_audio(file_path))}
+
+
+# Analysis is CPU-bound and blocking: run it in worker processes so requests
+# go in parallel (one process per request, each with its own models: madmom
+# processors are not shared between threads). ~0.5-1 GB per busy worker.
+WORKERS = int(os.environ.get("ANALYZER_WORKERS") or min(4, os.cpu_count() or 1))
+_pool = None
+
+
+def _executor() -> ProcessPoolExecutor:
+    global _pool
+    if _pool is None:
+        _pool = ProcessPoolExecutor(max_workers=WORKERS)
+    return _pool
+
+
+@app.on_event("shutdown")
+def _shutdown_pool():
+    if _pool is not None:
+        _pool.shutdown(wait=False)
+
+
+async def _with_upload(file: UploadFile, run):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No selected file")
-
+    # FFmpeg probes the content; the suffix is only a name.
     with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as temp_audio:
-        content = await file.read()
-        temp_audio.write(content)
+        temp_audio.write(await file.read())
         temp_audio_path = temp_audio.name
-
     try:
-        analysis_data = extract_features(temp_audio_path)
-        return JSONResponse(content=analysis_data, status_code=200)
+        result = await asyncio.get_running_loop().run_in_executor(_executor(), run, temp_audio_path)
+        return JSONResponse(content=result, status_code=200)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to analyze audio: {str(e)}")
     finally:
         if os.path.exists(temp_audio_path):
             os.remove(temp_audio_path)
+
+
+@app.post("/analyze")
+async def analyze_audio(file: UploadFile = File(...)):
+    return await _with_upload(file, extract_features)
+
+
+@app.post("/mix")
+async def analyze_mix_only(file: UploadFile = File(...)):
+    """AutoMix analysis alone (catalog backfill): {"mix": {...} | null}."""
+    return await _with_upload(file, mix_features)
 
 
 if __name__ == "__main__":

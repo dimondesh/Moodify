@@ -144,6 +144,53 @@ export async function fetchSongById(songId: string): Promise<Song> {
   return response.data;
 }
 
+/**
+ * AutoMix analysis of a song (analyzer/mix.py, GET /songs/:id/mix). Times are
+ * seconds on the song's .m4a timeline; `energy` and `bass` are per bar
+ * (aligned with `downbeats`), 0..1 within the track.
+ */
+export interface SongMixAnalysis {
+  songId: string;
+  version: number;
+  duration: number;
+  /** Median over the track; may be half or double of `audioFeatures.bpm`. */
+  bpm: number;
+  beatsPerBar: number;
+  tempoStable: boolean;
+  barRegularity: number;
+  /** Tempo of the first / last 16 bars: what a transition meets. */
+  startBpm: number;
+  startStable: boolean;
+  endBpm: number;
+  endStable: boolean;
+  beats: number[];
+  downbeats: number[];
+  phraseBars: number;
+  /** Phrase starts (every `phraseBars` bars, aligned to changes in the music). */
+  phrases: number[];
+  sections: { start: number; end: number; energy: number }[];
+  /** Where the body starts (a phrase start; the first one when there's no intro). */
+  introEnd: number;
+  /** Where the final low-energy part starts (the last phrase when there's none). */
+  outroStart: number;
+  contentStart: number;
+  contentEnd: number;
+  energy: number[];
+  bass: number[];
+  camelot: string | null;
+}
+
+/** null while the song has no analysis yet (404). */
+export async function fetchSongMix(songId: string): Promise<SongMixAnalysis | null> {
+  try {
+    const response = await http().get(`/songs/${songId}/mix`);
+    return response.data;
+  } catch (error) {
+    if ((error as { response?: { status?: number } }).response?.status === 404) return null;
+    throw error;
+  }
+}
+
 export type InstrumentalStatus = "none" | "pending" | "ready" | "failed";
 
 export interface InstrumentalResponse {

@@ -9,6 +9,7 @@ import {
   getQuickPicks,
   getSongById,
   getSongLyrics,
+  getSongMix,
   getRecommendedSongs,
   getSongInstrumental,
   requestSongInstrumental,
@@ -21,6 +22,7 @@ router.get("/featured", protectRoute, getQuickPicks);
 router.get("/made-for-you", protectRoute, getMadeForYouSongs);
 router.get("/trending", getTrendingSongs);
 router.get("/:id/lyrics", getSongLyrics);
+router.get("/:id/mix", getSongMix);
 router.get("/:id/instrumental", protectRoute, getSongInstrumental);
 router.post("/:id/instrumental", protectRoute, requestSongInstrumental);
 router.post("/:id/listen", protectRoute, recordListen);

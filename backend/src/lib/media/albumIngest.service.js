@@ -19,7 +19,10 @@ import {
   cleanUpTempDir,
 } from "../media/zipHandler.js";
 import { getBatchTagsFromAI } from "../integrations/ai.service.js";
-import { analyzeAudioFeatures } from "../integrations/audioAnalysis.service.js";
+import {
+  analyzeAudioFeatures,
+  applyAudioAnalysis,
+} from "../integrations/audioAnalysis.service.js";
 import {
   setUploadInProgress,
   clearUploadInProgress,
@@ -412,8 +415,7 @@ export const ingestAlbumFromSpotify = async ({
         const audioFeatures = await analyzeAudioFeatures(
           filesForTrack.audioPath,
         );
-        song.audioFeatures = audioFeatures;
-        await song.save();
+        await applyAudioAnalysis(song, audioFeatures);
       } catch (audioAnalysisError) {
         console.warn(
           `[AlbumIngest] Audio analysis failed for ${song.title}:`,

@@ -16,7 +16,10 @@ import { Genre } from "../models/genre.model.js";
 import { Mood } from "../models/mood.model.js";
 import axios from "axios";
 import { createWriteStream } from "fs";
-import { analyzeAudioFeatures } from "../lib/integrations/audioAnalysis.service.js";
+import {
+  analyzeAudioFeatures,
+  applyAudioAnalysis,
+} from "../lib/integrations/audioAnalysis.service.js";
 import {
   clearUploadInProgress,
   tryAcquireUploadLock,
@@ -149,8 +152,7 @@ export const createSong = async (req, res, next) => {
       const audioFeatures = await analyzeAudioFeatures(
         req.files.audioFile.tempFilePath,
       );
-      song.audioFeatures = audioFeatures;
-      await song.save();
+      await applyAudioAnalysis(song, audioFeatures);
       console.log(`[Admin] Audio features saved: ${song.title}`);
     } catch (audioAnalysisError) {
       console.warn(
@@ -237,8 +239,7 @@ export const updateSong = async (req, res, next) => {
         const audioFeatures = await analyzeAudioFeatures(
           audioFile.tempFilePath,
         );
-        song.audioFeatures = audioFeatures;
-        await song.save();
+        await applyAudioAnalysis(song, audioFeatures);
         console.log(`[Admin] Audio features updated: ${song.title}`);
       } catch (audioAnalysisError) {
         console.warn(
@@ -1067,8 +1068,7 @@ export const analyzeSongAudio = async (req, res, next) => {
 
       // Анализируем аудио
       const audioFeatures = await analyzeAudioFeatures(audioFilePath);
-      song.audioFeatures = audioFeatures;
-      await song.save();
+      await applyAudioAnalysis(song, audioFeatures);
 
       // Удаляем временный файл
       await fs

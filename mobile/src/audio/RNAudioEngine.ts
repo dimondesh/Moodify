@@ -498,6 +498,12 @@ export class RNAudioEngine implements AudioEngine {
     this.decks.forEach((d) => d.setRate(rate));
   }
 
+  /** Dev (phase 7b engine check): time-stretch the active deck with pitch kept. */
+  debugStretch(rate: number) {
+    this.disarmGapless('rate');
+    this.current.setRate(rate, true);
+  }
+
   setVolume(volume: number) {
     this.master.gain.value = Math.min(1, Math.max(0, volume));
   }

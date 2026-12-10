@@ -2,6 +2,7 @@ import axios from "axios";
 import FormData from "form-data";
 import { createReadStream } from "fs";
 import path from "path";
+import { SongMix } from "../../models/songMix.model.js";
 
 const analyzeAudioFeatures = async (audioFilePath) => {
   try {
@@ -37,12 +38,15 @@ const analyzeAudioFeatures = async (audioFilePath) => {
       }),
     ]);
 
-    let result = { bpm: null, camelot: null, beats: [], embedding: null };
+    // `mix`: AutoMix analysis (analyzer/mix.py), stored apart from the song by
+    // applyAudioAnalysis.
+    let result = { bpm: null, camelot: null, beats: [], embedding: null, mix: null };
 
     if (analysisResponse.status === "fulfilled") {
       result.bpm = analysisResponse.value.data.bpm || null;
       result.camelot = analysisResponse.value.data.camelot || null;
       result.beats = analysisResponse.value.data.beats || [];
+      result.mix = analysisResponse.value.data.mix || null;
     } else {
       console.error(
         "[AudioAnalysis] BPM failed:",
@@ -66,4 +70,28 @@ const analyzeAudioFeatures = async (audioFilePath) => {
   }
 };
 
-export { analyzeAudioFeatures };
+/** Upsert a song's AutoMix analysis. */
+const saveSongMix = (songId, mix) =>
+  SongMix.updateOne(
+    { song: songId },
+    { $set: { version: mix.version, mix } },
+    { upsert: true },
+  );
+
+/**
+ * Store analyzeAudioFeatures() output: audio features on the song, the AutoMix
+ * analysis in SongMix (a failure there only warns).
+ */
+const applyAudioAnalysis = async (song, features) => {
+  const { mix, ...audioFeatures } = features;
+  song.audioFeatures = audioFeatures;
+  await song.save();
+  if (!mix) return;
+  try {
+    await saveSongMix(song._id, mix);
+  } catch (err) {
+    console.warn(`[AudioAnalysis] Mix save failed for ${song._id}:`, err.message);
+  }
+};
+
+export { analyzeAudioFeatures, applyAudioAnalysis, saveSongMix };

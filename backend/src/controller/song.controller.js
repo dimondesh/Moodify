@@ -3,6 +3,7 @@
 import mongoose from "mongoose";
 import { Album } from "../models/album.model.js";
 import { Song } from "../models/song.model.js";
+import { SongMix } from "../models/songMix.model.js";
 import {
   ListenHistory,
   coercePlaybackEntityId,
@@ -318,6 +319,32 @@ export const getSongById = async (req, res, next) => {
     const album =
       song.albumId && (await Album.findById(song.albumId).select("title").lean());
     res.status(200).json({ ...song.toJSON(), albumTitle: album?.title });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * AutoMix analysis (beat grid, phrases, sections, energy; see analyzer/mix.py)
+ * with the song's key. 404 until the song has been analysed.
+ */
+export const getSongMix = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid song id" });
+    }
+    const [row, song] = await Promise.all([
+      SongMix.findOne({ song: id }).select("version mix").lean(),
+      Song.findById(id).select("audioFeatures.bpm audioFeatures.camelot").lean(),
+    ]);
+    if (!row || !song) return res.status(404).json({ message: "No mix analysis" });
+    res.status(200).json({
+      ...row.mix,
+      songId: id,
+      version: row.version,
+      camelot: song.audioFeatures?.camelot ?? null,
+    });
   } catch (error) {
     next(error);
   }

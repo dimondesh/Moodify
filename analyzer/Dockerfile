@@ -26,6 +26,12 @@ RUN pip3 install --no-cache-dir "Cython==0.29.36" "numpy>=1.19.5" scipy
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 
+# madmom 0.16.1 + numpy >= 1.24: the downbeat tracker builds a ragged array to
+# pick the best bar length (AutoMix analysis, mix.py). Take the log
+# probabilities alone.
+RUN sed -i 's/np.asarray(results)\[:, 1\]/np.asarray([r[1] for r in results])/' \
+    "$(python3 -c 'import importlib.util as u; print(u.find_spec("madmom").submodule_search_locations[0])')/features/downbeats.py"
+
 COPY . .
 
 # --- Запуск приложения ---
