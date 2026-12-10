@@ -52,13 +52,19 @@ export interface AutoMixSchedule {
   /** Blend length and the drop (bass swap), seconds at the current track's speed. */
   length: number;
   swapAt: number;
+  /** Where the basses swap (≤ swapAt), seconds at the current track's speed. */
+  bassAt: number;
+  /** The current track's level the moment the next one hits (then it falls to silence). */
+  tailLevel: number;
   /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
-  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'echo';
+  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'reverb';
   fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass';
   /** False: tempos not matched (harder filtering, the current track dips). */
   beatmatch: boolean;
-  /** Echo-out repeat time, wall seconds (0: no echo). */
-  echoBeat: number;
+  /** Where the current track starts going into the tail reverb (seconds at its speed after `exitAt`). */
+  reverbFrom: number;
+  /** Share of the current track sent into the tail reverb (0..1). */
+  reverbLevel: number;
 }
 
 export interface LoadOptions {

@@ -724,7 +724,7 @@ export function startPlayerController(): () => void {
       automix = { songId: song._id, nextId: next._id, source, plan };
       log(
         `automix ${song._id} → ${next._id}: exit ${plan.exitAt.toFixed(2)}s, ${plan.bars} bars ` +
-          `(${plan.key}, out ${plan.fadeOut} / in ${plan.fadeIn}), next from ${plan.inFrom.toFixed(2)}s, drop ${plan.dropAt.toFixed(2)}s, ` +
+          `(${plan.key}, out ${plan.fadeOut} / in ${plan.fadeIn}, bass ${plan.bassSwap}, ${plan.dropKind}), next from ${plan.inFrom.toFixed(2)}s, drop ${plan.dropAt.toFixed(2)}s, ` +
           `tempo A ×${plan.outRate.toFixed(4)} B ×${plan.rate.toFixed(4)}` +
           (plan.beatmatch ? '' : ` — filter blend, no beatmatch (${plan.why})`),
       );
@@ -789,10 +789,13 @@ export function startPlayerController(): () => void {
             rate: mix.plan.rate,
             length: mix.plan.length,
             swapAt: mix.plan.swapAt,
+            bassAt: mix.plan.bassAt,
+            tailLevel: mix.plan.tailLevel,
             fadeOut: mix.plan.fadeOut,
             fadeIn: mix.plan.fadeIn,
             beatmatch: mix.plan.beatmatch,
-            echoBeat: mix.plan.echoBeat,
+            reverbFrom: mix.plan.reverbFrom,
+            reverbLevel: mix.plan.reverbLevel,
           })
         : null;
     if (when === null) {

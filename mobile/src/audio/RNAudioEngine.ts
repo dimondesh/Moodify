@@ -1,7 +1,7 @@
-import { AnalyserNode, AudioContext, GainNode } from 'react-native-audio-api';
-import { blendCurves, blendFilters, ECHO_FEEDBACK, ECHO_REPEATS, FILTER_OUT_LEVEL, stretchLead, type Lane } from '@/player/automix';
+import { AnalyserNode, AudioBuffer, AudioContext, BiquadFilterNode, ConvolverNode, GainNode } from 'react-native-audio-api';
+import { blendCurves, blendFilters, FILTER_OUT_LEVEL, stretchLead, TAIL_REVERB_MIX, type Lane } from '@/player/automix';
 import { equalPowerCurves } from '@/player/transitions';
-import { BASS_CUT_DB, Deck, type DeckState } from './Deck';
+import { BASS_KILL_HZ, BASS_REST_HZ, Deck, type DeckState } from './Deck';
 import { AudioEffects } from './effects';
 import type {
   AudioEngine,
@@ -25,6 +25,9 @@ const { fadeOut: FADE_OUT, fadeIn: FADE_IN } = equalPowerCurves(33);
 const AUTOMIX_MIN_LEAD_SEC = 0.5;
 /** AutoMix bass swap: the shelves trade over this, centred on the drop's downbeat (short: it's the hit). */
 const BASS_SWAP_SEC = 0.04;
+/** AutoMix tail reverb: its impulse response, and the high-pass in front of it. */
+const TAIL_IR = require('../../assets/ir/medium-room.wav');
+const TAIL_REVERB_HIGHPASS_HZ = 300;
 /** How often the AutoMix tempo snap checks the audio clock (the snap lands within this of the drop). */
 const SNAP_POLL_MS = 10;
 
@@ -63,6 +66,19 @@ export class RNAudioEngine implements AudioEngine {
   readonly master: GainNode;
   readonly effects: AudioEffects;
   private readonly decks: [Deck, Deck];
+  /**
+   * AutoMix tail reverb (not the user's reverb effect): decks' `tailSend` →
+   * tailIn → high-pass (no low-end wash under the next drop) → convolver
+   * (medium room) → tailWet (TAIL_REVERB_MIX) → fxInput. The convolver is
+   * the costly node: wired only around a blend.
+   */
+  private readonly tailIn: GainNode;
+  private readonly tailHp: BiquadFilterNode;
+  private readonly tailConvolver: ConvolverNode;
+  private readonly tailWet: GainNode;
+  private tailIR: AudioBuffer | null = null;
+  private tailWired = false;
+  private tailUnwire: ReturnType<typeof setTimeout> | null = null;
   private active = 0;
   private rate = 1;
   private preloaded: string | null = null;
@@ -95,10 +111,27 @@ export class RNAudioEngine implements AudioEngine {
     this.master = this.ctx.createGain();
     this.effects = new AudioEffects(this.ctx, this.fxInput, this.master);
     this.master.connect(this.ctx.destination);
+    this.tailIn = this.ctx.createGain();
+    this.tailHp = this.ctx.createBiquadFilter();
+    this.tailHp.type = 'highpass';
+    this.tailHp.frequency.value = TAIL_REVERB_HIGHPASS_HZ;
+    this.tailConvolver = this.ctx.createConvolver();
+    this.tailWet = this.ctx.createGain();
+    this.tailWet.gain.value = TAIL_REVERB_MIX;
+    this.tailIn.connect(this.tailHp);
+    this.tailWet.connect(this.fxInput);
     this.decks = [
-      new Deck(this.ctx, 'A', this.fxInput, () => this.onDeckChange(0)),
-      new Deck(this.ctx, 'B', this.fxInput, () => this.onDeckChange(1)),
+      new Deck(this.ctx, 'A', this.fxInput, () => this.onDeckChange(0), this.tailIn),
+      new Deck(this.ctx, 'B', this.fxInput, () => this.onDeckChange(1), this.tailIn),
     ];
+    this.ctx
+      .decodeAudioData(TAIL_IR)
+      .then((buffer) => {
+        if (!buffer) throw new Error('empty buffer');
+        this.tailIR = buffer;
+        this.tailConvolver.buffer = buffer;
+      })
+      .catch((e: unknown) => playerLog(`[audio] tail reverb IR failed: ${String(e)}`));
     this.decks[1].gain.gain.value = 0;
   }
 
@@ -574,6 +607,8 @@ export class RNAudioEngine implements AudioEngine {
       16,
       mix.inLevel,
       mix.beatmatch ? 1 : FILTER_OUT_LEVEL,
+      Math.min(mix.bassAt, mix.swapAt) / rA,
+      mix.tailLevel,
     );
     const fx = blendFilters(mix.fadeIn, mix.fadeOut, mix.beatmatch, length, swap);
     // Each lane moves one fixed filter / EQ band; the others stay flat. On A
@@ -610,47 +645,46 @@ export class RNAudioEngine implements AudioEngine {
       go.cancelAndHoldAtTime(c1);
       go.setValueAtTime(1, when);
       for (const [t, g] of outgoing.slice(1)) go.linearRampToValueAtTime(g, when + t * length);
-      // Bass swap on the downbeat: B's bass comes in as A's goes.
-      const s0 = when + swap - BASS_SWAP_SEC / 2;
-      const s1 = when + swap + BASS_SWAP_SEC / 2;
-      const bi = next.shelf.gain;
-      bi.cancelScheduledValues(0);
-      if (fx.inBassCut) {
-        bi.setValueAtTime(BASS_CUT_DB, c1);
-        bi.setValueAtTime(BASS_CUT_DB, s0);
-        bi.linearRampToValueAtTime(0, s1);
-      } else {
-        bi.setValueAtTime(0, c1);
+      // Bass swap on a downbeat of the build (early, mid-way or the drop): B's bass comes in as A's goes.
+      const bassAt = when + Math.min(mix.bassAt, mix.swapAt) / rA;
+      const s0 = bassAt - BASS_SWAP_SEC / 2;
+      const s1 = bassAt + BASS_SWAP_SEC / 2;
+      // Through the high-pass pair (bassCut), not the shelf: a clean cut, no
+      // bass overtones under the other track's bass line.
+      for (const f of next.bassCut) {
+        const p = f.frequency;
+        p.cancelScheduledValues(0);
+        if (fx.inBassCut) {
+          p.setValueAtTime(BASS_KILL_HZ, c1);
+          p.setValueAtTime(BASS_KILL_HZ, s0);
+          p.exponentialRampToValueAtTime(BASS_REST_HZ, s1);
+        } else {
+          p.setValueAtTime(BASS_REST_HZ, c1);
+        }
       }
-      const bo = cur.shelf.gain;
-      bo.cancelAndHoldAtTime(c1);
-      if (fx.outBassCut) {
-        bo.setValueAtTime(0, s0);
-        bo.linearRampToValueAtTime(BASS_CUT_DB, s1);
+      for (const f of cur.bassCut) {
+        const p = f.frequency;
+        p.cancelAndHoldAtTime(c1);
+        if (fx.outBassCut) {
+          p.setValueAtTime(BASS_REST_HZ, s0);
+          p.exponentialRampToValueAtTime(BASS_KILL_HZ, s1);
+        }
       }
       // EQ / filters: A leaves through its band, B opens on the drop.
       schedule(next, fx.incoming);
       schedule(cur, fx.outgoing);
-      // Echo-out: A's last dry beat (drop → end) goes into its delay loop,
-      // repeating in B's tempo after A stops; cut after ECHO_REPEATS.
-      if (mix.fadeOut === 'echo' && mix.echoBeat > 0) {
-        const t0 = when + swap;
-        const t1 = when + length;
-        const send = cur.echoSend.gain;
+      // Tail reverb: A goes into it from `reverbFrom` (rising to full by the
+      // drop) until it's gone; what's in the reverb rings on over B.
+      if (mix.reverbLevel > 0 && this.wireTail(when + length)) {
+        const t0 = when + Math.min(mix.reverbFrom, mix.swapAt) / rA;
+        const t1 = Math.max(t0 + 0.02, when + swap);
+        const send = cur.tailSend.gain;
         send.cancelScheduledValues(0);
         send.setValueAtTime(0, c1);
         send.setValueAtTime(0, t0);
-        send.linearRampToValueAtTime(1, t0 + 0.01);
-        send.setValueAtTime(1, Math.max(t0 + 0.01, t1 - 0.02));
-        send.linearRampToValueAtTime(0, t1);
-        cur.echoDelay.delayTime.cancelScheduledValues(0);
-        cur.echoDelay.delayTime.setValueAtTime(mix.echoBeat, c1);
-        const fb = cur.echoFeedback.gain;
-        fb.cancelScheduledValues(0);
-        fb.setValueAtTime(ECHO_FEEDBACK, c1);
-        const cut = t1 + ECHO_REPEATS * mix.echoBeat;
-        fb.setValueAtTime(ECHO_FEEDBACK, cut);
-        fb.linearRampToValueAtTime(0, cut + 0.3);
+        send.linearRampToValueAtTime(mix.reverbLevel, t1);
+        send.setValueAtTime(mix.reverbLevel, when + length);
+        send.linearRampToValueAtTime(0, when + length + 0.05);
       }
     } catch (e) {
       playerLog(`[audio] automix automation failed: ${String(e)}`);
@@ -666,9 +700,36 @@ export class RNAudioEngine implements AudioEngine {
     this.armed = { source, when, mix, endsAt: when + length };
     playerLog(
       `[audio] automix armed in ${lead.toFixed(2)}s: from ${mix.inFrom.toFixed(2)}s at ×${mix.rate.toFixed(4)}, ` +
-        `${length.toFixed(1)}s, out ${mix.fadeOut} / in ${mix.fadeIn}, drop at +${swap.toFixed(1)}s`,
+        `${length.toFixed(1)}s, out ${mix.fadeOut} / in ${mix.fadeIn}, bass at +${(Math.min(mix.bassAt, mix.swapAt) / rA).toFixed(1)}s, drop at +${swap.toFixed(1)}s`,
     );
     return when;
+  }
+
+  /**
+   * Connects the tail reverb's convolver until its tail has rung out after
+   * `until` (context time); false while the impulse response isn't loaded.
+   */
+  private wireTail(until: number): boolean {
+    if (!this.tailIR) return false;
+    if (!this.tailWired) {
+      this.tailHp.connect(this.tailConvolver);
+      this.tailConvolver.connect(this.tailWet);
+      this.tailWired = true;
+    }
+    if (this.tailUnwire) clearTimeout(this.tailUnwire);
+    const ms = (until - this.ctx.currentTime + this.tailIR.duration + 0.5) * 1000;
+    this.tailUnwire = setTimeout(() => {
+      this.tailUnwire = null;
+      if (!this.tailWired) return;
+      this.tailWired = false;
+      try {
+        this.tailHp.disconnect(this.tailConvolver);
+        this.tailConvolver.disconnect();
+      } catch (e) {
+        playerLog(`[audio] tail reverb unwire failed: ${String(e)}`);
+      }
+    }, Math.max(0, ms));
+    return true;
   }
 
   /**

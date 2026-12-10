@@ -10,10 +10,17 @@
  * - seekToTime applies a moment later → report the target meanwhile.
  * Moved from src/dev/spike/SpikeEngine.ts.
  */
-import { AudioContext, AudioNode, BiquadFilterNode, DelayNode, GainNode } from 'react-native-audio-api';
+import { AudioContext, AudioNode, BiquadFilterNode, GainNode } from 'react-native-audio-api';
 
-/** AutoMix bass swap: the low shelf of a deck cuts its bass by this much. */
+/** Crossfade bass swap: the low shelf of a deck cuts its bass by this much. */
 export const BASS_CUT_DB = -26;
+/**
+ * AutoMix bass swap: two cascaded high-passes (24 dB/oct, -6 dB here) cut a
+ * deck's bass. The shelf left the bass's overtones under the other track's
+ * bass line; at rest they sit at BASS_REST_HZ (flat).
+ */
+export const BASS_KILL_HZ = 120;
+export const BASS_REST_HZ = 10;
 const BASS_SHELF_HZ = 220;
 /** AutoMix filter sweeps at rest: a high-pass this low and a low-pass this high let everything through. */
 export const SWEEP_REST_HZ = 10;
@@ -24,11 +31,6 @@ const SWEEP_Q = Math.SQRT1_2;
 const MID_HZ = 1000;
 const MID_Q = 0.8;
 const HIGH_SHELF_HZ = 4000;
-/** AutoMix echo-out: longest repeat time, seconds (a beat at 40 BPM). */
-export const ECHO_MAX_SEC = 1.5;
-/** Echo repeats: band (thin, so they don't muddy what comes in). */
-const ECHO_HIGHPASS_HZ = 350;
-const ECHO_LOWPASS_HZ = 6000;
 
 type RawFileSource = {
   start: (when?: number) => void;
@@ -66,8 +68,10 @@ export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | '
 
 export class Deck {
   readonly gain: GainNode;
-  /** Low shelf before the gain, flat (0 dB) except during an AutoMix bass swap. */
+  /** Low shelf before the gain, flat (0 dB) except during a crossfade bass swap. */
   readonly shelf: BiquadFilterNode;
+  /** AutoMix bass kill: two high-passes moved together, at BASS_REST_HZ except during a blend. */
+  readonly bassCut: [BiquadFilterNode, BiquadFilterNode];
   /**
    * AutoMix sweep filters after the shelf, both always in the chain and flat
    * at rest. Two fixed filters, never one whose type changes: switching the
@@ -80,13 +84,11 @@ export class Deck {
   readonly mid: BiquadFilterNode;
   readonly high: BiquadFilterNode;
   /**
-   * AutoMix echo-out: `echoSend` (closed at rest) taps the deck before its
-   * gain into a delay loop (`echoFeedback`) whose repeats, band-limited, go
-   * straight to the output, so they ring on after the deck itself is silent.
+   * AutoMix tail: `tailSend` (closed at rest) taps the deck after its gain
+   * into the engine's tail reverb, so the outgoing track's last moments ring
+   * on after the deck itself is silent (and follow its fade).
    */
-  readonly echoSend: GainNode;
-  readonly echoDelay: DelayNode;
-  readonly echoFeedback: GainNode;
+  readonly tailSend: GainNode;
   state: DeckState = 'empty';
   buffering = false;
   error: string | null = null;
@@ -125,13 +127,26 @@ export class Deck {
     readonly name: string,
     destination: AudioNode,
     private readonly onChange: () => void,
+    tailBus?: AudioNode,
   ) {
     this.gain = ctx.createGain();
     this.gain.connect(destination);
+    this.tailSend = ctx.createGain();
+    this.tailSend.gain.value = 0;
+    this.gain.connect(this.tailSend);
+    if (tailBus) this.tailSend.connect(tailBus);
     this.shelf = ctx.createBiquadFilter();
     this.shelf.type = 'lowshelf';
     this.shelf.frequency.value = BASS_SHELF_HZ;
     this.shelf.gain.value = 0;
+    const cut = () => {
+      const f = ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = BASS_REST_HZ;
+      f.Q.value = SWEEP_Q;
+      return f;
+    };
+    this.bassCut = [cut(), cut()];
     this.highpass = ctx.createBiquadFilter();
     this.highpass.type = 'highpass';
     this.highpass.frequency.value = SWEEP_REST_HZ;
@@ -149,31 +164,14 @@ export class Deck {
     this.high.type = 'highshelf';
     this.high.frequency.value = HIGH_SHELF_HZ;
     this.high.gain.value = 0;
-    this.shelf.connect(this.mid);
+    this.shelf.connect(this.bassCut[0]);
+    this.bassCut[0].connect(this.bassCut[1]);
+    this.bassCut[1].connect(this.mid);
     this.mid.connect(this.high);
     this.high.connect(this.highpass);
     this.highpass.connect(this.lowpass);
     this.lowpass.connect(this.gain);
 
-    this.echoSend = ctx.createGain();
-    this.echoSend.gain.value = 0;
-    this.echoDelay = ctx.createDelay(ECHO_MAX_SEC);
-    this.echoDelay.delayTime.value = 0.5;
-    const echoHigh = ctx.createBiquadFilter();
-    echoHigh.type = 'highpass';
-    echoHigh.frequency.value = ECHO_HIGHPASS_HZ;
-    const echoLow = ctx.createBiquadFilter();
-    echoLow.type = 'lowpass';
-    echoLow.frequency.value = ECHO_LOWPASS_HZ;
-    this.echoFeedback = ctx.createGain();
-    this.echoFeedback.gain.value = 0;
-    this.lowpass.connect(this.echoSend);
-    this.echoSend.connect(this.echoDelay);
-    this.echoDelay.connect(echoHigh);
-    echoHigh.connect(echoLow);
-    echoLow.connect(this.echoFeedback);
-    this.echoFeedback.connect(this.echoDelay);
-    echoLow.connect(destination);
   }
 
   /** Bass back to flat now (a new track on this deck, an ended blend). */
@@ -188,9 +186,9 @@ export class Deck {
     this.resetSweep();
   }
 
-  /** Close the echo send now (repeats already in the loop ring out). */
-  closeEcho() {
-    const g = this.echoSend.gain;
+  /** Close the tail reverb send now (what's already in the reverb rings out). */
+  closeTail() {
+    const g = this.tailSend.gain;
     try {
       g.cancelScheduledValues(0);
       g.setValueAtTime(0, this.ctx.currentTime);
@@ -199,9 +197,9 @@ export class Deck {
     }
   }
 
-  /** Sweep filters and EQ bands back to rest now (flat); the echo send closes. */
+  /** Sweep filters and EQ bands back to rest now (flat); the tail send closes. */
   resetSweep() {
-    this.closeEcho();
+    this.closeTail();
     for (const g of [this.mid.gain, this.high.gain]) {
       try {
         g.cancelScheduledValues(0);
@@ -213,6 +211,8 @@ export class Deck {
     for (const [filter, rest] of [
       [this.highpass, SWEEP_REST_HZ],
       [this.lowpass, SWEEP_TOP_HZ],
+      [this.bassCut[0], BASS_REST_HZ],
+      [this.bassCut[1], BASS_REST_HZ],
     ] as const) {
       const f = filter.frequency;
       try {

@@ -17,7 +17,7 @@
  *   build, bass killed on the drop, highs last over a 2-bar tail),
  *   `sweepHigh` (thins out through a rising high-pass), `sweepLow` (goes
  *   muffled through a falling low-pass), `fade` (already quiet: a long plain
- *   fade) or `echo` (tempos apart: its last beat repeats in B's tempo while
+ *   fade) or `reverb` (tempos apart: its last bar goes into a reverb and its dry signal stops on the drop, the tail ringing on while
  *   the dry track stops, so nothing drifts); B comes in by `bass` (bass cut
  *   until the drop), `eq` (bass cut, mids low, opening on the drop),
  *   `highpass` (thin, opening on the drop) or `lowpass` (from under water,
@@ -34,14 +34,30 @@
  *   was audible: the stretcher's 20 ms windows make low bass (808s) waver.
  *   On the drop A's tail takes B's tempo (stretched, but quiet, filtered and
  *   under B), so its EQ / filter tail stays in step whatever the gap.
- * - Pairs that can't be beat-matched (tempos > 12% apart, unsteady tempo,
+ * - Pairs that can't be beat-matched (tempos > 20 BPM / 20% apart, unsteady tempo,
  *   other meter) or with no room before B's drop get a `filter` blend
  *   (`beatmatch: false`): over up to 2 of B's bars before its drop A fades
  *   down through a rising high-pass (its drums and bass go first) while B
  *   rises thin through an opening high-pass, at their own tempos, so the
  *   beats that don't meet are mostly filtered away; B's drop lands on A's
- *   phrase start and A is gone half a bar later. Only missing analysis falls
+ *   phrase start, where A's dry signal stops and its reverb tail rings on over B. Only missing analysis falls
  *   back to the 7a crossfade setting.
+ * - After listening (round 4): A steps down to
+ *   `tailLevel` as B hits (its tail at full competed with B), one bar on
+ *   clashing keys; the basses swap early, mid-way or on the drop
+ *   (pickBassSwap), always on A's downbeat; a low-passed A loses its bass on
+ *   the swap too (two bass lines before); A's dry signal is cut on the drop
+ *   when it leaves by `reverb` (a dry beat over B's drop sounded like the
+ *   swap being late). Every blend sends A into a reverb (TAIL_REVERB_MIX)
+ *   from its last bar (`reverb`) or from the drop (others), so a tail rings
+ *   on instead of A just stopping; it replaced a delay echo.
+ * - Round 5: A's exit (EQ / high-pass / low-pass) and B's entry (bass cut /
+ *   EQ / high-pass / low-pass) combine freely by pair; bass is cut by a
+ *   high-pass pair at 120 Hz (24 dB/oct) instead of a shelf, whose leftover
+ *   overtones sat under the other bass line; clashing keys get no blend at
+ *   all, just A leaving alone over its last bar into B's drop (`why: 'key'`).
+ * - Round 6: beat-matching up to ±20 BPM (±20% at most), was ±10%; the
+ *   build is 2, 4 or 8 bars, picked for the pair (pickBars).
  */
 
 export type MixData = {
@@ -63,17 +79,29 @@ export type MixData = {
   camelot: string | null;
 };
 
-/** Tempo gap a pair may have to beat-match (±10%): B takes it all during the build. */
-export const MAX_STRETCH = 0.1;
+/**
+ * Tempo gap a pair may have to beat-match: ±20 BPM (like Spotify), and at
+ * most ±20% (20 BPM is a quarter of an 80 BPM track). B takes it all during
+ * the build, quiet under A, and snaps to its own tempo on the drop.
+ */
+export const MAX_BPM_GAP = 20;
+export const MAX_STRETCH = 0.2;
+/** Above this stretch the build is kept to 2 bars (less time stretched, and B's tempo jump comes sooner). */
+const BIG_STRETCH = 0.08;
+/** What B plays before its drop counts as loud above this mean energy (a 2-bar build: two loud tracks at once are mush). */
+const LOUD_PRE = 0.7;
 /** A's tail after the drop when the tempos match, in its bars. */
 const TAIL_BARS = 2;
 /** A counts as already quiet over the build below this mean energy (→ plain fade). */
 const QUIET_OUT = 0.4;
-/** Echo-out: feedback per repeat, and how many repeats until it's cut. */
-export const ECHO_FEEDBACK = 0.45;
-export const ECHO_REPEATS = 8;
-/** Longest echo repeat time (a beat), seconds (the deck's delay line). */
-const ECHO_MAX_BEAT = 1.5;
+/** `reverb` out: A's dry signal stops this long after the drop (a click-free cut). */
+export const REVERB_CUT_SEC = 0.03;
+/**
+ * The reverb A's tail goes into (engine: a medium room, its own convolver,
+ * not the user's effect): wet level against the dry, ~20-30% so the tail
+ * stays without washing over B's drop.
+ */
+export const TAIL_REVERB_MIX = 0.25;
 /** Longest build, wall seconds. */
 export const MAX_BLEND_SEC = 20;
 /** B's level under A before the drop (its bass cut too). */
@@ -91,7 +119,7 @@ const DROP_SEARCH_BARS = 8;
 const DROP_JUMP = 0.2;
 /** ...and at least this loud. */
 const DROP_LEVEL = 0.55;
-/** What B plays before its drop counts as quiet below this mean energy (allows 8 bars). */
+/** What B plays before its drop counts as quiet below this mean energy (an 8-bar build). */
 const QUIET_PRE = 0.35;
 /** Filter blend (no beat-match): at most this many of B's bars before its drop. */
 const FILTER_BARS = 2;
@@ -99,48 +127,84 @@ const FILTER_BARS = 2;
 export const FILTER_IN_LEVEL = 0.6;
 export const FILTER_OUT_LEVEL = 0.5;
 /**
- * Clashing keys: B's level under A before the drop. Two keys at once is what
- * sounds like a pitch jump; kept low, the key change happens on the drop like
- * an ordinary track change.
+ * A's level the moment B hits (the drop), then falling to silence over its
+ * tail: at full it competed with B's drop.
  */
-export const CLASH_IN_LEVEL = 0.35;
+export const TAIL_LEVEL = 0.5;
+/**
+ * Clashing keys (Camelot, e.g. a tritone apart): no blend of the two
+ * harmonies at all. A leaves alone through a rising high-pass over its last
+ * bar, B drops on A's phrase from its own drop, A is cut there and only a
+ * quieter reverb tail (this share of the send) of its thinned last bar rings on.
+ */
+export const CLASH_REVERB_LEVEL = 0.5;
+/** B's level by the drop after an early / mid bass swap (its bass carries the mix by then). */
+export const BASS_LEAD_LEVEL = 0.85;
 
-export type FadeOut = 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'echo';
+export type FadeOut = 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'reverb';
 export type FadeIn = 'bass' | 'eq' | 'highpass' | 'lowpass';
+/**
+ * Where in the build the basses swap (always on one of A's downbeats):
+ * `early` a quarter in, `mid` halfway, `drop` on the drop.
+ */
+export type BassSwap = 'early' | 'mid' | 'drop';
+/** What B's swap point is: an energy jump, or where its body starts. */
+export type DropKind = 'drop' | 'body';
+
+/**
+ * Where the basses swap, for the situation:
+ * - on the drop when the build is short (< 4 bars), the keys clash (B's bass
+ *   under A's harmony is the dissonance), or B comes in through a high-pass
+ *   (its bass is filtered until the drop anyway);
+ * - B's swap is a real energy drop → mostly on it (the bass is the hit), sometimes mid-way;
+ * - A already quiet → early or mid-way (B's bass carries the build, A's thin
+ *   outro doesn't need its own);
+ * - otherwise any of the three, by pair.
+ */
+export function pickBassSwap(o: {
+  bars: number;
+  key: KeyMatch;
+  fadeIn: FadeIn;
+  dropKind: DropKind;
+  quietOut: boolean;
+  seed: number;
+}): BassSwap {
+  if (o.bars < 4 || o.key === 'clash' || o.fadeIn === 'highpass') return 'drop';
+  const seed = Math.floor(Math.abs(Math.floor(o.seed)) / 31);
+  const pool: BassSwap[] =
+    o.dropKind === 'drop'
+      ? ['drop', 'drop', 'mid']
+      : o.quietOut
+        ? ['early', 'mid']
+        : ['early', 'mid', 'drop'];
+  return pool[seed % pool.length];
+}
 
 /**
  * How A leaves and B comes in, for the situation:
- * - not beat-matched → A echoes out in B's tempo (a tail would clash);
- * - A already quiet over the build → a long plain fade;
- * - else by pair among eq / sweepHigh / sweepLow (clashing keys: no
- *   sweepHigh — A's mids and harmony would stay over B);
- * - B complements A's band: A thins out → B from under water; A goes
- *   muffled → B thin; A's EQ → B's EQ; else bass cut or EQ by pair; not
- *   beat-matched or clashing → thin (no second bass line, little harmony).
+ * - not beat-matched → A goes into a reverb, its dry signal cut on the drop
+ *   (a dry tail would clash), B rises thin through a high-pass (its beats,
+ *   which don't meet A's, filtered away);
+ * - A already quiet over the build → a long plain fade, B by any entry;
+ * - else A leaves by EQ, high-pass or low-pass, and B comes in by bass cut,
+ *   EQ, high-pass or low-pass, picked independently by pair: every
+ *   combination happens (B's bass is cut by its own high-pass pair whatever
+ *   its entry).
  */
 export function pickFades(o: {
   beatmatch: boolean;
   inStep: boolean;
-  key: KeyMatch;
   quietOut: boolean;
   seed: number;
 }): { fadeOut: FadeOut; fadeIn: FadeIn } {
   const seed = Math.abs(Math.floor(o.seed));
-  let fadeOut: FadeOut;
-  if (!o.beatmatch || !o.inStep) fadeOut = 'echo';
-  else if (o.quietOut) fadeOut = 'fade';
-  else {
-    const pool: FadeOut[] = o.key === 'clash' ? ['eq', 'sweepLow'] : ['eq', 'sweepHigh', 'sweepLow'];
-    fadeOut = pool[seed % pool.length];
-  }
-  let fadeIn: FadeIn;
-  if (!o.beatmatch) fadeIn = 'highpass';
-  else if (fadeOut === 'sweepHigh') fadeIn = 'lowpass';
-  else if (fadeOut === 'sweepLow') fadeIn = 'highpass';
-  else if (fadeOut === 'eq') fadeIn = 'eq';
-  else if (o.key === 'clash') fadeIn = 'highpass';
-  else fadeIn = (['bass', 'eq', 'lowpass'] as const)[Math.floor(seed / 7) % 3];
-  return { fadeOut, fadeIn };
+  if (!o.beatmatch || !o.inStep) return { fadeOut: 'reverb', fadeIn: 'highpass' };
+  const outs: FadeOut[] = ['eq', 'sweepHigh', 'sweepLow'];
+  const ins: FadeIn[] = ['bass', 'eq', 'highpass', 'lowpass'];
+  return {
+    fadeOut: o.quietOut ? 'fade' : outs[seed % outs.length],
+    fadeIn: ins[Math.floor(seed / outs.length) % ins.length],
+  };
 }
 
 export type KeyMatch = 'same' | 'close' | 'clash' | 'unknown';
@@ -167,12 +231,21 @@ export type AutoMixPlan = {
   bars: number;
   fadeOut: FadeOut;
   fadeIn: FadeIn;
-  /** Echo-out: the repeat time, wall seconds (B's beat at its own tempo); 0 without echo. */
-  echoBeat: number;
+  /** Where A starts going into the tail reverb (A's media after the start): its last bar for `reverb`, else the drop. */
+  reverbFrom: number;
   /** Blend length, seconds of A's media (wall seconds: / outRate). */
   length: number;
-  /** The drop (bass swap, A cut), seconds of A's media after the start. */
+  /** The drop (A cut), seconds of A's media after the start. */
   swapAt: number;
+  /** Where the basses swap, seconds of A's media after the start (≤ swapAt, on an A downbeat). */
+  bassAt: number;
+  bassSwap: BassSwap;
+  /** A's level the moment B hits; it falls to silence over its tail. */
+  tailLevel: number;
+  /** Share of A sent into the tail reverb (lower on clashing keys). */
+  reverbLevel: number;
+  /** What B's swap point is (an energy drop, its body, or past a hot opening). */
+  dropKind: DropKind;
   key: KeyMatch;
   /** B bars per A bar: 1, or 2 / 0.5 when one tempo was detected at half the other. */
   barRatio: number;
@@ -184,7 +257,7 @@ export type AutoMixPlan = {
 
 export type AutoMixRefusal = {
   kind: 'none';
-  reason: 'noData' | 'meter' | 'unstable' | 'tempo' | 'noRoom';
+  reason: 'noData' | 'meter' | 'unstable' | 'tempo' | 'noRoom' | 'key';
 };
 
 /** Camelot wheel: same key, ±1 step or the relative major/minor mix well. */
@@ -201,12 +274,6 @@ export function keyMatch(a: string | null | undefined, b: string | null | undefi
   const step = Math.min((na - nb + 12) % 12, (nb - na + 12) % 12);
   if (la === lb && step === 1) return 'close';
   return 'clash';
-}
-
-/** Longest build the keys allow, in bars (8 only over a quiet lead-in). */
-export function barsForKey(key: KeyMatch): number {
-  if (key === 'clash') return 2;
-  return 4;
 }
 
 /** Index of the downbeat nearest `t`. */
@@ -235,15 +302,23 @@ function mean(xs: number[]): number {
 }
 
 /**
- * B's drop (a downbeat index): the earliest phrase or half-phrase start in its
- * opening (up to 8 bars into its body) where the music jumps in energy; else
- * where its body starts.
+ * B's swap point (a downbeat index): the earliest phrase or half-phrase start
+ * in its opening (up to 8 bars into its body) where the music jumps in
+ * energy; else where its body starts (its first downbeat when it opens at
+ * full: then B drops from its start on A's phrase).
  */
+export function dropPoint(b: MixData): { i: number; kind: DropKind } {
+  return findDrop(b, firstIndex(b));
+}
+
 export function dropIndex(b: MixData): number {
-  const first = firstIndex(b);
+  return dropPoint(b).i;
+}
+
+function findDrop(b: MixData, first: number): { i: number; kind: DropKind } {
   const body = Math.max(first, nearestIndex(b.downbeats, b.introEnd));
   const e = b.energy;
-  if (!e || e.length < b.downbeats.length - 1) return body;
+  if (!e || e.length < b.downbeats.length - 1) return { i: body, kind: 'body' };
   const limit = Math.min(
     b.duration * DROP_SEARCH_SHARE,
     b.downbeats[Math.min(b.downbeats.length - 1, body + DROP_SEARCH_BARS)],
@@ -259,10 +334,10 @@ export function dropIndex(b: MixData): number {
     const before = mean(e.slice(Math.max(first, i - 4), i));
     const after = mean(e.slice(i, i + 4));
     const jump = after - before;
-    if (after >= DROP_LEVEL && jump >= DROP_JUMP) return i;
+    if (after >= DROP_LEVEL && jump >= DROP_JUMP) return { i, kind: 'drop' };
     if (after >= DROP_LEVEL && jump > 0.1 && (!best || jump > best.jump)) best = { i, jump };
   }
-  return best ? best.i : body;
+  return best ? { i: best.i, kind: 'drop' } : { i: body, kind: 'body' };
 }
 
 /**
@@ -283,16 +358,8 @@ function swapIndex(a: MixData, pre: number): number | null {
   return fits.find((i) => d[i] >= a.outroStart - tolerance) ?? fits[fits.length - 1];
 }
 
-/** B's beat at its drop (seconds at its own tempo), for echo repeats; 0 if too long for the delay line. */
-function beatOf(b: MixData, drop: number): number {
-  const d = b.downbeats;
-  const bar = drop + 1 < d.length ? d[drop + 1] - d[drop] : d[drop] - d[drop - 1];
-  const beat = bar / b.beatsPerBar;
-  return beat > 0.05 && beat <= ECHO_MAX_BEAT ? beat : 0;
-}
-
 /** Whether the pair can be beat-matched, and B bars per A bar. */
-function matchable(a: MixData, b: MixData): { k: number } | AutoMixRefusal {
+function matchable(a: MixData, b: MixData): { k: number; stretch: number } | AutoMixRefusal {
   if (a.beatsPerBar !== b.beatsPerBar) return { kind: 'none', reason: 'meter' };
   if (!a.endStable || !b.startStable) return { kind: 'none', reason: 'unstable' };
   const tempoA = a.endBpm || a.bpm;
@@ -303,10 +370,34 @@ function matchable(a: MixData, b: MixData): { k: number } | AutoMixRefusal {
   const m = [1, 2, 0.5].reduce((best, x) =>
     Math.abs(Math.log((tempoB * x) / tempoA)) < Math.abs(Math.log((tempoB * best) / tempoA)) ? x : best,
   );
-  if (Math.abs(Math.log((tempoB * m) / tempoA)) > Math.log(1 + MAX_STRETCH) + 0.01) {
-    return { kind: 'none', reason: 'tempo' };
-  }
-  return { k: 1 / m };
+  const ratio = tempoA / (tempoB * m);
+  if (!stretchOk(ratio, tempoA)) return { kind: 'none', reason: 'tempo' };
+  return { k: 1 / m, stretch: Math.abs(ratio - 1) };
+}
+
+/** B's rate `ratio` against A's tempo: within ±MAX_BPM_GAP and ±MAX_STRETCH (with a little slack for detection). */
+function stretchOk(ratio: number, tempoA: number): boolean {
+  // B's (heard) tempo is tempoA / ratio.
+  return Math.abs(tempoA - tempoA / ratio) <= MAX_BPM_GAP + 0.5 && Math.abs(Math.log(ratio)) <= Math.log(1 + MAX_STRETCH) + 0.01;
+}
+
+/**
+ * Build length in A bars (2, 4 or 8), for the situation; shorter ones are
+ * tried when it doesn't fit:
+ * - tempos far apart (> 8%) → 2: B stretched for less time;
+ * - B's lead-in quiet (an intro with little going on) → 8: a long blend;
+ * - B's lead-in loud → 2: two loud tracks at once are mush;
+ * - in between → 4 or 8 (quieter half) or 2 or 4 (louder half), by pair;
+ * - no energy data → 4.
+ */
+export function pickBars(o: { lead: number | null; stretch: number; seed: number }): 2 | 4 | 8 {
+  const pick = Math.floor(Math.abs(Math.floor(o.seed)) / 97) % 2;
+  if (o.stretch > BIG_STRETCH) return 2;
+  if (o.lead === null) return 4;
+  if (o.lead < QUIET_PRE) return 8;
+  if (o.lead > LOUD_PRE) return 2;
+  if (o.lead < 0.5) return pick ? 8 : 4;
+  return pick ? 4 : 2;
 }
 
 /**
@@ -323,20 +414,20 @@ export function planAutoMix(
     return { kind: 'none', reason: 'noData' };
   }
   const key = keyMatch(a.camelot, b.camelot);
-  const drop = dropIndex(b);
+  const { i: drop, kind: dropKind } = dropPoint(b);
   if (b.duration - b.downbeats[drop] < MIN_AFTER_SEC) return { kind: 'none', reason: 'noRoom' };
   const first = firstIndex(b);
   const match = matchable(a, b);
 
-  if ('k' in match) {
+  if ('k' in match && key !== 'clash') {
     const k = match.k;
     // B bars available before its drop, in A bars.
     const room = Math.floor((drop - first) / k);
-    const quiet = b.energy ? mean(b.energy.slice(Math.max(first, drop - 8), drop)) < QUIET_PRE : false;
-    const cap = key !== 'clash' && quiet ? 8 : barsForKey(key);
+    const lead = b.energy && drop > first ? mean(b.energy.slice(Math.max(first, drop - 8), drop)) : null;
+    const want = pickBars({ lead, stretch: match.stretch, seed });
     const aBar = (60 / (a.endBpm || a.bpm)) * a.beatsPerBar;
     for (const pre of [8, 4, 2, 1]) {
-      if (pre > cap || pre > room || !Number.isInteger(pre * k)) continue;
+      if (pre > want || pre > room || !Number.isInteger(pre * k)) continue;
       if (pre * aBar > MAX_BLEND_SEC && pre > 2) continue;
       const i = swapIndex(a, pre);
       if (i === null) continue;
@@ -344,19 +435,20 @@ export function planAutoMix(
       const dropA = a.downbeats[i];
       const inFrom = b.downbeats[drop - pre * k];
       const ratio = (b.downbeats[drop] - inFrom) / (dropA - exitAt);
-      if (!(Math.abs(Math.log(ratio)) <= Math.log(1 + MAX_STRETCH))) break;
+      if (!stretchOk(ratio, a.endBpm || a.bpm)) break;
       const aBarLen = (dropA - exitAt) / pre;
       const quietOut = a.energy ? mean(a.energy.slice(i - pre, i)) < QUIET_OUT : false;
-      const fades = pickFades({ beatmatch: true, inStep: true, key, quietOut, seed });
-      const echoBeat = fades.fadeOut === 'echo' ? beatOf(b, drop) : 0;
+      const fades = pickFades({ beatmatch: true, inStep: true, quietOut, seed });
       // A's tail (its media seconds; it plays them in B's tempo): 2 bars
-      // through its EQ / filters (1 if A ends sooner); echo, one dry beat.
+      // through its EQ / filters (1 if A ends sooner); reverb: cut on the drop.
       const tail =
-        fades.fadeOut === 'echo'
-          ? aBarLen / a.beatsPerBar
+        fades.fadeOut === 'reverb'
+          ? REVERB_CUT_SEC
           : dropA + TAIL_BARS * aBarLen <= a.duration
             ? TAIL_BARS * aBarLen
             : aBarLen;
+      const bassSwap = pickBassSwap({ bars: pre, key, fadeIn: fades.fadeIn, dropKind, quietOut, seed });
+      const bassBar = bassSwap === 'early' ? i - pre + pre / 4 : bassSwap === 'mid' ? i - pre / 2 : i;
       return {
         kind: 'automix',
         exitAt,
@@ -364,14 +456,19 @@ export function planAutoMix(
         inFrom,
         dropAt: b.downbeats[drop],
         inDelay: 0,
-        inLevel: key === 'clash' ? CLASH_IN_LEVEL : PRE_LEVEL,
+        inLevel: PRE_LEVEL,
         rate: ratio,
         outRate: 1,
         bars: pre,
         ...fades,
-        echoBeat,
+        reverbFrom: fades.fadeOut === 'reverb' ? dropA - exitAt - aBarLen : dropA - exitAt,
         length: dropA + tail - exitAt,
         swapAt: dropA - exitAt,
+        bassAt: a.downbeats[bassBar] - exitAt,
+        bassSwap,
+        tailLevel: TAIL_LEVEL,
+        reverbLevel: 1,
+        dropKind,
         key,
         barRatio: k,
         beatmatch: true,
@@ -380,38 +477,46 @@ export function planAutoMix(
   }
 
   // Filter blend: up to FILTER_BARS of B's bars before its drop, at their own
-  // tempos, B's drop on A's phrase start.
+  // tempos, B's drop on A's phrase start. Clashing keys: none of B before its
+  // drop (A leaves alone over its last bar).
   const bFirst = b.downbeats[first];
   const bBar = drop + 1 < b.downbeats.length ? b.downbeats[drop + 1] - b.downbeats[drop] : 2;
-  const lead = Math.max(0, Math.min(FILTER_BARS * bBar, b.downbeats[drop] - Math.min(bFirst, b.contentStart)));
+  const clash = key === 'clash';
+  const lead = clash ? 0 : Math.max(0, Math.min(FILTER_BARS * bBar, b.downbeats[drop] - Math.min(bFirst, b.contentStart)));
   const aBar = (60 / (a.endBpm || a.bpm)) * a.beatsPerBar;
   // A filters out over at least one of its bars, even when B has less lead-in (B then starts later).
   const build = Math.max(lead, aBar);
   const i = swapIndex(a, Math.ceil(build / aBar - 1e-6));
   if (i === null) return { kind: 'none', reason: 'noRoom' };
   const dropA = a.downbeats[i];
-  // One dry beat of A after the drop, then its echo in B's tempo.
-  const tail = (a.downbeats[i + 1] - dropA) / a.beatsPerBar;
-  const fades = pickFades({ beatmatch: false, inStep: false, key, quietOut: false, seed });
+  // A's dry signal stops on the drop; from its last bar it goes into the reverb, whose tail rings on.
+  const tail = REVERB_CUT_SEC;
+  const fades = pickFades({ beatmatch: false, inStep: false, quietOut: false, seed });
   return {
     kind: 'automix',
     exitAt: dropA - build,
     endAt: dropA + tail,
     inFrom: b.downbeats[drop] - lead,
     inDelay: build - lead,
-    inLevel: key === 'clash' ? CLASH_IN_LEVEL : FILTER_IN_LEVEL,
+    inLevel: FILTER_IN_LEVEL,
     dropAt: b.downbeats[drop],
     rate: 1,
     outRate: 1,
     bars: 0,
     ...fades,
-    echoBeat: beatOf(b, drop),
+    reverbFrom: Math.max(0, build - aBar),
     length: build + tail,
     swapAt: build,
+    bassAt: build,
+    bassSwap: 'drop',
+    // A already dipped to FILTER_OUT_LEVEL over the build and is cut on the drop.
+    tailLevel: FILTER_OUT_LEVEL,
+    reverbLevel: clash ? CLASH_REVERB_LEVEL : 1,
+    dropKind,
     key,
     barRatio: 1,
     beatmatch: false,
-    why: 'k' in match ? 'noRoom' : match.reason,
+    why: clash ? 'key' : 'k' in match ? 'noRoom' : match.reason,
   };
 }
 
@@ -457,7 +562,7 @@ export function blendFilters(fadeIn: FadeIn, fadeOut: FadeOut, beatmatch: boolea
     case 'fade':
       outgoing.push({ param: 'high', points: [[0, 0], [s, 0], [e, -12]] });
       break;
-    case 'echo':
+    case 'reverb':
       outgoing.push({
         param: 'highpass',
         points: beatmatch ? [[0, 20], [s, 150], [e, 400]] : [[0, 20], [s, 700], [e, 1500]],
@@ -483,8 +588,10 @@ export function blendFilters(fadeIn: FadeIn, fadeOut: FadeOut, beatmatch: boolea
   return {
     outgoing,
     incoming,
-    inBassCut: fadeIn !== 'highpass',
-    outBassCut: fadeOut !== 'sweepLow',
+    // Its own high-pass pair, whatever the entry (a high-pass entry opens on the drop anyway).
+    inBassCut: true,
+    // Always: a low-passed A kept its bass under B's (two bass lines over the tail).
+    outBassCut: true,
   };
 }
 
@@ -505,23 +612,36 @@ export function stretchLead(rate: number, untilSec: number): number {
 
 /**
  * Gain envelopes of a blend, as [time 0..1 of the blend, gain] points: B rises
- * (equal power) to `inLevel` by the drop and jumps to full on it; A holds
- * full (or dips to `outLevel`) until the drop and falls (equal power) over the
+ * (equal power) to `inLevel` by the bass swap (`bassAt`, default the drop),
+ * then on to BASS_LEAD_LEVEL by the drop if the basses swapped earlier, and
+ * jumps to full on the drop; A holds full (or dips to `outLevel`) until the
+ * drop, steps down to `tailLevel` as B hits and falls (equal power) over the
  * rest. No build (drop at the start): B at full at once.
  */
-export function blendCurves(length: number, swapAt: number, steps = 16, inLevel = PRE_LEVEL, outLevel = 1) {
+export function blendCurves(
+  length: number,
+  swapAt: number,
+  steps = 16,
+  inLevel = PRE_LEVEL,
+  outLevel = 1,
+  bassAt = swapAt,
+  tailLevel = outLevel,
+) {
   const outgoing: [number, number][] = [[0, 1]];
   const incoming: [number, number][] = [];
   const s = Math.min(Math.max(swapAt / length, 0), 0.98);
+  const bs = Math.min(Math.max(bassAt / length, 0), s);
   // The jump to full on the drop, ~15 ms (in blend time).
   const step = Math.min(0.015 / Math.max(length, 0.05), (1 - s) / 4);
   if (s < 0.01) {
     incoming.push([0, 1], [1, 1]);
   } else {
+    const rise = bs > 0.01 && bs < s - 0.01 ? bs : s;
     for (let n = 0; n <= steps; n++) {
       const x = n / steps;
-      incoming.push([x * s, inLevel * Math.sin((x * Math.PI) / 2)]);
+      incoming.push([x * rise, inLevel * Math.sin((x * Math.PI) / 2)]);
     }
+    if (rise < s) incoming.push([s, Math.max(inLevel, BASS_LEAD_LEVEL)]);
     incoming.push([s + step, 1], [1, 1]);
   }
   if (outLevel < 1 && s > 0) {
@@ -531,9 +651,13 @@ export function blendCurves(length: number, swapAt: number, steps = 16, inLevel 
       outgoing.push([x * s, Math.sqrt(1 - (1 - outLevel * outLevel) * x)]);
     }
   }
+  // A steps down to tailLevel with B's hit (same ~15 ms), then falls.
+  const tail = Math.min(outLevel, tailLevel);
+  if (s > 0 && tail < outLevel) outgoing.push([s, outLevel]);
+  const t0 = s > 0 && tail < outLevel ? s + step : s;
   for (let n = 0; n <= steps; n++) {
     const x = n / steps;
-    outgoing.push([s + x * (1 - s), outLevel * Math.cos((x * Math.PI) / 2)]);
+    outgoing.push([t0 + x * (1 - t0), tail * Math.cos((x * Math.PI) / 2)]);
   }
   return { incoming, outgoing };
 }
