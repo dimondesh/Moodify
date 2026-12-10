@@ -949,6 +949,8 @@
     "eqBand": "{{freq}} Hz band",
     "crossfade": "Crossfade",
     "crossfadeDesc": "Blend the end of a track into the next. Neighbouring album tracks play gapless.",
+    "automix": "AutoMix",
+    "automixDesc": "Mix tracks like a DJ: tempo, beats and bass are matched at the end of a track. Pairs that can't be mixed use the crossfade. Not within an album.",
     "crossfadeOff": "Off",
     "crossfadeSeconds": "{{count}} s"
   }

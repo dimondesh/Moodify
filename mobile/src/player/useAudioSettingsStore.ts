@@ -37,6 +37,11 @@ interface AudioSettings {
   isReduceMotionEnabled: boolean;
   /** Mobile only: crossfade between tracks, seconds (0 = off, up to CROSSFADE_MAX_SEC). */
   crossfadeSeconds: number;
+  /**
+   * Mobile only: AutoMix, DJ-style transitions from the track analysis
+   * (player/automix.ts). Pairs it can't mix use the crossfade setting.
+   */
+  automixEnabled: boolean;
 }
 
 interface AudioSettingsStore extends AudioSettings {
@@ -53,6 +58,7 @@ interface AudioSettingsStore extends AudioSettings {
   setPlaybackRate: (rate: number) => void;
   setIsReduceMotionEnabled: (enabled: boolean) => void;
   setCrossfadeSeconds: (seconds: number) => void;
+  setAutomixEnabled: (enabled: boolean) => void;
   resetAudioSettings: () => void;
 }
 
@@ -72,6 +78,7 @@ const DEFAULTS: AudioSettings = {
   playbackRate: 1,
   isReduceMotionEnabled: false,
   crossfadeSeconds: 0,
+  automixEnabled: false,
 };
 
 export const useAudioSettingsStore = create<AudioSettingsStore>()(
@@ -101,14 +108,16 @@ export const useAudioSettingsStore = create<AudioSettingsStore>()(
       setIsReduceMotionEnabled: (enabled) => set({ isReduceMotionEnabled: enabled }),
       setCrossfadeSeconds: (seconds) =>
         set({ crossfadeSeconds: Math.round(Math.min(CROSSFADE_MAX_SEC, Math.max(0, seconds))) }),
+      setAutomixEnabled: (enabled) => set({ automixEnabled: enabled }),
       // Back to the defaults above (the web resets to a slightly different set);
-      // Reduce motion and crossfade (other settings sections) stay.
+      // Reduce motion, crossfade and AutoMix (other settings sections) stay.
       resetAudioSettings: () =>
-        set(({ isReduceMotionEnabled, crossfadeSeconds }) => ({
+        set(({ isReduceMotionEnabled, crossfadeSeconds, automixEnabled }) => ({
           ...DEFAULTS,
           equalizerGains: flat(),
           isReduceMotionEnabled,
           crossfadeSeconds,
+          automixEnabled,
         })),
     }),
     {

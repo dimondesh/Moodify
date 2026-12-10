@@ -26,6 +26,15 @@
  * switch to the new song as it fades in. The old song's tail still counts
  * toward its listen. A manual skip while playing fades for SKIP_FADE_SEC
  * (crossfade on) or SKIP_DECLICK_SEC (off).
+ *
+ * AutoMix (phase 7b, automix.ts): once the next track is preloaded, both
+ * tracks' analyses are fetched and a plan made. With one, the track is
+ * "shortened" to its exit point (store duration, Now Playing, seeking stops
+ * AUTOMIX_SEEK_MARGIN_SEC before it); AUTOMIX_ARM_SEC before it the engine
+ * schedules the whole blend on the audio clock (engine.armAutoMix), and at the
+ * exit point playNext() runs with a pending `automix` transition, so the store
+ * and Now Playing switch as the blend starts. No plan (no analysis, tempos too
+ * far apart, album context, speed ≠ 1, repeat one…) → the crossfade setting.
  */
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
 import { createListenTracker } from '@moodify/shared/lib/listenTracker';
@@ -35,6 +44,8 @@ import type { Song } from '@moodify/shared/types';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import { getAudioEngine } from '@/audio/RNAudioEngine';
 import type { Transition } from '@/audio/types';
+import { pairSeed, planAutoMix, type AutoMixPlan } from './automix';
+import { getSongMix } from './mixCache';
 import { http } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
@@ -61,6 +72,16 @@ const STALL_TIMEOUT_MS = 1500;
 const CROSSFADE_SCHEDULE_AHEAD_SEC = 0.6;
 /** Arm the gapless start this close to the end (wall seconds; the tick is 500 ms). */
 const GAPLESS_ARM_SEC = 2;
+/** Schedule an AutoMix blend this close to its exit point (the next track's seek must land). */
+const AUTOMIX_ARM_SEC = 3;
+/** With an AutoMix plan, seeking stops this far before the exit point. */
+const AUTOMIX_SEEK_MARGIN_SEC = 2.5;
+/** Too close to the exit point to arm the blend any more: drop it (crossfade setting). */
+const AUTOMIX_LATE_SEC = 0.6;
+/** The outgoing track glides half way to the next one's tempo over this long... */
+const AUTOMIX_GLIDE_SEC = 10;
+/** ...done this long (wall seconds) before the exit point, before arming. */
+const AUTOMIX_GLIDE_END_SEC = 4.5;
 /** 5xx / 429 retries before giving up (~1+2+4+8+10 s), as on the web. */
 const MAX_SERVER_RETRIES = 5;
 /** No network: keep retrying this long, then stop with "unavailable". */
@@ -121,8 +142,20 @@ export function startPlayerController(): () => void {
   let crossfadeFor: string | null = null;
   let crossfadeTimer: ReturnType<typeof setTimeout> | null = null;
   type ListenFrom = { song: Song; ctx: PlaybackContext | null; seekVersion: number };
-  /** Set by beginCrossfade, taken by the source reconciler on the song change. */
-  let pendingTransition: { songId: string; fadeSec: number; from: ListenFrom } | null = null;
+  /** Set by beginCrossfade / beginAutoMix, taken by the source reconciler on the song change. */
+  let pendingTransition: {
+    songId: string;
+    fadeSec: number;
+    kind?: 'automix';
+    from: ListenFrom;
+  } | null = null;
+  /** The AutoMix plan for the current song into the next one (its preloaded source). */
+  let automix: { songId: string; nextId: string; source: string; plan: AutoMixPlan } | null = null;
+  /** `<songId>><next source>` already planned (or being planned): asked once. */
+  let automixKey: string | null = null;
+  let automixTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The plan whose tempo glide the current track took (its key), if any. */
+  let glidedFor: string | null = null;
   /** The song fading out: its tail still counts toward its listen. */
   let outgoingListen: (ListenFrom & { tracker: ReturnType<typeof createListenTracker> }) | null =
     null;
@@ -135,6 +168,15 @@ export function startPlayerController(): () => void {
     if (crossfadeTimer) clearTimeout(crossfadeTimer);
     crossfadeTimer = null;
   };
+
+  const cancelAutomixTimer = () => {
+    if (automixTimer) clearTimeout(automixTimer);
+    automixTimer = null;
+  };
+
+  /** The AutoMix plan, if it is for this song. */
+  const automixFor = (songId: string | null | undefined) =>
+    automix && songId && automix.songId === songId ? automix : null;
 
   const refreshNowPlaying = () => {
     const s = get();
@@ -150,7 +192,8 @@ export function startPlayerController(): () => void {
       ),
       isPlaying: s.isPlaying,
       position: snap.source ? snap.position : s.currentTime,
-      duration: snap.duration || s.duration,
+      // AutoMix: the track ends (for the listener) where the blend starts.
+      duration: automixFor(s.currentSong._id)?.plan.exitAt ?? (snap.duration || s.duration),
       rate: rate(),
       instrumentalLabel: i18n.t('player.instrumental'),
     });
@@ -208,11 +251,45 @@ export function startPlayerController(): () => void {
       return;
     }
     retry = { attempts: 0, firstFailAt: 0, reachableRetried: false };
+    applyDuration();
+    // The next pair's plan now, not on the next tick: the duration settles at once.
+    maybePlanAutoMix();
+  };
+
+  /** Store duration: the file's, or up to the exit point with an AutoMix plan. */
+  const applyDuration = () => {
     const s = get();
-    const d = engine.snapshot().duration;
-    if (d > 0) s.setDuration(d, d);
-    else if (s.currentSong?.duration) s.setDuration(s.currentSong.duration, s.currentSong.duration);
+    const full = engine.snapshot().duration || s.currentSong?.duration || 0;
+    if (full > 0) {
+      const plan = automixFor(s.currentSong?._id)?.plan;
+      s.setDuration(plan ? plan.exitAt : full, full);
+    }
     refreshNowPlaying();
+  };
+
+  /**
+   * Forget the AutoMix plan (and an armed blend). `replan`: ask again on the
+   * next tick (the next track or a setting changed); otherwise this pair stays
+   * on the crossfade path.
+   */
+  /** The current track took the next one's tempo for a plan that's gone: back to its own. */
+  const glideBack = () => {
+    if (!glidedFor) return;
+    glidedFor = null;
+    engine.glideRate(1, 2);
+  };
+
+  const dropAutoMix = (reason: string, replan = true) => {
+    const had = automix;
+    cancelAutomixTimer();
+    automix = null;
+    if (replan) automixKey = null;
+    if (engine.automixArmed) engine.disarmGapless(`automix dropped: ${reason}`);
+    glideBack();
+    if (had) {
+      log(`automix dropped: ${reason}`);
+      if (had.songId === get().currentSong?._id) applyDuration();
+    }
   };
 
   const scheduleRetry = (url: string, gen: number) => {
@@ -279,10 +356,18 @@ export function startPlayerController(): () => void {
       preparedFor = null;
       cancelCrossfadeTimer();
       crossfadeFor = null;
+      // The blend (if one runs) is the engine's now; the new song plans its own.
+      cancelAutomixTimer();
+      automix = null;
+      automixKey = null;
+      glidedFor = null;
       const pending = pendingTransition;
       pendingTransition = null;
       if (songId && pending?.songId === songId) {
-        transition = { kind: 'crossfade', duration: pending.fadeSec };
+        transition =
+          pending.kind === 'automix'
+            ? { kind: 'automix' }
+            : { kind: 'crossfade', duration: pending.fadeSec };
         outgoingListen = { ...pending.from, tracker: listenTracker };
         listenTracker = createListenTracker();
       } else if (songId && engine.snapshot().state === 'playing') {
@@ -326,9 +411,11 @@ export function startPlayerController(): () => void {
     const s = get();
     if (!s.isPlaying) {
       engine.pause();
-      // A crossfade scheduled to start is planned again after resuming.
+      // A crossfade scheduled to start is planned again after resuming; the
+      // engine undid an armed AutoMix blend (armed again after resuming).
       if (crossfadeTimer) crossfadeFor = null;
       cancelCrossfadeTimer();
+      cancelAutomixTimer();
       refreshNowPlaying();
       return;
     }
@@ -357,11 +444,20 @@ export function startPlayerController(): () => void {
 
   // --- Seek reconciler: seekVersion only ---
   const reconcileSeek = () => {
-    const target = get().currentTime;
+    let target = get().currentTime;
     if (!Number.isFinite(target)) return;
     // Seeking back out of the tail lets the crossfade be planned again.
     cancelCrossfadeTimer();
     crossfadeFor = null;
+    // AutoMix: the track ends at its exit point; leave time to arm the blend.
+    const mix = automixFor(get().currentSong?._id);
+    cancelAutomixTimer();
+    // Back before the tempo glide: the track plays at its own tempo again.
+    if (mix && target < mix.plan.exitAt - (AUTOMIX_GLIDE_SEC + AUTOMIX_GLIDE_END_SEC) * 1.1 - 1) glideBack();
+    if (mix && target > mix.plan.exitAt - AUTOMIX_SEEK_MARGIN_SEC) {
+      target = Math.max(0, mix.plan.exitAt - AUTOMIX_SEEK_MARGIN_SEC);
+      usePlayerStore.setState({ currentTime: target });
+    }
     if (loadPending) {
       pendingSeek = target;
       return;
@@ -485,7 +581,7 @@ export function startPlayerController(): () => void {
   /** Where a crossfade into the next song would start, null when it won't (off, album, too late). */
   const plannedCrossfade = (s: PlayerStore, song: Song, position: number, duration: number) => {
     const seconds = crossfadeSec();
-    if (seconds <= 0) return null;
+    if (seconds <= 0 || automixFor(song._id)) return null;
     const next = peekNextSong(s);
     const plan = planTrackTransition({
       crossfadeSec: seconds,
@@ -581,13 +677,133 @@ export function startPlayerController(): () => void {
     const s = get();
     const song = s.currentSong;
     if (!song || !s.isPlaying || engine.gaplessArmed || engine.transitioning) return;
-    if (crossfadeFor === song._id || crossfadeTimer) return;
+    if (crossfadeFor === song._id || crossfadeTimer || automixFor(song._id)) return;
     if ((duration - position) / rate() > GAPLESS_ARM_SEC) return;
     // A crossfade will take this end.
     if (plannedCrossfade(s, song, position, duration)) return;
     const source = nextSource(s);
     if (!source || engine.preloadedSource !== source) return;
     if (engine.armGapless(source)) log(`gapless armed ${(duration - position).toFixed(2)}s before the end`);
+  };
+
+  // --- AutoMix: plan once the next track is preloaded, arm 3 s before the exit ---
+  const maybePlanAutoMix = () => {
+    const s = get();
+    const song = s.currentSong;
+    if (!song) return;
+    const applicable =
+      useAudioSettingsStore.getState().automixEnabled &&
+      rate() === 1 &&
+      s.currentPlaybackContext?.type !== 'album' &&
+      s.repeatMode !== 'one';
+    if (!applicable) {
+      if (automix || automixKey) dropAutoMix('not applicable');
+      return;
+    }
+    const next = peekNextSong(s);
+    const source = nextSource(s);
+    // Planned as soon as the next track is known, so the shortened duration is
+    // there from the start (not seconds in, when the preload lands); arming
+    // waits for the preload of this source.
+    if (!next || !source) return;
+    const key = `${song._id}>${source}`;
+    if (automixKey === key) return;
+    if (automix) dropAutoMix('next track changed');
+    automixKey = key;
+    void Promise.all([getSongMix(song._id), getSongMix(next._id)]).then(([a, b]) => {
+      if (automixKey !== key || get().currentSong?._id !== song._id) return;
+      const plan = planAutoMix(a, b, pairSeed(song._id, next._id));
+      if (plan.kind !== 'automix') {
+        log(`automix ${song._id} → ${next._id}: no (${plan.reason})`);
+        return;
+      }
+      if (engine.snapshot().position > plan.exitAt - AUTOMIX_ARM_SEC) {
+        log(`automix ${song._id} → ${next._id}: past the exit point`);
+        return;
+      }
+      automix = { songId: song._id, nextId: next._id, source, plan };
+      log(
+        `automix ${song._id} → ${next._id}: exit ${plan.exitAt.toFixed(2)}s, ${plan.bars} bars ` +
+          `(${plan.key}, out ${plan.fadeOut} / in ${plan.fadeIn}), next from ${plan.inFrom.toFixed(2)}s, drop ${plan.dropAt.toFixed(2)}s, ` +
+          `tempo A ×${plan.outRate.toFixed(4)} B ×${plan.rate.toFixed(4)}` +
+          (plan.beatmatch ? '' : ` — filter blend, no beatmatch (${plan.why})`),
+      );
+      applyDuration();
+    });
+  };
+
+  const beginAutoMix = (mix: NonNullable<typeof automix>) => {
+    const s = get();
+    if (s.currentSong?._id !== mix.songId || !engine.automixArmed) return;
+    if (peekNextSong(s)?._id !== mix.nextId) {
+      dropAutoMix('queue changed');
+      return;
+    }
+    log(`automix ${mix.songId} → ${mix.nextId}`);
+    pendingTransition = {
+      songId: mix.nextId,
+      fadeSec: 0,
+      kind: 'automix',
+      from: { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
+    };
+    void s.playNext().finally(() => {
+      if (pendingTransition?.songId === mix.nextId) pendingTransition = null;
+    });
+  };
+
+  /**
+   * Before the blend the outgoing track glides half way to the next one's
+   * tempo (pitch kept, it's still alone); the next one plays the blend at the
+   * other half and glides back to its own after it (engine). Done before
+   * arming: the blend needs a steady rate.
+   */
+  const maybeGlide = (position: number) => {
+    const mix = automixFor(get().currentSong?._id);
+    if (!mix || Math.abs(mix.plan.outRate - 1) < 1e-4 || !get().isPlaying || engine.transitioning) return;
+    const key = `${mix.songId}>${mix.source}`;
+    if (glidedFor === key) return;
+    const r = mix.plan.outRate;
+    // Wall seconds left until the glide must be done (at the rate it ends on).
+    const left = (mix.plan.exitAt - position) / r - AUTOMIX_GLIDE_END_SEC;
+    if (left > AUTOMIX_GLIDE_SEC) return;
+    glidedFor = key;
+    engine.glideRate(r, Math.max(0.3, left));
+    log(`automix glide ×${r.toFixed(4)} over ${Math.max(0.3, left).toFixed(1)}s`);
+  };
+
+  const maybeArmAutoMix = (position: number) => {
+    const s = get();
+    const mix = automixFor(s.currentSong?._id);
+    if (!mix || !s.isPlaying || automixTimer || engine.automixArmed || engine.transitioning) return;
+    const lead = (mix.plan.exitAt - position) / (mix.plan.outRate || 1);
+    if (lead > AUTOMIX_ARM_SEC) return;
+    // A seek landed in the tempo glide: finish it now, the blend needs a steady rate.
+    if (engine.currentRate.gliding) engine.glideRate(mix.plan.outRate, 0);
+    const when =
+      engine.preloadedSource === mix.source
+        ? engine.armAutoMix(mix.source, {
+            exitAt: mix.plan.exitAt,
+            inFrom: mix.plan.inFrom,
+            inDelay: mix.plan.inDelay,
+            inLevel: mix.plan.inLevel,
+            rate: mix.plan.rate,
+            length: mix.plan.length,
+            swapAt: mix.plan.swapAt,
+            fadeOut: mix.plan.fadeOut,
+            fadeIn: mix.plan.fadeIn,
+            beatmatch: mix.plan.beatmatch,
+            echoBeat: mix.plan.echoBeat,
+          })
+        : null;
+    if (when === null) {
+      // Not now (the preload is being reopened after a pause): next tick, unless too late.
+      if (lead < AUTOMIX_LATE_SEC) dropAutoMix('too late to arm', false);
+      return;
+    }
+    automixTimer = setTimeout(() => {
+      automixTimer = null;
+      beginAutoMix(mix);
+    }, Math.max(0, (when - engine.clock) * 1000));
   };
 
   // --- Engine → store: position every 500 ms, end of track, errors ---
@@ -618,6 +834,9 @@ export function startPlayerController(): () => void {
     }
     s.setCurrentTime(pos, true);
     maybePreload(pos, duration);
+    maybePlanAutoMix();
+    maybeGlide(pos);
+    maybeArmAutoMix(pos);
     maybeCrossfade(pos, duration);
     maybeArmGapless(pos, duration);
   }, POSITION_SYNC_MS);
@@ -666,6 +885,9 @@ export function startPlayerController(): () => void {
       s.instrumentalMode !== prev.instrumentalMode
     ) {
       preparedFor = null;
+      // The planned next song may no longer be next: plan again (the preload
+      // of another song also undoes an armed blend).
+      if (!songChanged && automixKey && automix?.source !== nextSource(s)) dropAutoMix('queue changed');
       // The armed next song may no longer be next. playNext() itself changes
       // the queue in the same update as the song: that is the armed switch.
       if (!songChanged && engine.gaplessArmed && nextSource(s) !== engine.preloadedSource) {
@@ -683,8 +905,10 @@ export function startPlayerController(): () => void {
     const next = selectPlaybackRate(s);
     if (next !== selectPlaybackRate(prev)) {
       engine.setRate(next);
+      if (next !== 1) dropAutoMix('speed setting');
       refreshNowPlaying();
     }
+    if (s.automixEnabled !== prev.automixEnabled && !s.automixEnabled) dropAutoMix('turned off');
     const fx = selectEffects(s);
     const prevFx = selectEffects(prev);
     if ((Object.keys(fx) as (keyof typeof fx)[]).some((k) => fx[k] !== prevFx[k])) {
@@ -757,6 +981,7 @@ export function startPlayerController(): () => void {
     clearInterval(tick);
     cancelRetry();
     cancelCrossfadeTimer();
+    cancelAutomixTimer();
     offEnded();
     offChange();
     unsubPlayer();

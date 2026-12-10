@@ -2,6 +2,7 @@ import asyncio
 import os
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 import uvicorn
@@ -209,7 +210,9 @@ def mix_features(file_path: str) -> dict:
 # Analysis is CPU-bound and blocking: run it in worker processes so requests
 # go in parallel (one process per request, each with its own models: madmom
 # processors are not shared between threads). ~0.5-1 GB per busy worker.
-WORKERS = int(os.environ.get("ANALYZER_WORKERS") or min(4, os.cpu_count() or 1))
+# A worker killed by the OOM killer breaks the whole pool for good (every
+# later request fails with BrokenProcessPool): drop it and start a new one.
+WORKERS = int(os.environ.get("ANALYZER_WORKERS") or min(2, os.cpu_count() or 1))
 _pool = None
 
 
@@ -218,6 +221,26 @@ def _executor() -> ProcessPoolExecutor:
     if _pool is None:
         _pool = ProcessPoolExecutor(max_workers=WORKERS)
     return _pool
+
+
+def _drop_pool(broken) -> None:
+    global _pool
+    if _pool is broken:
+        _pool = None
+        broken.shutdown(wait=False)
+
+
+async def _run_in_pool(run, path):
+    # One retry in a fresh pool: the request that broke it may not be the one
+    # that ran out of memory (siblings in flight fail with it).
+    for attempt in range(2):
+        pool = _executor()
+        try:
+            return await asyncio.get_running_loop().run_in_executor(pool, run, path)
+        except BrokenProcessPool:
+            _drop_pool(pool)
+            if attempt == 1:
+                raise RuntimeError("analysis worker died (out of memory?)")
 
 
 @app.on_event("shutdown")
@@ -234,7 +257,7 @@ async def _with_upload(file: UploadFile, run):
         temp_audio.write(await file.read())
         temp_audio_path = temp_audio.name
     try:
-        result = await asyncio.get_running_loop().run_in_executor(_executor(), run, temp_audio_path)
+        result = await _run_in_pool(run, temp_audio_path)
         return JSONResponse(content=result, status_code=200)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to analyze audio: {str(e)}")

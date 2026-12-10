@@ -28,10 +28,38 @@ export type EngineEvent =
  * How the new source replaces the playing one. `cut`: at once (gapless when it
  * was preloaded). `crossfade`: the new deck starts now while the old one keeps
  * playing and both follow equal-power curves on the audio thread for
- * `duration` seconds (wall clock); the old deck is dropped after. AutoMix
- * (phase 7b) adds its own kind here.
+ * `duration` seconds (wall clock); the old deck is dropped after. `automix`:
+ * take over the blend armAutoMix() already scheduled (the new deck started on
+ * the audio clock at the exit point); without one it is a short crossfade.
  */
-export type Transition = { kind: 'cut' } | { kind: 'crossfade'; duration: number };
+export type Transition =
+  | { kind: 'cut' }
+  | { kind: 'crossfade'; duration: number }
+  | { kind: 'automix' };
+
+/** An AutoMix blend as the engine plays it (src/player/automix.ts plans it). */
+export interface AutoMixSchedule {
+  /** Current track's time where the blend starts. */
+  exitAt: number;
+  /** Next track's time it starts from. */
+  inFrom: number;
+  /** Seconds (current track's media) after `exitAt` before the next track starts. */
+  inDelay: number;
+  /** Next track's level under the current one before the drop. */
+  inLevel: number;
+  /** Next track's rate during the blend (pitch kept). */
+  rate: number;
+  /** Blend length and the drop (bass swap), seconds at the current track's speed. */
+  length: number;
+  swapAt: number;
+  /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
+  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'echo';
+  fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass';
+  /** False: tempos not matched (harder filtering, the current track dips). */
+  beatmatch: boolean;
+  /** Echo-out repeat time, wall seconds (0: no echo). */
+  echoBeat: number;
+}
 
 export interface LoadOptions {
   /** Seconds to start from (instrumental swap keeps the position). */
@@ -73,6 +101,19 @@ export interface AudioEngine {
   armGapless(source: string): boolean;
   disarmGapless(reason?: string): void;
   readonly gaplessArmed: boolean;
+  /**
+   * AutoMix: schedule the blend into the preloaded `source` (rate, seek, start
+   * at the exit point on the audio clock, gain and bass-swap automation). The
+   * next load() of it with `automix` takes it over. Undone like gapless (pause,
+   * seek, rate, stop, buffering, another load/preload). Returns the context
+   * time it starts at, or null when it can't be armed now.
+   */
+  armAutoMix(source: string, schedule: AutoMixSchedule): number | null;
+  /** AutoMix: glide the current track's tempo (pitch kept) to `target` over `sec`. */
+  glideRate(target: number, sec: number): void;
+  readonly currentRate: { rate: number; gliding: boolean };
+  /** The armed blend's source and start (context time), if any. */
+  readonly automixArmed: { source: string; when: number } | null;
   /** A transition is running: the standby deck is the one fading out. */
   readonly transitioning: boolean;
   /** The fading-out deck while transitioning (listen counting), else null. */
@@ -82,8 +123,14 @@ export interface AudioEngine {
   play(): void;
   pause(): void;
   seek(seconds: number): void;
-  /** Speed without pitch preservation (like the web, preservesPitch = false). */
+  /**
+   * Speed setting, without pitch preservation (like the web). At 1 the decks
+   * keep the pitch so AutoMix can change the tempo; at another speed AutoMix
+   * doesn't run.
+   */
   setRate(rate: number): void;
+  /** Seconds of the context clock (AutoMix timers). */
+  readonly clock: number;
   /** 0..1, after the decks (master gain). */
   setVolume(volume: number): void;
   snapshot(): EngineSnapshot;

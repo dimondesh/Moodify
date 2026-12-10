@@ -1,0 +1,233 @@
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
+index 8272f9d..5948cc7 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
+@@ -2,6 +2,7 @@
+ 
+ #include <audioapi/utils/AudioBuffer.hpp>
+ 
++#include <cmath>
+ #include <cstddef>
+ #include <vector>
+ 
+@@ -22,6 +23,13 @@ class WsolaTimeStretcher {
+     return inputQueue_.empty() ? 0 : inputQueue_[0].size();
+   }
+ 
++  /// Moodify patch: how far the audio being rendered trails the synthesis
++  /// position (input frames; negative = ahead). WSOLA drifts up to ~25 ms
++  /// behind while speeding up; the source node subtracts it from its position.
++  [[nodiscard]] int contentLagFrames() const {
++    return static_cast<int>(std::lround(synthesisPosition_)) - targetBlockIndex_;
++  }
++
+   [[nodiscard]] size_t getBufferedOutputFrames() const {
+     return availableOutputFrames();
+   }
+@@ -77,6 +85,8 @@ class WsolaTimeStretcher {
+   int targetBlockIndex_{0};
+   int searchBlockIndex_{0};
+   size_t outputReadIndex_{0};
++  /// Moodify patch: the first hop after reset() is not faded in (see runOneIteration).
++  bool primeOverlap_{true};
+ 
+   std::vector<float> olaWindow_;
+   std::vector<float> transitionWindow_;
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
+index 0b005bb..2209653 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
+@@ -68,8 +68,13 @@ void WsolaTimeStretcher::reset() {
+   outputTime_ = 0.0;
+   synthesisPosition_ = 0.0;
+   targetBlockIndex_ = 0;
+-  searchBlockIndex_ = 0;
++  // Moodify patch: centred on synthesis position 0, as updateOutputTime() puts
++  // it (was 0): the first iteration then needs search+2·window input instead of
++  // the warm-up's search+window, and the output started ~19 ms late (silence
++  // first, then everything shifted behind the reported position).
++  searchBlockIndex_ = -static_cast<int>(searchCenterOffset_);
+   outputReadIndex_ = 0;
++  primeOverlap_ = true;
+ 
+   for (auto &channel : inputQueue_) {
+     channel.clear();
+@@ -226,6 +231,17 @@ bool WsolaTimeStretcher::runOneIteration(float playbackRate) {
+     }
+   }
+ 
++  // Moodify patch: right after reset() the overlap is empty, so the first hop
++  // would fade in from silence over half a window (~10 ms): heard as a dropout
++  // when the stretcher takes over mid-track. The input continues the audio that
++  // was playing, so let the first hop overlap with itself (Hann halves sum to 1).
++  if (primeOverlap_) {
++    primeOverlap_ = false;
++    for (size_t channel = 0; channel < channels_; ++channel) {
++      std::copy_n(optimalBlock_[channel].begin(), hopSize_, pendingOverlap_[channel].begin());
++    }
++  }
++
+   for (size_t channel = 0; channel < channels_; ++channel) {
+     auto &output = outputQueue_[channel];
+     compactOutputQueueIfNeeded();
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
+index c061cf9..af94230 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
+@@ -158,7 +158,20 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+ 
+   // Target rate from JS; applied immediately on the audio thread (Chromium does not smooth rate).
+   float targetPlaybackRate_{1.0f};
+-  static constexpr float RATE_SETTLE_EPSILON = 1e-2f;
++  // Moodify patch: was 1e-2 (rates within ±1% played as 1.0); AutoMix needs small tempo changes.
++  static constexpr float RATE_SETTLE_EPSILON = 1e-4f;
++  /// Moodify patch: fractional input frames owed to the stretcher (rate·128 is
++  /// rarely whole; ceil() fed it too much and the position ran ahead of the sound).
++  double stretchInputCarry_{0.0};
++  /// Moodify patch: once stretching, stay in WSOLA at 1.0 too (transparent there)
++  /// instead of resetting it, which threw away its buffered input (a skip).
++  bool wsolaSticky_{false};
++  /// Moodify patch: the stretcher's content lag last reported in the position,
++  /// and the correction owed to the next position event.
++  int reportedStretchLag_{0};
++  int stretchPositionAdjust_{0};
++  /// Moodify patch: silence still to feed the stretcher after end of stream.
++  size_t eofTailFramesLeft_{0};
+ 
+   enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
+   FillMode lastFillMode_{FillMode::Passthrough};
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
+index e8d9089..4177203 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
+@@ -160,6 +160,10 @@ void AudioFileSourceNode::setPreservesPitch(bool v) {
+ 
+ void AudioFileSourceNode::resetPitchPreservationState() {
+   wsolaStretcher_.reset();
++  stretchInputCarry_ = 0.0;
++  wsolaSticky_ = false;
++  reportedStretchLag_ = 0;
++  stretchPositionAdjust_ = 0;
+ }
+ 
+ void AudioFileSourceNode::clearPendingDecoderChunk() {
+@@ -219,7 +223,8 @@ void AudioFileSourceNode::drainPendingFrames() {
+ }
+ 
+ void AudioFileSourceNode::handlePitchPreservationModeChanged() {
+-  drainPendingFrames();
++  // Moodify patch: decoded chunks don't depend on the pitch mode (the decoder
++  // reads at a fixed rate), so dropping them only skipped audio.
+   resetPitchPreservationState();
+   lastFillMode_ = FillMode::Passthrough;
+ }
+@@ -348,6 +353,22 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
+ 
+   // Play out any audio still buffered inside the time-stretcher. While it keeps
+   // filling whole quanta we are still mid-tail, so keep draining on the next call.
++  // Moodify patch: the stretcher keeps ~50 ms of look-ahead input it only
++  // renders once more input follows; feed it silence so the track's real end
++  // is heard (drainOutput alone stopped ~25 ms early).
++  if (lastFillMode_ == FillMode::Wsola && eofTailFramesLeft_ > 0) {
++    const size_t tail = std::min(
++        eofTailFramesLeft_,
++        std::max<size_t>(1, static_cast<size_t>(std::ceil(activeRate * static_cast<float>(frames)))));
++    if (ensurePlaybackRateBufferSize(tail)) {
++      playbackRateBuffer_->zero();
++      wsolaStretcher_.process(*playbackRateBuffer_, tail, *processingBuffer, frames, activeRate);
++      eofTailFramesLeft_ -= tail;
++      captureLastOutputFrame(processingBuffer);
++      return processingBuffer;
++    }
++    eofTailFramesLeft_ = 0;
++  }
+   const size_t drained = lastFillMode_ == FillMode::Wsola
+       ? wsolaStretcher_.drainOutput(*processingBuffer, frames, activeRate)
+       : 0;
+@@ -478,8 +499,12 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
+     DecoderData &incoming,
+     int framesToProcess,
+     float activeRate) {
++  // Moodify patch: feed exactly rate·frames on average (carry the fraction).
++  const double exactInputFrames =
++      stretchInputCarry_ + static_cast<double>(activeRate) * static_cast<double>(framesToProcess);
+   const auto requestedInputFrames =
+-      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
++      std::max<size_t>(1, static_cast<size_t>(std::floor(exactInputFrames)));
++  stretchInputCarry_ = exactInputFrames - static_cast<double>(requestedInputFrames);
+   const size_t bufferedInputFrames = wsolaStretcher_.getBufferedInputFrames();
+   const size_t requiredInputFrames = wsolaStretcher_.getRequiredInputFrames();
+   const size_t warmupFramesNeeded =
+@@ -498,7 +523,14 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
+       static_cast<size_t>(framesToProcess),
+       activeRate);
+ 
+-  return std::min(inputFrames, requestedInputFrames);
++  // Moodify patch: the position follows what is heard: WSOLA's output trails
++  // its synthesis position by a varying amount (up to ~25 ms when speeding up).
++  const int lag = wsolaStretcher_.contentLagFrames();
++  stretchPositionAdjust_ += reportedStretchLag_ - lag;
++  reportedStretchLag_ = lag;
++
++  // Moodify patch: the warm-up input is look-ahead, not played yet.
++  return inputFrames > warmupFramesNeeded ? inputFrames - warmupFramesNeeded : 0;
+ }
+ 
+ size_t AudioFileSourceNode::accumulateStretchInput(
+@@ -506,9 +538,10 @@ size_t AudioFileSourceNode::accumulateStretchInput(
+     float activeRate,
+     int framesToProcess,
+     size_t minFramesNeeded) {
+-  const size_t framesNeeded = std::max(
+-      minFramesNeeded,
+-      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess))));
++  // Moodify patch: WSOLA passes its exact need (fractional carry); ceil() only for resampling.
++  const size_t framesNeeded = minFramesNeeded > 0
++      ? minFramesNeeded
++      : static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
+ 
+   // The decoder delivers fixed-size chunks, so the final chunk may overshoot
+   // framesNeeded by up to one chunk. Reserve that headroom to avoid writing
+@@ -681,7 +714,6 @@ void AudioFileSourceNode::processDecodedOutput(
+   }
+ 
+   const bool preservesPitch = decoderState_->preservesPitch.load(std::memory_order_acquire);
+-  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON;
+   const auto framesNeededForRate =
+       static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(framesToProcess)));
+ 
+@@ -704,6 +736,8 @@ void AudioFileSourceNode::processDecodedOutput(
+ 
+     endOfStreamDrainPending_ = true;
+     eofDrainRate_ = targetPlaybackRate_;
++    eofTailFramesLeft_ =
++        lastFillMode_ == FillMode::Wsola ? wsolaStretcher_.getRequiredInputFrames() : 0;
+     handleEndOfStreamPlayback(processingBuffer, framesToProcess, targetPlaybackRate_);
+     return;
+   }
+@@ -717,8 +751,15 @@ void AudioFileSourceNode::processDecodedOutput(
+   }
+ 
+   const bool hasDecoderInput = pendingDecoderChunk_.size > 0 || incoming.size > 0;
++  // Moodify patch: stay in WSOLA once in it; a seek (DISCONTINUOUS above)
++  // reset the stretcher and clears that, so at 1.0 it is passthrough again.
++  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON ||
++      (preservesPitch && wsolaSticky_ && lastFillMode_ == FillMode::Wsola);
+   const FillMode fillMode = chooseFillMode(preservesPitch, rateAffectsOutput);
+   setFillMode(fillMode);
++  if (fillMode == FillMode::Wsola) {
++    wsolaSticky_ = true;
++  }
+ 
+   const bool shouldStretch =
+       fillMode == FillMode::Wsola && playbackRateBuffer_ != nullptr && hasDecoderInput;
+@@ -753,7 +794,8 @@ void AudioFileSourceNode::processDecodedOutput(
+   applyModeTransitionFade(processingBuffer);
+   captureLastOutputFrame(processingBuffer);
+ 
+-  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed));
++  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed) + stretchPositionAdjust_);
++  stretchPositionAdjust_ = 0;
+ 
+   if (isStopScheduled()) {
+     handleStopScheduled();

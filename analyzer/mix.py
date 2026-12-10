@@ -13,6 +13,13 @@ about a track. Full-track pass, run once at ingest (or by the backfill script):
 
 Times are seconds, rounded to ms. `tempoStable` false (live recordings, rubato,
 tempo changes, unreliable grid) tells the client not to beatmatch.
+
+Version 2: the beat grid is tracked twice. A free first pass finds the track's
+dominant tempo; the second pass is held within ±TEMPO_WINDOW of it, so the grid
+no longer flips to half / double / triplet time between sections (which broke
+bars and phrases on a quarter of the catalogue). Stability is then how well
+the first pass agrees with the held grid. Phrases count from the first
+downbeat of the music unless another offset fits the changes clearly better.
 """
 import numpy as np
 
@@ -24,7 +31,7 @@ import essentia.standard as es
 from madmom.audio.signal import Signal
 from madmom.features.downbeats import DBNDownBeatTrackingProcessor, RNNDownBeatProcessor
 
-MIX_VERSION = 1
+MIX_VERSION = 2
 SAMPLE_RATE = 44100
 PHRASE_BARS = 8
 FRAME = 2048
@@ -38,6 +45,16 @@ BODY_SHARE = 0.8
 EDGE_BARS = 16
 # Intro / outro may take at most this share of the track.
 EDGE_SHARE = 0.4
+# Second beat-tracking pass: tempo held within this factor of the dominant one.
+TEMPO_WINDOW = 1.12
+# A first-pass beat agrees with the held grid within this (seconds).
+AGREE_SEC = 0.07
+# Share of agreeing beats for a stable grid (whole track / its edges).
+STABLE_SHARE = 0.85
+# Phrase offsets other than 0 (from the first downbeat) must beat it by this
+# factor of novelty; offset 4 (a 4-bar intro) by the smaller one.
+OFFSET_BIAS = 1.3
+OFFSET4_BIAS = 1.12
 
 _rnn = None
 _dbn = None
@@ -49,6 +66,53 @@ def _processors():
         _rnn = RNNDownBeatProcessor()
         _dbn = DBNDownBeatTrackingProcessor(beats_per_bar=[3, 4], fps=100)
     return _rnn, _dbn
+
+
+def _dominant_tempo(beats):
+    """BPM most beats of a free pass sit at (log histogram, 3% bins)."""
+    bpm = 60.0 / np.diff(beats)
+    bpm = bpm[(bpm > 40) & (bpm < 250)]
+    if len(bpm) == 0:
+        return None
+    logs = np.log(bpm)
+    bins = np.arange(np.log(40), np.log(250) + 0.03, 0.03)
+    hist, edges = np.histogram(logs, bins=bins)
+    # Smooth over neighbours so a tempo on a bin edge isn't split in two.
+    smooth = np.convolve(hist, [1, 2, 1], mode="same")
+    i = int(smooth.argmax())
+    near = logs[(logs >= edges[max(0, i - 1)]) & (logs < edges[min(len(edges) - 1, i + 2)])]
+    return float(np.exp(np.median(near))) if len(near) else float(np.exp((edges[i] + edges[i + 1]) / 2))
+
+
+def _agreement(free, held):
+    """Share of first-pass beats on the held grid: on a beat, or halfway
+    between two (a first pass at double tempo); a first pass at half tempo
+    lands on every other beat. 1.0 when the first pass has no beats there."""
+    if len(free) == 0 or len(held) < 2:
+        return 1.0
+    mids = (held[:-1] + held[1:]) / 2
+    grid = np.sort(np.concatenate([held, mids]))
+    idx = np.clip(np.searchsorted(grid, free), 1, len(grid) - 1)
+    dist = np.minimum(np.abs(free - grid[idx - 1]), np.abs(free - grid[idx]))
+    return float(np.mean(dist <= AGREE_SEC))
+
+
+def _track_grid(act):
+    """(held grid [[time, position]], free-pass beat times)."""
+    _, dbn = _processors()
+    free = dbn(act)
+    if len(free) < 16:
+        return free, free[:, 0] if len(free) else np.array([])
+    tempo = _dominant_tempo(free[:, 0])
+    if tempo is None:
+        return free, free[:, 0]
+    held = DBNDownBeatTrackingProcessor(
+        beats_per_bar=[3, 4],
+        min_bpm=max(40.0, tempo / TEMPO_WINDOW),
+        max_bpm=min(250.0, tempo * TEMPO_WINDOW),
+        fps=100,
+    )(act)
+    return (held if len(held) >= 16 else free), free[:, 0]
 
 
 def _r(x):
@@ -99,9 +163,9 @@ def analyze_mix(audio):
     duration = len(audio) / float(SAMPLE_RATE)
     if duration < MIN_DURATION_SEC:
         return None
-    rnn, dbn = _processors()
+    rnn, _ = _processors()
     act = rnn(Signal(audio, sample_rate=SAMPLE_RATE, num_channels=1))
-    grid = dbn(act)
+    grid, free = _track_grid(act)
     if len(grid) < 16:
         return None
     beats = grid[:, 0]
@@ -128,6 +192,18 @@ def analyze_mix(audio):
     # ends (a track may change tempo in between).
     edge = min(EDGE_BARS, len(bar_lengths))
     start_lengths, end_lengths = bar_lengths[:edge], bar_lengths[-edge:]
+    # The held grid is regular by construction; whether it is *right* is how
+    # well the free pass agrees with it (live drift, rubato and wrong grids
+    # disagree). Edges: the bars a transition plays over.
+    t_start_end = downbeats[min(edge, len(downbeats) - 1)]
+    t_end_start = downbeats[-1 - edge] if len(downbeats) > edge else downbeats[0]
+
+    def agree(a, b):
+        return _agreement(free[(free >= a) & (free <= b)], beats[(beats >= a - 1) & (beats <= b + 1)])
+
+    agree_all = _agreement(free, beats)
+    agree_start = agree(downbeats[0], t_start_end)
+    agree_end = agree(t_end_start, beats[-1])
 
     db, bass, coeffs = _frame_features(audio)
     frame_t = (np.arange(len(db)) * HOP + FRAME / 2) / SAMPLE_RATE
@@ -149,11 +225,24 @@ def analyze_mix(audio):
     bass_level = np.clip(np.array(bar_bass) / max(bass_hi, 1e-6), 0, 1)
     novelty = _novelty(np.array(bar_feat))
 
+    loud = np.where(db > db.max() - 40)[0]
+    content_start = frame_t[loud[0]] - FRAME / 2 / SAMPLE_RATE if len(loud) else 0.0
+    content_end = frame_t[loud[-1]] + FRAME / 2 / SAMPLE_RATE if len(loud) else duration
+
     n_bars = len(downbeats)
-    # Phrase grid: the offset whose phrase starts sit on the biggest changes.
-    offsets = range(min(PHRASE_BARS, n_bars))
-    offset = max(offsets, key=lambda o: float(np.mean(novelty[o::PHRASE_BARS])))
-    phrase_bars = list(range(offset, n_bars, PHRASE_BARS))
+    # Phrase grid: songs are built in 8-bar phrases from their first downbeat
+    # (or after a 4-bar intro). Another offset wins only when its phrase
+    # starts sit on clearly bigger changes; novelty alone is noisy.
+    base = int(np.searchsorted(downbeats, content_start - 0.05))
+    base = min(base, n_bars - 1)
+    score = {}
+    for o in range(min(PHRASE_BARS, n_bars)):
+        starts = list(range((base + o) % PHRASE_BARS, n_bars, PHRASE_BARS))
+        score[o] = float(np.mean(novelty[starts])) if starts else 0.0
+    bias = {0: OFFSET_BIAS, 4: OFFSET4_BIAS}
+    offset = max(score, key=lambda o: score[o] * bias.get(o, 1.0))
+    first = (base + offset) % PHRASE_BARS
+    phrase_bars = list(range(first, n_bars, PHRASE_BARS))
     phrase_energy = [float(np.mean(energy[p : p + PHRASE_BARS])) for p in phrase_bars]
 
     # Sections: phrase starts where the sound changes clearly.
@@ -191,21 +280,18 @@ def analyze_mix(audio):
             outro_start = bar_edges[nxt] if nxt < n_bars else bar_edges[p]
             break
 
-    loud = np.where(db > db.max() - 40)[0]
-    content_start = frame_t[loud[0]] - FRAME / 2 / SAMPLE_RATE if len(loud) else 0.0
-    content_end = frame_t[loud[-1]] + FRAME / 2 / SAMPLE_RATE if len(loud) else duration
-
     return {
         "version": MIX_VERSION,
         "duration": _r(duration),
         "bpm": round(bpm, 2),
         "beatsPerBar": beats_per_bar,
-        "tempoStable": regular >= 0.9,
+        "tempoStable": regular >= 0.9 and agree_all >= STABLE_SHARE,
         "barRegularity": round(regular, 3),
+        "gridAgreement": round(agree_all, 3),
         "startBpm": local_bpm(start_lengths),
-        "startStable": regularity(start_lengths) >= 0.9,
+        "startStable": regularity(start_lengths) >= 0.9 and agree_start >= STABLE_SHARE,
         "endBpm": local_bpm(end_lengths),
-        "endStable": regularity(end_lengths) >= 0.9,
+        "endStable": regularity(end_lengths) >= 0.9 and agree_end >= STABLE_SHARE,
         "beats": [_r(t) for t in beats],
         "downbeats": [_r(t) for t in downbeats],
         "phraseBars": PHRASE_BARS,

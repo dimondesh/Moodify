@@ -438,6 +438,8 @@ export default function SettingsScreen() {
   const hasPassword = user?.hasPassword ?? true;
   const autoplay = usePlayerStore((s) => s.autoplayEnabled);
   const setAutoplay = usePlayerStore((s) => s.setAutoplayEnabled);
+  const automix = useAudioSettingsStore((s) => s.automixEnabled);
+  const setAutomix = useAudioSettingsStore((s) => s.setAutomixEnabled);
   const repeatMode = usePlayerStore((s) => s.smartShuffleRepeatMode);
   const setRepeatMode = usePlayerStore((s) => s.setSmartShuffleRepeatMode);
   const reduceMotion = useAudioSettingsStore((s) => s.isReduceMotionEnabled);
@@ -507,6 +509,13 @@ export default function SettingsScreen() {
             value={autoplay}
             onChange={setAutoplay}
           />
+          <SwitchRow
+            testID="settings-automix"
+            label={t('mobile.automix')}
+            description={t('mobile.automixDesc')}
+            value={automix}
+            onChange={setAutomix}
+          />
           <Crossfade />
           <SelectRow
             testID="settings-smart-shuffle"
@@ -550,6 +559,11 @@ export default function SettingsScreen() {
         {__DEV__ ? (
           <Pressable testID="open-spike" onPress={() => router.push('/dev/spike')}>
             <Text style={styles.description}>Audio spike (dev)</Text>
+          </Pressable>
+        ) : null}
+        {__DEV__ ? (
+          <Pressable testID="open-automix-dev" onPress={() => router.push('/dev/automix')}>
+            <Text style={styles.description}>AutoMix pair (dev)</Text>
           </Pressable>
         ) : null}
       </ScrollView>

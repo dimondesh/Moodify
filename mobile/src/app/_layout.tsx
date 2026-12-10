@@ -133,6 +133,10 @@ export default function RootLayout() {
               name="dev/spike"
               options={{ headerShown: true, title: 'Audio spike', headerBackTitle: 'Back' }}
             />
+            <Stack.Screen
+              name="dev/automix"
+              options={{ headerShown: true, title: 'AutoMix pair', headerBackTitle: 'Back' }}
+            />
           </Stack.Protected>
         </Stack>
         </AccountDrawer>

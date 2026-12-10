@@ -12,10 +12,15 @@
  *   cd backend && npm run backfill:song-mix -- --dry-run --limit=5
  *   cd backend && npm run backfill:song-mix -- --limit=100
  *   cd backend && npm run backfill:song-mix -- --ids=<id>,<id> --force
+ *   cd backend && npm run backfill:song-mix -- --min-version=2 --concurrency=2
  *
  * --dry-run: analyse and print a summary per song, write nothing.
  * --limit=N: at most N songs.
  * --force: also re-analyse songs that already have a SongMix row.
+ * --min-version=N: also re-analyse rows made by an older analysis (version
+ *   below N, MIX_VERSION in analyzer/mix.py); rows are overwritten in place,
+ *   so the app keeps the old analysis until the new one lands, and a stopped
+ *   run picks up where it left off.
  * --ids=a,b: only these songs.
  * --concurrency=N: songs analysed in parallel (default 1; the analyzer is
  *   CPU-bound, ~10-30 s per song).
@@ -40,6 +45,7 @@ const dryRun = process.argv.includes("--dry-run");
 const force = process.argv.includes("--force");
 const limit = Number.parseInt(arg("limit") ?? "", 10) || null;
 const concurrency = Math.max(1, Number.parseInt(arg("concurrency") ?? "1", 10) || 1);
+const minVersion = Number.parseInt(arg("min-version") ?? "", 10) || null;
 const ids = arg("ids")?.split(",").filter(Boolean) ?? null;
 
 const tempDir = path.resolve(process.cwd(), "tmp");
@@ -86,7 +92,10 @@ async function main() {
   const query = { audioUrl: { $nin: [null, ""] } };
   if (ids) query._id = { $in: ids };
   if (!force) {
-    const done = await SongMix.distinct("song");
+    const done = await SongMix.distinct(
+      "song",
+      minVersion ? { version: { $gte: minVersion } } : {},
+    );
     query._id = { ...(query._id ?? {}), $nin: done };
   }
   let find = Song.find(query).select("_id title audioUrl duration").sort({ playCount: -1 }).lean();

@@ -10,7 +10,25 @@
  * - seekToTime applies a moment later → report the target meanwhile.
  * Moved from src/dev/spike/SpikeEngine.ts.
  */
-import { AudioContext, AudioNode, GainNode } from 'react-native-audio-api';
+import { AudioContext, AudioNode, BiquadFilterNode, DelayNode, GainNode } from 'react-native-audio-api';
+
+/** AutoMix bass swap: the low shelf of a deck cuts its bass by this much. */
+export const BASS_CUT_DB = -26;
+const BASS_SHELF_HZ = 220;
+/** AutoMix filter sweeps at rest: a high-pass this low and a low-pass this high let everything through. */
+export const SWEEP_REST_HZ = 10;
+export const SWEEP_TOP_HZ = 20000;
+/** No resonance: a resonant peak moving with the sweep reads as a pitch. */
+const SWEEP_Q = Math.SQRT1_2;
+/** AutoMix EQ bands (with the bass shelf: a DJ mixer's 3-band EQ), flat (0 dB) at rest. */
+const MID_HZ = 1000;
+const MID_Q = 0.8;
+const HIGH_SHELF_HZ = 4000;
+/** AutoMix echo-out: longest repeat time, seconds (a beat at 40 BPM). */
+export const ECHO_MAX_SEC = 1.5;
+/** Echo repeats: band (thin, so they don't muddy what comes in). */
+const ECHO_HIGHPASS_HZ = 350;
+const ECHO_LOWPASS_HZ = 6000;
 
 type RawFileSource = {
   start: (when?: number) => void;
@@ -48,6 +66,27 @@ export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | '
 
 export class Deck {
   readonly gain: GainNode;
+  /** Low shelf before the gain, flat (0 dB) except during an AutoMix bass swap. */
+  readonly shelf: BiquadFilterNode;
+  /**
+   * AutoMix sweep filters after the shelf, both always in the chain and flat
+   * at rest. Two fixed filters, never one whose type changes: switching the
+   * type on a playing deck made a sweep through the whole range (heard as a
+   * pitch jump right before blends).
+   */
+  readonly highpass: BiquadFilterNode;
+  readonly lowpass: BiquadFilterNode;
+  /** AutoMix EQ: mids (peaking, where the vocals sit) and highs (shelf), flat at rest. */
+  readonly mid: BiquadFilterNode;
+  readonly high: BiquadFilterNode;
+  /**
+   * AutoMix echo-out: `echoSend` (closed at rest) taps the deck before its
+   * gain into a delay loop (`echoFeedback`) whose repeats, band-limited, go
+   * straight to the output, so they ring on after the deck itself is silent.
+   */
+  readonly echoSend: GainNode;
+  readonly echoDelay: DelayNode;
+  readonly echoFeedback: GainNode;
   state: DeckState = 'empty';
   buffering = false;
   error: string | null = null;
@@ -89,7 +128,102 @@ export class Deck {
   ) {
     this.gain = ctx.createGain();
     this.gain.connect(destination);
+    this.shelf = ctx.createBiquadFilter();
+    this.shelf.type = 'lowshelf';
+    this.shelf.frequency.value = BASS_SHELF_HZ;
+    this.shelf.gain.value = 0;
+    this.highpass = ctx.createBiquadFilter();
+    this.highpass.type = 'highpass';
+    this.highpass.frequency.value = SWEEP_REST_HZ;
+    this.highpass.Q.value = SWEEP_Q;
+    this.lowpass = ctx.createBiquadFilter();
+    this.lowpass.type = 'lowpass';
+    this.lowpass.frequency.value = SWEEP_TOP_HZ;
+    this.lowpass.Q.value = SWEEP_Q;
+    this.mid = ctx.createBiquadFilter();
+    this.mid.type = 'peaking';
+    this.mid.frequency.value = MID_HZ;
+    this.mid.Q.value = MID_Q;
+    this.mid.gain.value = 0;
+    this.high = ctx.createBiquadFilter();
+    this.high.type = 'highshelf';
+    this.high.frequency.value = HIGH_SHELF_HZ;
+    this.high.gain.value = 0;
+    this.shelf.connect(this.mid);
+    this.mid.connect(this.high);
+    this.high.connect(this.highpass);
+    this.highpass.connect(this.lowpass);
+    this.lowpass.connect(this.gain);
+
+    this.echoSend = ctx.createGain();
+    this.echoSend.gain.value = 0;
+    this.echoDelay = ctx.createDelay(ECHO_MAX_SEC);
+    this.echoDelay.delayTime.value = 0.5;
+    const echoHigh = ctx.createBiquadFilter();
+    echoHigh.type = 'highpass';
+    echoHigh.frequency.value = ECHO_HIGHPASS_HZ;
+    const echoLow = ctx.createBiquadFilter();
+    echoLow.type = 'lowpass';
+    echoLow.frequency.value = ECHO_LOWPASS_HZ;
+    this.echoFeedback = ctx.createGain();
+    this.echoFeedback.gain.value = 0;
+    this.lowpass.connect(this.echoSend);
+    this.echoSend.connect(this.echoDelay);
+    this.echoDelay.connect(echoHigh);
+    echoHigh.connect(echoLow);
+    echoLow.connect(this.echoFeedback);
+    this.echoFeedback.connect(this.echoDelay);
+    echoLow.connect(destination);
   }
+
+  /** Bass back to flat now (a new track on this deck, an ended blend). */
+  resetTone() {
+    const g = this.shelf.gain;
+    try {
+      g.cancelScheduledValues(0);
+      g.setValueAtTime(0, this.ctx.currentTime);
+    } catch {
+      g.value = 0;
+    }
+    this.resetSweep();
+  }
+
+  /** Close the echo send now (repeats already in the loop ring out). */
+  closeEcho() {
+    const g = this.echoSend.gain;
+    try {
+      g.cancelScheduledValues(0);
+      g.setValueAtTime(0, this.ctx.currentTime);
+    } catch {
+      g.value = 0;
+    }
+  }
+
+  /** Sweep filters and EQ bands back to rest now (flat); the echo send closes. */
+  resetSweep() {
+    this.closeEcho();
+    for (const g of [this.mid.gain, this.high.gain]) {
+      try {
+        g.cancelScheduledValues(0);
+        g.setValueAtTime(0, this.ctx.currentTime);
+      } catch {
+        g.value = 0;
+      }
+    }
+    for (const [filter, rest] of [
+      [this.highpass, SWEEP_REST_HZ],
+      [this.lowpass, SWEEP_TOP_HZ],
+    ] as const) {
+      const f = filter.frequency;
+      try {
+        f.cancelScheduledValues(0);
+        f.setValueAtTime(rest, this.ctx.currentTime);
+      } catch {
+        f.value = rest;
+      }
+    }
+  }
+
 
   /** `source`: an HTTP(S) .m4a URL, a file path, or encoded bytes (e.g. a downloaded .m4a). */
   load(source: string | ArrayBuffer, label?: string) {
@@ -101,6 +235,7 @@ export class Deck {
 
   private open(source: string | ArrayBuffer, label?: string) {
     this.unload();
+    this.resetTone();
     this.seekTarget = null;
     this.source = source;
     this.label = label;
@@ -129,7 +264,7 @@ export class Deck {
       // AudioNode's constructor only stores the JSI node: wrapping lets the
       // file source join the regular graph like any other node.
       this.wrapper = new AudioNode(this.ctx, raw as never);
-      this.wrapper.connect(this.gain);
+      this.wrapper.connect(this.shelf);
       this.listen('ended', (id) => (raw.onended = id), () => {
         if (this.isEarlyEnd()) {
           this.recover(this.lastPos);
@@ -239,9 +374,11 @@ export class Deck {
   }
 
   /**
-   * `preservesPitch`: WSOLA time-stretch (AutoMix tempo matching). The library
-   * treats |rate − 1| < 0.01 as 1 (no stretch) and resets the stretcher when it
-   * leaves WSOLA mode.
+   * `preservesPitch`: WSOLA time-stretch (AutoMix tempo matching). With the
+   * patch (patches/react-native-audio-api+1.0.2.patch) any rate ≠ 1 stretches,
+   * the position follows the sound exactly, entering is seamless, and once
+   * stretching the node stays in WSOLA at 1.0 too (until a seek), so changes
+   * are seamless both ways. Without pitch kept: resampling (the speed setting).
    */
   setRate(rate: number, preservesPitch = false) {
     this.rate = rate;
@@ -253,6 +390,11 @@ export class Deck {
   }
 
   private preservesPitch = false;
+
+  /** Playback rate as set (media seconds per second). */
+  get playbackRate(): number {
+    return this.rate;
+  }
 
   get position(): number {
     const p = this.raw?.currentTime ?? 0;

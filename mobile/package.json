@@ -50,6 +50,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -59,7 +60,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "ios:build": "expo run:ios"
+    "ios:build": "expo run:ios",
+    "postinstall": "patch-package"
   },
   "private": true,
   "react-native-audio-api": {
