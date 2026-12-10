@@ -21,6 +21,9 @@ bars and phrases on a quarter of the catalogue). Stability is then how well
 the first pass agrees with the held grid. Phrases count from the first
 downbeat of the music unless another offset fits the changes clearly better.
 """
+import functools
+import warnings
+
 import numpy as np
 
 np.float = float
@@ -56,16 +59,125 @@ STABLE_SHARE = 0.85
 OFFSET_BIAS = 1.3
 OFFSET4_BIAS = 1.12
 
+# madmom's Viterbi keeps a uint32 back-pointer per frame and state: ~5.9 MB
+# per second of track for the free pass (55-215 BPM, ~15k states), more for
+# slow held tempi. Long tracks took 2-3 GB per worker and were OOM-killed.
+# Above this budget the same decoding runs in _viterbi_lowmem.
+FPS = 100
+DBN_BUDGET_BYTES = 300e6
+
 _rnn = None
-_dbn = None
 
 
 def _processors():
-    global _rnn, _dbn
+    global _rnn
     if _rnn is None:
         _rnn = RNNDownBeatProcessor()
-        _dbn = DBNDownBeatTrackingProcessor(beats_per_bar=[3, 4], fps=100)
-    return _rnn, _dbn
+    return _rnn
+
+
+# The RNN's input features (three full STFTs at 100 fps) took ~3.4 MB per
+# second of track. They are frame-local, so they're computed in
+# FEATURE_CHUNK_SEC pieces (with FEATURE_PAD_SEC either side for the window and
+# the spectral difference) and the network still sees the whole track at once:
+# the same activations as one pass. (Chunking the network itself changed beats:
+# the BLSTMs carry long context.)
+FEATURE_CHUNK_SEC = 60
+FEATURE_PAD_SEC = 1
+
+
+def _activations(audio):
+    """RNNDownBeatProcessor activations (frames × [beat, downbeat], 100 fps)."""
+    rnn = _processors()
+    features, rest = rnn.processors[0], rnn.processors[1:]
+    hop = SAMPLE_RATE // FPS
+    size, pad = FEATURE_CHUNK_SEC * SAMPLE_RATE, FEATURE_PAD_SEC * SAMPLE_RATE
+    if len(audio) <= size + 2 * pad:
+        return rnn(Signal(audio, sample_rate=SAMPLE_RATE, num_channels=1))
+    parts = []
+    for start in range(0, len(audio), size):
+        lo, hi = max(0, start - pad), min(len(audio), start + size + pad)
+        f = features(Signal(audio[lo:hi], sample_rate=SAMPLE_RATE, num_channels=1))
+        a = (start - lo) // hop
+        parts.append(f[a:] if hi == len(audio) else f[a : a + size // hop])
+        if hi == len(audio):
+            break
+    data = np.concatenate(parts)
+    for processor in rest:
+        data = processor(data)
+    return data
+
+
+def _viterbi_lowmem(hmm, observations):
+    """HiddenMarkovModel.viterbi (madmom 0.16.1, ml/hmm.pyx) with the same
+    arithmetic and tie-breaking, so the same path and log probability. Only
+    the states with more than one way in (beat starts, ~240 of ~15k) make a
+    choice; every other state has exactly one predecessor, so only the former
+    keep back-pointers (one byte per frame each)."""
+    tm, om = hmm.transition_model, hmm.observation_model
+    states, pointers, log_trans = tm.states, tm.pointers, tm.log_probabilities
+    num_states, num_trans = tm.num_states, len(tm.states)
+    count = np.diff(pointers).astype(np.int64)
+    multi = np.nonzero(count > 1)[0]
+    single = np.nonzero(count == 1)[0]
+    single_ptr = pointers[single].astype(np.int64)
+    # Each multi-in state's transitions in pointer order, padded with an index
+    # one past the end (always -inf). argmax takes the first maximum, as
+    # madmom's strict `>` scan does.
+    width = int(count.max()) if len(count) else 1
+    choices = np.full((len(multi), width), num_trans, dtype=np.int64)
+    for row, state in enumerate(multi):
+        choices[row, : count[state]] = np.arange(pointers[state], pointers[state + 1])
+    om_ptr = om.pointers[np.repeat(np.arange(num_states), count)]
+    densities = om.log_densities(observations)
+    num_obs = len(observations)
+
+    previous = np.log(hmm.initial_distribution)
+    current = np.full(num_states, -np.inf)
+    trans = np.empty(num_trans + 1)
+    trans[-1] = -np.inf
+    bt = np.zeros((num_obs, len(multi)), dtype=np.uint8 if width < 256 else np.uint16)
+    rows = np.arange(len(multi))
+    for frame in range(num_obs):
+        # previous[prev_state] + tm_probabilities[pointer] + density, in that
+        # order (float sums aren't associative).
+        np.add(previous[states], log_trans, out=trans[:-1])
+        trans[:-1] += densities[frame][om_ptr]
+        # madmom's `>` never picks a NaN candidate.
+        trans[np.isnan(trans)] = -np.inf
+        current[single] = trans[single_ptr]
+        cand = trans[choices]
+        best = cand.argmax(axis=1)
+        current[multi] = cand[rows, best]
+        bt[frame] = best
+        previous, current = current, previous
+
+    state = int(previous.argmax())
+    log_probability = previous[state]
+    if np.isinf(log_probability):
+        warnings.warn("-inf log probability during Viterbi decoding cannot find a valid path", RuntimeWarning)
+        return np.empty(0, dtype=np.uint32), log_probability
+    row_of = np.full(num_states, -1, dtype=np.int64)
+    row_of[multi] = rows
+    single_prev = np.zeros(num_states, dtype=np.int64)
+    single_prev[single] = states[single_ptr]
+    path = np.empty(num_obs, dtype=np.uint32)
+    for frame in range(num_obs - 1, -1, -1):
+        path[frame] = state
+        row = row_of[state]
+        state = int(single_prev[state] if row < 0 else states[choices[row, bt[frame, row]]])
+    return path, log_probability
+
+
+def _dbn(act, **kwargs):
+    """DBNDownBeatTrackingProcessor(beats_per_bar=[3, 4], fps=100, **kwargs)
+    on `act`; past DBN_BUDGET_BYTES of back-pointers its HMMs decode with
+    _viterbi_lowmem (same result). Returns [[time, position]]."""
+    dbn = DBNDownBeatTrackingProcessor(beats_per_bar=[3, 4], fps=FPS, **kwargs)
+    for hmm in dbn.hmms:
+        if len(act) * hmm.transition_model.num_states * 4 > DBN_BUDGET_BYTES:
+            hmm.viterbi = functools.partial(_viterbi_lowmem, hmm)
+    return dbn(act)
 
 
 def _dominant_tempo(beats):
@@ -99,19 +211,17 @@ def _agreement(free, held):
 
 def _track_grid(act):
     """(held grid [[time, position]], free-pass beat times)."""
-    _, dbn = _processors()
-    free = dbn(act)
+    free = _dbn(act)
     if len(free) < 16:
         return free, free[:, 0] if len(free) else np.array([])
     tempo = _dominant_tempo(free[:, 0])
     if tempo is None:
         return free, free[:, 0]
-    held = DBNDownBeatTrackingProcessor(
-        beats_per_bar=[3, 4],
+    held = _dbn(
+        act,
         min_bpm=max(40.0, tempo / TEMPO_WINDOW),
         max_bpm=min(250.0, tempo * TEMPO_WINDOW),
-        fps=100,
-    )(act)
+    )
     return (held if len(held) >= 16 else free), free[:, 0]
 
 
@@ -163,8 +273,7 @@ def analyze_mix(audio):
     duration = len(audio) / float(SAMPLE_RATE)
     if duration < MIN_DURATION_SEC:
         return None
-    rnn, _ = _processors()
-    act = rnn(Signal(audio, sample_rate=SAMPLE_RATE, num_channels=1))
+    act = _activations(audio)
     grid, free = _track_grid(act)
     if len(grid) < 16:
         return None
