@@ -75,6 +75,12 @@ export interface LoadOptions {
   autoplay?: boolean;
   /** Default `cut`. A crossfade only applies while the current deck plays. */
   transition?: Transition;
+  /**
+   * Same song, another file (instrumental swap): a crossfade starts the new
+   * deck where the playing one is at that moment (`startAt` ignored), with
+   * linear curves (the two files are correlated: equal power would swell).
+   */
+  follow?: boolean;
 }
 
 /** The deck fading out during a transition. */

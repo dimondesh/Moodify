@@ -21,6 +21,10 @@ const END_RAMP_SEC = 0.15;
  * fade early (seek, skip) must be able to cut it.
  */
 const { fadeOut: FADE_OUT, fadeIn: FADE_IN } = equalPowerCurves(33);
+/** Follow crossfade (instrumental swap): equal gain, and lead time for the scheduled start. */
+const LINEAR_OUT = [1, 0] as const;
+const LINEAR_IN = [0, 1] as const;
+const FOLLOW_LEAD_SEC = 0.05;
 /** AutoMix: the armed start must leave time for the seek to land (remote Range request). */
 const AUTOMIX_MIN_LEAD_SEC = 0.5;
 /** AutoMix bass swap: the shelves trade over this, centred on the drop's downbeat (short: it's the hit). */
@@ -283,7 +287,13 @@ export class RNAudioEngine implements AudioEngine {
    * preloaded one, or opened now: the old deck keeps playing meanwhile).
    * False when the standby can't open it; the caller then cuts.
    */
-  private crossfadeTo(source: string, seconds: number, startAt: number, autoplay: boolean): boolean {
+  private crossfadeTo(
+    source: string,
+    seconds: number,
+    startAt: number,
+    autoplay: boolean,
+    follow = false,
+  ): boolean {
     const incoming = this.standby;
     if (
       !(this.preloaded === source && incoming.url === source &&
@@ -311,13 +321,21 @@ export class RNAudioEngine implements AudioEngine {
     this.preloaded = null;
     this.endedEmitted = false;
     this.applyRate(incoming);
-    if (startAt > 0) incoming.seek(startAt);
+    // Follow: the incoming deck starts at t0 from where the outgoing one is then.
+    // (A stream's seek is a Range request: it needs the AutoMix lead to land.)
+    const lead = follow ? (/^https?:/.test(source) ? AUTOMIX_MIN_LEAD_SEC : FOLLOW_LEAD_SEC) : 0.02;
+    const t0 = this.ctx.currentTime + lead;
+    if (follow) {
+      const rate = outgoing.playbackRate > 0 ? outgoing.playbackRate : 1;
+      incoming.seek(outgoing.position + (t0 - this.ctx.currentTime) * rate);
+    } else if (startAt > 0) {
+      incoming.seek(startAt);
+    }
 
-    const t0 = this.ctx.currentTime + 0.02;
     try {
       for (const [deck, curve] of [
-        [outgoing, FADE_OUT],
-        [incoming, FADE_IN],
+        [outgoing, follow ? LINEAR_OUT : FADE_OUT],
+        [incoming, follow ? LINEAR_IN : FADE_IN],
       ] as const) {
         const param = deck.gain.gain;
         param.cancelAndHoldAtTime(this.ctx.currentTime);
@@ -332,11 +350,11 @@ export class RNAudioEngine implements AudioEngine {
       this.setGain(incoming, 1);
       this.setGain(outgoing, 0);
       outgoing.unload();
-      if (autoplay) incoming.play();
+      if (autoplay) incoming.play(follow ? t0 : undefined);
       this.emit('change');
       return true;
     }
-    if (autoplay) incoming.play();
+    if (autoplay) incoming.play(follow ? t0 : undefined);
     const endsAt = t0 + seconds;
     const timer = setInterval(() => {
       if (this.fade?.outgoing !== outgoing) return;
@@ -397,7 +415,7 @@ export class RNAudioEngine implements AudioEngine {
 
   load(
     source: string,
-    { startAt = 0, autoplay = false, transition = { kind: 'cut' } }: LoadOptions = {},
+    { startAt = 0, autoplay = false, transition = { kind: 'cut' }, follow = false }: LoadOptions = {},
   ): boolean {
     this.endedEmitted = false;
     this.stopRateReturn();
@@ -454,7 +472,7 @@ export class RNAudioEngine implements AudioEngine {
       // A transition still running: its outgoing deck is the standby we need.
       this.endFade(0);
       this.finishRelease();
-      if (this.crossfadeTo(source, fadeSec, startAt, autoplay)) return true;
+      if (this.crossfadeTo(source, fadeSec, startAt, autoplay, follow)) return true;
     }
     this.endFade(0);
     this.finishRelease();

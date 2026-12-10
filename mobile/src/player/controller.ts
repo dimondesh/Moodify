@@ -54,7 +54,7 @@ import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { hideNowPlaying, showNowPlaying } from './nowPlaying';
-import { crossfadeStart, planTrackTransition, SKIP_DECLICK_SEC, SKIP_FADE_SEC } from './transitions';
+import { crossfadeStart, planTrackTransition, SKIP_DECLICK_SEC, SKIP_FADE_SEC, STEM_FADE_SEC } from './transitions';
 import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
 import { usePlayerStore } from './usePlayerStore';
 
@@ -82,6 +82,13 @@ const AUTOMIX_LATE_SEC = 0.6;
 const AUTOMIX_GLIDE_SEC = 10;
 /** ...done this long (wall seconds) before the exit point, before arming. */
 const AUTOMIX_GLIDE_END_SEC = 4.5;
+/**
+ * Instrumental on/off waits this close to an AutoMix exit (wall seconds), and
+ * from the glide's start when there is one: the swap takes the standby deck
+ * (the preloaded next track) and the next track's file changes too, so the
+ * blend could not be armed in time.
+ */
+const AUTOMIX_SWAP_LOCK_SEC = 10;
 /** 5xx / 429 retries before giving up (~1+2+4+8+10 s), as on the web. */
 const MAX_SERVER_RETRIES = 5;
 /** No network: keep retrying this long, then stop with "unavailable". */
@@ -156,6 +163,10 @@ export function startPlayerController(): () => void {
   let automixTimer: ReturnType<typeof setTimeout> | null = null;
   /** The plan whose tempo glide the current track took (its key), if any. */
   let glidedFor: string | null = null;
+  /** The song that came in through an AutoMix blend, while the blend may still run. */
+  let blendSongId: string | null = null;
+  /** An instrumental on/off held back by swapLocked(): the tick applies it after. */
+  let swapDeferred = false;
   /** The song fading out: its tail still counts toward its listen. */
   let outgoingListen: (ListenFrom & { tracker: ReturnType<typeof createListenTracker> }) | null =
     null;
@@ -177,6 +188,22 @@ export function startPlayerController(): () => void {
   /** The AutoMix plan, if it is for this song. */
   const automixFor = (songId: string | null | undefined) =>
     automix && songId && automix.songId === songId ? automix : null;
+
+  /** Near an AutoMix exit, armed, or blending: a source swap would undo the blend. */
+  const swapLocked = (): boolean => {
+    if (engine.automixArmed || automixTimer) return true;
+    const songId = get().currentSong?._id;
+    if (blendSongId && blendSongId === songId) {
+      if (engine.transitioning || engine.currentRate.gliding) return true;
+      blendSongId = null;
+    }
+    const mix = automixFor(songId);
+    if (!mix) return false;
+    const r = mix.plan.outRate || 1;
+    const lock =
+      Math.abs(r - 1) < 1e-4 ? AUTOMIX_SWAP_LOCK_SEC : AUTOMIX_GLIDE_SEC + AUTOMIX_GLIDE_END_SEC + 1;
+    return (mix.plan.exitAt - engine.snapshot().position) / r < lock;
+  };
 
   const refreshNowPlaying = () => {
     const s = get();
@@ -221,12 +248,14 @@ export function startPlayerController(): () => void {
     startAt: number,
     gen: number,
     transition: Transition = { kind: 'cut' },
+    follow = false,
   ) => {
     if (gen !== loadGen) return;
     loadPending = false;
     if (pendingSeek !== null) {
       startAt = pendingSeek;
       pendingSeek = null;
+      follow = false;
     }
     const source = sourceFor(url);
     const local = source !== url;
@@ -239,7 +268,7 @@ export function startPlayerController(): () => void {
       return;
     }
     const t0 = Date.now();
-    const ok = engine.load(source, { startAt, autoplay: get().isPlaying, transition });
+    const ok = engine.load(source, { startAt, autoplay: get().isPlaying, transition, follow });
     log(
       `open ${ok ? 'ok' : 'FAILED'} ${Date.now() - t0}ms preloaded=${wasPreloaded} local=${local} at=${startAt.toFixed(1)}` +
         (transition.kind === 'crossfade' ? ` crossfade=${transition.duration.toFixed(2)}s` : ''),
@@ -347,7 +376,9 @@ export function startPlayerController(): () => void {
     const songId = song?._id ?? null;
     const songChanged = loaded.songId !== songId;
     let transition: Transition = { kind: 'cut' };
+    swapDeferred = false;
     if (songChanged) {
+      blendSongId = null;
       // Chain break: sticky instrumental ends when the new track has no stem.
       if (s.instrumentalMode && !song?.instrumentalAudioUrl) s.setInstrumentalMode(false);
       endHandled = false;
@@ -379,7 +410,20 @@ export function startPlayerController(): () => void {
         };
       }
     }
-    const url = playbackUrl(get());
+    let url = playbackUrl(get());
+    if (songChanged && transition.kind === 'automix') {
+      blendSongId = songId;
+      // The blend plays the file it was armed with; a mode switched meanwhile
+      // follows once it is over (the tick).
+      const armed = engine.automixArmed?.source;
+      const armedUrl = armed
+        ? [song?.audioUrl, song?.instrumentalAudioUrl].find((u) => u && sourceFor(u) === armed)
+        : undefined;
+      if (armedUrl && url && armedUrl !== url) {
+        url = armedUrl;
+        swapDeferred = true;
+      }
+    }
     if (!songId || !url) {
       // No playable source yet (hydrating) or no song: drop the old one now,
       // or Play would resume it under the new title.
@@ -394,8 +438,19 @@ export function startPlayerController(): () => void {
       return;
     }
     if (!songChanged && loaded.url === url) return;
+    if (!songChanged && loaded.url && swapLocked()) {
+      swapDeferred = true;
+      log('source swap held back: AutoMix');
+      return;
+    }
+    // The swap takes the standby deck (or drops its preload): preload again.
+    if (!songChanged) preparedFor = null;
 
     const resumeAt = !songChanged && loaded.url ? engine.snapshot().position : 0;
+    // Instrumental on/off: a short in-sync crossfade of the two files instead
+    // of a cut (a click), only while it plays (paused, the cut is silent).
+    const follow = !songChanged && Boolean(loaded.url) && engine.snapshot().state === 'playing';
+    if (follow) transition = { kind: 'crossfade', duration: STEM_FADE_SEC };
     loaded = { songId, url };
     pendingSeek = null;
     stopReason = null;
@@ -403,7 +458,7 @@ export function startPlayerController(): () => void {
     const gen = ++loadGen;
     loadPending = true;
     // Opening blocks the JS thread: let the new title render first.
-    setTimeout(() => openSource(url, resumeAt, gen, transition), 0);
+    setTimeout(() => openSource(url, resumeAt, gen, transition, follow), 0);
   };
 
   // --- Play / pause reconciler ---
@@ -700,6 +755,8 @@ export function startPlayerController(): () => void {
       if (automix || automixKey) dropAutoMix('not applicable');
       return;
     }
+    // Instrumental switched this close to the blend: it keeps the files it has.
+    if (automixFor(song._id) && swapLocked()) return;
     const next = peekNextSong(s);
     const source = nextSource(s);
     // Planned as soon as the next track is known, so the shortened duration is
@@ -843,6 +900,7 @@ export function startPlayerController(): () => void {
     maybeArmAutoMix(pos);
     maybeCrossfade(pos, duration);
     maybeArmGapless(pos, duration);
+    if (swapDeferred && !swapLocked()) reconcileSource();
   }, POSITION_SYNC_MS);
 
   const offEnded = engine.on('ended', handleTrackEnd);
@@ -886,12 +944,31 @@ export function startPlayerController(): () => void {
       s.shuffleHistory !== prev.shuffleHistory ||
       s.repeatMode !== prev.repeatMode ||
       s.shuffleMode !== prev.shuffleMode ||
-      s.instrumentalMode !== prev.instrumentalMode
+      // Held back near a blend: the planned next file stays (swapLocked).
+      (s.instrumentalMode !== prev.instrumentalMode && (songChanged || !swapLocked()))
     ) {
       preparedFor = null;
       // The planned next song may no longer be next: plan again (the preload
       // of another song also undoes an armed blend).
-      if (!songChanged && automixKey && automix?.source !== nextSource(s)) dropAutoMix('queue changed');
+      const nextSrc = nextSource(s);
+      const queueSame =
+        s.userQueue === prev.userQueue &&
+        s.queue === prev.queue &&
+        s.shuffleHistory === prev.shuffleHistory &&
+        s.repeatMode === prev.repeatMode &&
+        s.shuffleMode === prev.shuffleMode;
+      if (!songChanged && automixKey && automix?.source !== nextSrc) {
+        if (queueSame && automix && nextSrc && peekNextSong(s)?._id === automix.nextId) {
+          // Instrumental on/off: same pair, same beat grid. Keep the plan (and
+          // the shortened duration), only the next file changes; the blend
+          // arms once that file is preloaded.
+          automix = { ...automix, source: nextSrc };
+          automixKey = `${automix.songId}>${nextSrc}`;
+          log(`automix keeps its plan, next file ${nextSrc}`);
+        } else {
+          dropAutoMix('queue changed');
+        }
+      }
       // The armed next song may no longer be next. playNext() itself changes
       // the queue in the same update as the song: that is the armed switch.
       if (!songChanged && engine.gaplessArmed && nextSource(s) !== engine.preloadedSource) {

@@ -16,6 +16,8 @@ export const SKIP_FADE_SEC = 0.4;
  * heard as a double click (measured by src/dev/clickAutotest.ts).
  */
 export const SKIP_DECLICK_SEC = 0.08;
+/** Instrumental on/off: the vocal and instrumental files crossfade in sync over this. */
+export const STEM_FADE_SEC = 0.35;
 /** A fade never takes more than this share of either track. */
 const MAX_TRACK_SHARE = 0.25;
 /** Shorter than this (wall clock) it is not worth a fade: the track just ends. */
