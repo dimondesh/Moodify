@@ -609,6 +609,7 @@ export class RNAudioEngine implements AudioEngine {
       mix.beatmatch ? 1 : FILTER_OUT_LEVEL,
       Math.min(mix.bassAt, mix.swapAt) / rA,
       mix.tailLevel,
+      mix.preroll > 0 ? (mix.inDelay + mix.preroll) / rA : 0,
     );
     const fx = blendFilters(mix.fadeIn, mix.fadeOut, mix.beatmatch, length, swap);
     // Each lane moves one fixed filter / EQ band; the others stay flat. On A

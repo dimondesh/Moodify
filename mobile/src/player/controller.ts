@@ -785,6 +785,7 @@ export function startPlayerController(): () => void {
             exitAt: mix.plan.exitAt,
             inFrom: mix.plan.inFrom,
             inDelay: mix.plan.inDelay,
+            preroll: mix.plan.preroll,
             inLevel: mix.plan.inLevel,
             rate: mix.plan.rate,
             length: mix.plan.length,

@@ -45,6 +45,8 @@ export interface AutoMixSchedule {
   inFrom: number;
   /** Seconds (current track's media) after `exitAt` before the next track starts. */
   inDelay: number;
+  /** Seconds the next track's deck plays silent before it's heard (pre-roll). */
+  preroll: number;
   /** Next track's level under the current one before the drop. */
   inLevel: number;
   /** Next track's rate during the blend (pitch kept). */
@@ -57,7 +59,7 @@ export interface AutoMixSchedule {
   /** The current track's level the moment the next one hits (then it falls to silence). */
   tailLevel: number;
   /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
-  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'reverb';
+  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade';
   fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass';
   /** False: tempos not matched (harder filtering, the current track dips). */
   beatmatch: boolean;
