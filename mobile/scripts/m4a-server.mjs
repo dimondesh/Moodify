@@ -2,7 +2,7 @@
 // with Range support (like a CDN) and an adjustable slow-network mode.
 //
 //   node scripts/m4a-server.mjs <dir> [port=8098]
-//   curl 'localhost:8098/__net?kbps=256&latency=300'   # throttle (0 = unlimited)
+//   curl 'localhost:8098/__net?kbps=256&latency=300'   # throttle (0 = unlimited); cut=200000 drops each connection after that many bytes
 //   curl 'localhost:8098/__log'                         # request log as JSON lines
 //
 // Every request is logged (range asked, bytes sent, duration) so the spike can
@@ -18,7 +18,7 @@ if (!dir) {
   process.exit(1);
 }
 
-const net = { kbps: 0, latency: 0 };
+const net = { kbps: 0, latency: 0, cut: 0 };
 const log = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -29,6 +29,11 @@ async function send(res, file, start, end) {
   let sent = 0;
   for await (const chunk of stream) {
     if (res.destroyed) break;
+    // A lost connection: drop the socket after `cut` bytes.
+    if (net.cut > 0 && sent >= net.cut) {
+      res.destroy();
+      break;
+    }
     if (net.kbps > 0) {
       // Pace in ~50 ms slices so the client sees a steady trickle.
       const bytesPerSlice = Math.max(256, Math.floor((net.kbps * 1000) / 8 / 20));
@@ -52,6 +57,7 @@ createServer(async (req, res) => {
   if (url.pathname === '/__net') {
     if (url.searchParams.has('kbps')) net.kbps = Number(url.searchParams.get('kbps'));
     if (url.searchParams.has('latency')) net.latency = Number(url.searchParams.get('latency'));
+    if (url.searchParams.has('cut')) net.cut = Number(url.searchParams.get('cut'));
     if (url.searchParams.has('clear')) log.length = 0;
     res.end(JSON.stringify(net) + '\n');
     return;

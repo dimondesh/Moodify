@@ -10,8 +10,11 @@
  *   restarts, otherwise playNext (single-flight in the store);
  * - listen recorded by the shared listenTracker, same endpoint/context as the web;
  * - a missing file stops with "track unavailable", Play retries it.
- * Mobile only: the next track is fetched and opened on the standby deck 30 s
- * before the end (gapless start), crossfade (phase 7a, transitions.ts), Now
+ * A skip never waits: the store switches first (its platform flag
+ * `switchBeforeData`), the old track goes silent at once and the new one opens
+ * in the background; no fade on a manual skip, with the crossfade on either.
+ * Mobile only: the next track is fetched and opened on the standby deck soon
+ * after the current one starts (gapless start, instant skip), crossfade (phase 7a, transitions.ts), Now
  * Playing + remote commands, audio interruptions and "headphones unplugged →
  * pause".
  *
@@ -24,8 +27,7 @@
  * pending transition; the source reconciler then loads the new song with a
  * crossfade instead of a cut, so the store, Now Playing and the listen counter
  * switch to the new song as it fades in. The old song's tail still counts
- * toward its listen. A manual skip while playing fades for SKIP_FADE_SEC
- * (crossfade on) or SKIP_DECLICK_SEC (off).
+ * toward its listen.
  *
  * AutoMix (phase 7b, automix.ts): once the next track is preloaded, both
  * tracks' analyses are fetched and a plan made. With one, the track is
@@ -38,7 +40,7 @@
  */
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
 import { createListenTracker } from '@moodify/shared/lib/listenTracker';
-import { peekNextSong, peekPreviousSong } from '@moodify/shared/player/peekNextSong';
+import { peekNextSong, peekPreviousSong, peekUpcoming } from '@moodify/shared/player/peekNextSong';
 import type { PlaybackContext, PlayerStore } from '@moodify/shared/player/playerStore';
 import type { Song } from '@moodify/shared/types';
 import { queryKeys } from '@moodify/shared/queryKeys';
@@ -54,8 +56,9 @@ import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { hideNowPlaying, showNowPlaying } from './nowPlaying';
-import { crossfadeStart, planTrackTransition, SKIP_DECLICK_SEC, SKIP_FADE_SEC, STEM_FADE_SEC } from './transitions';
+import { crossfadeStart, planTrackTransition, STEM_FADE_SEC } from './transitions';
 import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
+import { usePlaybackStatus } from './usePlaybackStatus';
 import { usePlayerStore } from './usePlayerStore';
 
 const POSITION_SYNC_MS = 500;
@@ -66,6 +69,18 @@ const POSITION_SYNC_MS = 500;
  * it). Not at once: rapid skipping would open files nobody hears.
  */
 const PRELOAD_AFTER_START_SEC = 2;
+/**
+ * On a slow network the current track's download goes first: the next one
+ * opens once this much of it is ahead, or near the end at the latest.
+ */
+const PRELOAD_BUFFER_SEC = 20;
+const PRELOAD_LATEST_SEC = 30;
+/** A preload that failed is tried again after this. */
+const PRELOAD_RETRY_MS = 5000;
+/** Song data (file URLs) fetched ahead for this many next songs: fast skipping needs no request. */
+const PREPARE_AHEAD = 3;
+/** Loading shorter than this shows no spinner. */
+const WAITING_AFTER_MS = 350;
 const STALL_NEAR_END_SEC = 2;
 const STALL_TIMEOUT_MS = 1500;
 /** Schedule the fade's start with a timer once it is this close (the tick is 500 ms). */
@@ -130,6 +145,10 @@ export function startPlayerController(): () => void {
   /** Bumped on every new source: stale async work (opens, probes, retries) checks it. */
   let loadGen = 0;
   let loadPending = false;
+  /** The load (loadGen) whose source has opened / whose failure was handled. */
+  let openedGen = -1;
+  let failedGen = -1;
+  let openStartedAt = 0;
   /** A seek made while the new source was still opening: applied by the open. */
   let pendingSeek: number | null = null;
   /** i18n key of why the current track can't play; Play re-shows it or retries. */
@@ -221,7 +240,8 @@ export function startPlayerController(): () => void {
       position: snap.source ? snap.position : s.currentTime,
       // AutoMix: the track ends (for the listener) where the blend starts.
       duration: automixFor(s.currentSong._id)?.plan.exitAt ?? (snap.duration || s.duration),
-      rate: rate(),
+      // The elapsed time runs only once there is sound.
+      rate: snap.state === 'loading' || !snap.source ? 0 : rate(),
       instrumentalLabel: i18n.t('player.instrumental'),
     });
   };
@@ -267,22 +287,66 @@ export function startPlayerController(): () => void {
       stopWith(UNAVAILABLE);
       return;
     }
-    const t0 = Date.now();
-    const ok = engine.load(source, { startAt, autoplay: get().isPlaying, transition, follow });
+    openedGen = -1;
+    failedGen = -1;
+    openStartedAt = Date.now();
     log(
-      `open ${ok ? 'ok' : 'FAILED'} ${Date.now() - t0}ms preloaded=${wasPreloaded} local=${local} at=${startAt.toFixed(1)}` +
+      `open preloaded=${wasPreloaded} local=${local} at=${startAt.toFixed(1)}` +
         (transition.kind === 'crossfade' ? ` crossfade=${transition.duration.toFixed(2)}s` : ''),
     );
-    if (!ok) {
+    // Returns at once; onEngineChange() sees it opened or failed.
+    engine.load(source, { startAt, autoplay: get().isPlaying, transition, follow });
+    onEngineChange();
+    refreshNowPlaying();
+  };
+
+  /** The engine's state changed: the current load opened, failed, or the stream was lost. */
+  const onEngineChange = () => {
+    updateWaiting();
+    if (!loaded.url || loadPending) return;
+    const snap = engine.snapshot();
+    if (snap.state === 'error') {
+      if (failedGen === loadGen) return;
+      failedGen = loadGen;
+      const { url } = loaded;
+      log(`open FAILED ${Date.now() - openStartedAt}ms ${snap.error}`);
       // A broken download: drop the file, the retry streams the URL.
-      if (local) forgetFile(url);
-      handleOpenFailure(url, gen);
+      if (localPath(url)) forgetFile(url);
+      handleOpenFailure(url, loadGen);
       return;
     }
+    if (openedGen === loadGen || snap.source !== sourceFor(loaded.url)) return;
+    if (snap.state !== 'ready' && snap.state !== 'playing' && snap.state !== 'paused') return;
+    openedGen = loadGen;
+    log(`open ok ${Date.now() - openStartedAt}ms`);
     retry = { attempts: 0, firstFailAt: 0, reachableRetried: false };
     applyDuration();
     // The next pair's plan now, not on the next tick: the duration settles at once.
     maybePlanAutoMix();
+  };
+
+  // --- "Waiting for the network" for the play buttons ---
+  let waitingTimer: ReturnType<typeof setTimeout> | null = null;
+  const updateWaiting = () => {
+    const s = get();
+    const snap = engine.snapshot();
+    const waiting =
+      Boolean(s.currentSong) &&
+      s.isPlaying &&
+      !stopReason &&
+      (!loaded.url || loadPending || snap.state === 'loading' || snap.state === 'error' ||
+        (snap.state === 'playing' && snap.buffering));
+    if (!waiting) {
+      if (waitingTimer) clearTimeout(waitingTimer);
+      waitingTimer = null;
+      if (usePlaybackStatus.getState().waiting) usePlaybackStatus.setState({ waiting: false });
+      return;
+    }
+    if (waitingTimer || usePlaybackStatus.getState().waiting) return;
+    waitingTimer = setTimeout(() => {
+      waitingTimer = null;
+      usePlaybackStatus.setState({ waiting: true });
+    }, WAITING_AFTER_MS);
   };
 
   /** Store duration: the file's, or up to the exit point with an AutoMix plan. */
@@ -392,6 +456,8 @@ export function startPlayerController(): () => void {
       automix = null;
       automixKey = null;
       glidedFor = null;
+      // The seek bar must not keep the old track's length while this one opens.
+      if (song?.duration) s.setDuration(song.duration);
       const pending = pendingTransition;
       pendingTransition = null;
       if (songId && pending?.songId === songId) {
@@ -401,13 +467,6 @@ export function startPlayerController(): () => void {
             : { kind: 'crossfade', duration: pending.fadeSec };
         outgoingListen = { ...pending.from, tracker: listenTracker };
         listenTracker = createListenTracker();
-      } else if (songId && engine.snapshot().state === 'playing') {
-        // Skip, previous or another song picked while playing: never a hard
-        // cut (that clicks twice), a short overlap of the two decks instead.
-        transition = {
-          kind: 'crossfade',
-          duration: crossfadeSec() > 0 ? SKIP_FADE_SEC : SKIP_DECLICK_SEC,
-        };
       }
     }
     let url = playbackUrl(get());
@@ -430,11 +489,15 @@ export function startPlayerController(): () => void {
       if (loaded.url) {
         loadGen++;
         loadPending = false;
+        stopReason = null;
         resetRetry();
         engine.stop();
       }
       loaded = { songId, url: null };
-      if (!songId) hideNowPlaying();
+      updateWaiting();
+      // The lock screen follows the skip right away too.
+      if (songId) refreshNowPlaying();
+      else hideNowPlaying();
       return;
     }
     if (!songChanged && loaded.url === url) return;
@@ -457,7 +520,7 @@ export function startPlayerController(): () => void {
     resetRetry();
     const gen = ++loadGen;
     loadPending = true;
-    // Opening blocks the JS thread: let the new title render first.
+    // Let the new title render first.
     setTimeout(() => openSource(url, resumeAt, gen, transition, follow), 0);
   };
 
@@ -615,7 +678,7 @@ export function startPlayerController(): () => void {
       return;
     }
     const next = peekNextSong(s);
-    if (next?._id !== nextId) {
+    if (next?._id !== nextId || engine.preloadedSource !== nextSource(s)) {
       // The queue changed meanwhile: plan again on the next tick.
       crossfadeFor = null;
       return;
@@ -653,6 +716,8 @@ export function startPlayerController(): () => void {
     const s = get();
     const song = s.currentSong;
     if (!song || !s.isPlaying || crossfadeFor === song._id || engine.transitioning) return;
+    // Only into a track that is open: on a slow network this one plays on meanwhile.
+    if (!engine.preloadedSource || engine.preloadedSource !== nextSource(s)) return;
     const start = plannedCrossfade(s, song, position, duration);
     if (!start || start.inSec > CROSSFADE_SCHEDULE_AHEAD_SEC) return;
     const { next } = start;
@@ -663,6 +728,9 @@ export function startPlayerController(): () => void {
       beginCrossfade(song._id, next._id, start.fadeSec);
     }, start.inSec * 1000);
   };
+
+  /** Song id whose upcoming songs' data was already requested. */
+  let upcomingPreparedFor: string | null = null;
 
   // --- Preload: fetch the next song's data and open it on the standby deck ---
   const maybePreload = (position: number, duration: number) => {
@@ -675,10 +743,22 @@ export function startPlayerController(): () => void {
     // Repeat one: a second copy of the same file, for a gapless loop.
     if (s.repeatMode === 'one') {
       preparedFor = song._id;
-      if (loaded.url && loaded.songId === song._id) engine.preload(sourceFor(loaded.url));
+      if (loaded.url && loaded.songId === song._id && !engine.preload(sourceFor(loaded.url))) {
+        preparedFor = null;
+        return;
+      }
       log('preload: repeat one');
       return;
     }
+    // Small requests, so fast skipping finds the file URLs ready.
+    if (upcomingPreparedFor !== song._id) {
+      upcomingPreparedFor = song._id;
+      for (const ahead of peekUpcoming(s, PREPARE_AHEAD)) {
+        if (!ahead.audioUrl) void get().prepareSong(ahead._id);
+      }
+    }
+    const left = duration - position;
+    if (left > PRELOAD_LATEST_SEC && engine.bufferedAhead < Math.min(PRELOAD_BUFFER_SEC, left)) return;
     // "Previous" needs data only (it opens on the active deck).
     if (previousPreparedFor !== song._id) {
       previousPreparedFor = song._id;
@@ -707,9 +787,7 @@ export function startPlayerController(): () => void {
       const stem = now.instrumentalMode ? usableStem(candidate.instrumentalAudioUrl) : null;
       const url = stem ?? candidate.audioUrl;
       if (!url || (isOffline() && !localPath(url))) return;
-      const t0 = Date.now();
-      engine.preload(sourceFor(url));
-      log(`preloaded ${candidate._id} in ${Date.now() - t0}ms`);
+      if (!engine.preload(sourceFor(url))) preparedFor = null;
     })();
   };
 
@@ -904,14 +982,17 @@ export function startPlayerController(): () => void {
   }, POSITION_SYNC_MS);
 
   const offEnded = engine.on('ended', handleTrackEnd);
-  let lostHandledGen = -1;
-  const offChange = engine.on('change', () => {
-    const snap = engine.snapshot();
-    // The deck gave up reconnecting mid-track: same path as a failed open.
-    if (snap.state === 'error' && loaded.url && !loadPending && lostHandledGen !== loadGen) {
-      lostHandledGen = loadGen;
-      handleOpenFailure(loaded.url, loadGen);
-    }
+  const offChange = engine.on('change', onEngineChange);
+  let preloadRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  const offPreloadFailed = engine.on('preloadFailed', () => {
+    if (preloadRetryTimer) clearTimeout(preloadRetryTimer);
+    preloadRetryTimer = setTimeout(() => {
+      preparedFor = null;
+    }, PRELOAD_RETRY_MS);
+  });
+  // The old file plays on; the probe decides whether to retry the new one.
+  const offFollowFailed = engine.on('followFailed', () => {
+    if (loaded.url) handleOpenFailure(loaded.url, loadGen);
   });
 
   const unsubPlayer = usePlayerStore.subscribe((s, prev) => {
@@ -924,7 +1005,10 @@ export function startPlayerController(): () => void {
     ) {
       reconcileSource();
     }
-    if (s.isPlaying !== prev.isPlaying) reconcilePlaying();
+    if (s.isPlaying !== prev.isPlaying) {
+      reconcilePlaying();
+      updateWaiting();
+    }
     if (s.seekVersion !== prev.seekVersion) reconcileSeek();
     if (s.masterVolume !== prev.masterVolume) engine.setVolume(s.masterVolume / 100);
     if (s.currentTime !== prev.currentTime || s.isPlaying !== prev.isPlaying) maybeRecordListen();
@@ -1063,8 +1147,12 @@ export function startPlayerController(): () => void {
     cancelRetry();
     cancelCrossfadeTimer();
     cancelAutomixTimer();
+    if (waitingTimer) clearTimeout(waitingTimer);
+    if (preloadRetryTimer) clearTimeout(preloadRetryTimer);
     offEnded();
     offChange();
+    offPreloadFailed();
+    offFollowFailed();
     unsubPlayer();
     unsubSettings();
     unsubAuth();

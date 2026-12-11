@@ -8,6 +8,9 @@
  * - an unreachable URL opens "successfully" with duration 0 → treated as error;
  * - a dropped connection reads as end of stream → reopen and seek back;
  * - seekToTime applies a moment later → report the target meanwhile.
+ * A remote source opens on a native thread (prepareFileSource, our patch): the
+ * deck is `loading` meanwhile and takes play / pause / seek as wishes that
+ * apply once it is open, so nothing here ever waits for the network.
  * Moved from src/dev/spike/SpikeEngine.ts.
  */
 import { AudioContext, AudioNode, BiquadFilterNode, GainNode } from 'react-native-audio-api';
@@ -32,6 +35,13 @@ const MID_HZ = 1000;
 const MID_Q = 0.8;
 const HIGH_SHELF_HZ = 4000;
 
+/** A source being opened off the JS thread; `status`: 0 opening, 1 ready, 2 failed. */
+type PreparedSource = { readonly status: number; readonly error: string; cancel: () => void };
+/** How often an opening source is checked. */
+const OPEN_POLL_MS = 16;
+/** A connection that keeps failing mid-track is retried this long. */
+const RECOVER_WINDOW_MS = 60_000;
+
 type RawFileSource = {
   start: (when?: number) => void;
   pause: () => void;
@@ -42,6 +52,10 @@ type RawFileSource = {
   volume?: number;
   readonly currentTime: number;
   readonly duration: number;
+  /** Our patch: seconds read ahead of the decoder, negative = all of it. */
+  readonly bufferedSeconds?: number;
+  /** Our patch: stop decoding and downloading now, not at the next GC. */
+  release?: () => void;
   onended: string;
   onbufferingstatechanged: string;
 };
@@ -53,7 +67,10 @@ type RawContext = {
     preservesPitch?: boolean;
     volume?: number;
     loop?: boolean;
+    prepared?: PreparedSource;
   }) => RawFileSource | null;
+  /** Our patch; missing in a build without it (the open then blocks, as upstream). */
+  prepareFileSource?: (options: { source: string }) => PreparedSource;
 };
 
 type RawEmitter = {
@@ -92,7 +109,7 @@ export class Deck {
   state: DeckState = 'empty';
   buffering = false;
   error: string | null = null;
-  /** ms spent inside createFileSource (it opens the stream synchronously). */
+  /** ms from load() until the source was open. */
   openMs = 0;
   url: string | null = null;
 
@@ -113,7 +130,12 @@ export class Deck {
   private seekAt = 0;
   private sampler: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private recoverDeadline = 0;
+  private opening: { prepared: PreparedSource; timer: ReturnType<typeof setInterval> } | null = null;
+  /** While loading: play as soon as it is open, from `startPos`. */
+  private wantPlay = false;
+  private startPos = 0;
+  /** Reopening after a lost connection: failures are retried, not reported. */
+  private recovering: { pos: number; attempt: number; deadline: number } | null = null;
   /**
    * For a plain remote file a dropped connection reads as end of stream (the
    * library passes no `reconnect` option to FFmpeg). When on, an `ended` that
@@ -241,14 +263,34 @@ export class Deck {
     this.label = label;
     this.url = label ?? (typeof source === 'string' ? source : `memory:${source.byteLength}`);
     this.state = 'loading';
-    this.onChange();
     const t0 = Date.now();
+    const raw = this.ctx.context as unknown as RawContext;
+    if (typeof source === 'string' && /^https?:/.test(source) && raw.prepareFileSource) {
+      const prepared = raw.prepareFileSource({ source });
+      const timer = setInterval(() => {
+        if (this.opening?.prepared !== prepared || prepared.status === 0) return;
+        clearInterval(timer);
+        this.opening = null;
+        this.attach(source, t0, prepared);
+      }, OPEN_POLL_MS);
+      this.opening = { prepared, timer };
+      this.onChange();
+      return;
+    }
+    this.onChange();
+    this.attach(source, t0);
+  }
+
+  /** The source is open (or opens here, blocking: local files): build the node. */
+  private attach(source: string | ArrayBuffer, t0: number, prepared?: PreparedSource) {
     try {
+      if (prepared && prepared.status !== 1) throw new Error(prepared.error || 'open failed');
       const raw = (this.ctx.context as unknown as RawContext).createFileSource({
         source,
         playbackRate: this.rate,
         preservesPitch: this.preservesPitch,
         volume: 1,
+        ...(prepared ? { prepared } : null),
       });
       this.openMs = Date.now() - t0;
       if (!raw) throw new Error('createFileSource returned null (FFmpeg disabled?)');
@@ -277,38 +319,74 @@ export class Deck {
         this.buffering = Boolean(e.value);
         this.onChange();
       });
-      this.state = 'ready';
     } catch (e) {
       this.openMs = Date.now() - t0;
+      const error = e instanceof Error ? e.message : String(e);
+      if (this.retryRecovery(error)) return;
       this.state = 'error';
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = error;
+      this.onChange();
+      return;
     }
-    this.onChange();
+    if (this.recovering) {
+      this.reconnects++;
+      console.log(
+        `[audio] deck ${this.name}: reconnected at ${this.recovering.pos.toFixed(1)}s (attempt ${this.recovering.attempt + 1})`,
+      );
+      this.recovering = null;
+    }
+    const { startPos, wantPlay } = this;
+    this.startPos = 0;
+    this.wantPlay = false;
+    this.state = 'ready';
+    this.buffering = false;
+    if (startPos > 0) this.seek(startPos);
+    else this.onChange();
+    // The listener may have reused the deck.
+    if (wantPlay && (this.state as DeckState) === 'ready' && this.raw) this.play();
   }
 
   /**
    * After END_OF_STREAM the 1.0.2 node ignores seekToTime and fires `ended`
    * again right after start(), so a finished deck is reopened instead.
    */
-  private reopenIfEnded(): boolean {
-    if (this.state !== 'ended' || this.source === null) return true;
+  private reopenIfEnded() {
+    if (this.state !== 'ended' || this.source === null) return;
     this.lastPos = 0;
     this.open(this.source, this.label);
-    return (this.state as DeckState) === 'ready';
+  }
+
+  /** Opening, and it will play as soon as it can. */
+  get starting(): boolean {
+    return this.state === 'loading' && this.wantPlay;
+  }
+
+  /** Seconds downloaded past the position; Infinity once the rest is here (or it is a file). */
+  get bufferedAhead(): number {
+    const s = this.raw?.bufferedSeconds;
+    if (s === undefined) return this.raw ? Infinity : 0;
+    return s < 0 ? Infinity : s;
   }
 
   /** `when`: context time to start at (sample-accurate gapless start), default now. */
   play(when?: number) {
-    if (!this.raw) return;
     // Like <audio>: play after the end starts the track over.
-    if (!this.reopenIfEnded()) return;
+    this.reopenIfEnded();
+    if (this.state === 'loading') {
+      this.wantPlay = true;
+      // Silence keeps the audio session (and the app in the background) alive.
+      void this.ctx.resume().catch(() => {});
+      this.onChange();
+      return;
+    }
+    if (!this.raw) return;
     void this.ctx.resume().catch(() => {});
     this.raw.start(Math.max(when ?? 0, this.ctx.currentTime));
     this.state = 'playing';
     if (!this.sampler) {
       this.sampler = setInterval(() => {
         if (this.raw && this.state === 'playing') {
-          const p = this.raw.currentTime;
+          const p = this.position;
           if (p < this.duration - 0.05) this.lastPos = p;
         }
       }, 250);
@@ -326,38 +404,53 @@ export class Deck {
   }
 
   /** Reopen the URL and seek to `pos`, retrying with backoff for up to 60 s. */
-  private recover(pos: number, attempt = 0) {
-    if (attempt === 0) this.recoverDeadline = Date.now() + 60_000;
-    this.buffering = true;
-    this.onChange();
+  private recover(
+    pos: number,
+    attempt = 0,
+    deadline = Date.now() + RECOVER_WINDOW_MS,
+    play = true,
+  ) {
     const source = this.source;
-    const label = this.label;
     if (typeof source !== 'string') return;
-    this.open(source, label);
-    if (this.state === 'ready') {
-      this.seek(pos);
-      this.play();
-      this.reconnects++;
-      this.lastPos = pos;
-      console.log(`[audio] deck ${this.name}: reconnected at ${pos.toFixed(1)}s (attempt ${attempt + 1})`);
-      return;
+    this.lastPos = pos;
+    this.open(source, this.label);
+    // open() starts clean: the wishes of this reopen go in after it.
+    this.recovering = { pos, attempt, deadline };
+    this.buffering = true;
+    this.startPos = pos;
+    this.wantPlay = play;
+    this.onChange();
+  }
+
+  /** A reopen after a lost connection failed: try again later. False: give up. */
+  private retryRecovery(error: string): boolean {
+    const r = this.recovering;
+    if (!r) return false;
+    if (Date.now() > r.deadline) {
+      this.recovering = null;
+      this.error = error = `stream lost at ${r.pos.toFixed(1)}s: ${error}`;
+      return false;
     }
-    if (Date.now() > this.recoverDeadline) {
-      this.state = 'error';
-      this.error = `stream lost at ${pos.toFixed(1)}s: ${this.error}`;
-      this.onChange();
-      return;
-    }
-    const delay = Math.min(8000, 500 * 2 ** attempt);
-    this.retryTimer = setTimeout(() => this.recover(pos, attempt + 1), delay);
+    // Still `loading`: a play, pause or seek meanwhile is kept for the next try.
+    this.retryTimer = setTimeout(
+      () => this.recover(this.startPos, r.attempt + 1, r.deadline, this.wantPlay),
+      Math.min(8000, 500 * 2 ** r.attempt),
+    );
+    return true;
   }
 
   private cancelRecovery() {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
+    this.recovering = null;
   }
 
   pause() {
+    if (this.state === 'loading') {
+      this.wantPlay = false;
+      this.onChange();
+      return;
+    }
     if (!this.raw || this.state !== 'playing') return;
     this.raw.pause();
     this.state = 'paused';
@@ -365,10 +458,18 @@ export class Deck {
   }
 
   seek(seconds: number) {
-    if (!this.raw || !this.reopenIfEnded()) return;
+    this.reopenIfEnded();
+    if (this.state === 'loading') {
+      this.startPos = Math.max(0, seconds);
+      this.onChange();
+      return;
+    }
+    if (!this.raw) return;
     const target = Math.max(0, Math.min(seconds, this.duration));
     this.raw.seekToTime(target);
     this.seekTarget = target;
+    // A connection lost from here on resumes from the target.
+    this.lastPos = target;
     this.seekAt = Date.now();
     this.onChange();
   }
@@ -397,12 +498,15 @@ export class Deck {
   }
 
   get position(): number {
+    if (this.state === 'loading') return this.startPos;
     const p = this.raw?.currentTime ?? 0;
     if (this.seekTarget === null) return p;
     // Done once the decoder reports the target. While paused the seek may only
     // apply on play, so the 3 s safety timeout runs only during playback.
     const landed = Math.abs(p - this.seekTarget) < 0.75;
-    const timedOut = this.state === 'playing' && Date.now() - this.seekAt > 3000;
+    // Buffering: the target's data is still on its way.
+    const timedOut =
+      this.state === 'playing' && !this.buffering && Date.now() - this.seekAt > 3000;
     if (landed || timedOut) {
       this.seekTarget = null;
       return p;
@@ -416,6 +520,13 @@ export class Deck {
 
   unload() {
     this.cancelRecovery();
+    if (this.opening) {
+      clearInterval(this.opening.timer);
+      this.opening.prepared.cancel();
+      this.opening = null;
+    }
+    this.wantPlay = false;
+    this.startPos = 0;
     if (this.sampler) clearInterval(this.sampler);
     this.sampler = null;
     for (const s of this.subs) emitter().removeAudioEventListener(s.name, s.id);
@@ -425,6 +536,7 @@ export class Deck {
         this.raw.pause();
         this.raw.onended = '0';
         this.raw.onbufferingstatechanged = '0';
+        this.raw.release?.();
       } catch {}
     }
     this.wrapper?.disconnect();

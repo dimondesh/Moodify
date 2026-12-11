@@ -65,6 +65,12 @@ export interface PlayerPlatform {
   /** Playback is about to start / stop (web: iOS silent-audio keepalive). */
   onPlaybackIntent: (playing: boolean) => void;
   defaultMasterVolume: number;
+  /**
+   * Mobile: switch to a track right away, even before its audioUrl/lyrics are
+   * here, and fetch them after. The player then waits for audioUrl. Omitted
+   * (web): the switch waits for the request, as <audio> needs the source.
+   */
+  switchBeforeData?: boolean;
 }
 
 /** Lyrics are large; persisting them blocks the main thread on every store write. */
@@ -356,6 +362,18 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         }
       };
 
+      // One request per song at a time (ahead-of-time data and a skip to it).
+      const songRequests = new Map<string, Promise<Song>>();
+      const fetchSongData = (songId: string): Promise<Song> => {
+        const running = songRequests.get(songId);
+        if (running) return running;
+        const request = platform.api
+          .fetchSongById(songId)
+          .finally(() => songRequests.delete(songId));
+        songRequests.set(songId, request);
+        return request;
+      };
+
       // Умная функция подгрузки недостающих данных трека (audio, Canvas, Lyrics)
       const ensureSongData = async (
         song: Song,
@@ -383,7 +401,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
 
         if (!silent) set({ isFetchingLyrics: true });
         try {
-          const fullData = await platform.api.fetchSongById(songId);
+          const fullData = await fetchSongData(songId);
 
           const completeSong = {
             ...song,
@@ -425,16 +443,59 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         }
       };
 
+      const isComplete = (song: Song) =>
+        Boolean(song.audioUrl) && song.lyrics !== undefined;
+
+      /**
+       * switchBeforeData applies to this song. Not while the instrumental is on
+       * and it isn't known yet whether the song has one: the switch decides it.
+       */
+      const canSwitchAtOnce = (song: Song) =>
+        Boolean(platform.switchBeforeData) &&
+        !platform.isOffline() &&
+        !(get().instrumentalMode && song.instrumentalAudioUrl === undefined);
+
+      /** The song to switch to: with its data, or as it is when that can follow. */
+      const songForSwitch = async (song: Song): Promise<Song | null> =>
+        canSwitchAtOnce(song) ? song : ensureSongData(song);
+
+      const isSwitchable = (song: Song | null): song is Song =>
+        Boolean(song && (song.audioUrl || canSwitchAtOnce(song)));
+
+      /** After every switch: the rest of the song's data, then its album title. */
+      const completeAfterSwitch = async (song: Song) => {
+        if (isComplete(song) || !platform.switchBeforeData) {
+          void enrichSongWithAlbumTitleIfNeeded(song);
+          return;
+        }
+        const full = await ensureSongData(song, { silent: true });
+        const current = get().currentSong;
+        if (current?._id !== song._id) return;
+        const audioUrl = current.audioUrl || full?.audioUrl;
+        if (!audioUrl) {
+          platform.notifyError("Cannot start playback: missing audio file");
+          platform.onPlaybackIntent(false);
+          set({ isPlaying: false });
+          return;
+        }
+        if (!full) return;
+        // The URL that already plays stays: another one would restart the track.
+        const merged = { ...full, audioUrl };
+        set({ currentSong: merged });
+        void enrichSongWithAlbumTitleIfNeeded(merged);
+      };
+
       const resolveSongForPlayback = async (
         songId: string,
         localPool: Song[],
         queue: Song[],
+        load: (song: Song) => Promise<Song | null> = ensureSongData,
       ): Promise<Song | null> => {
         const cached =
           queue.find((s) => s._id === songId) ??
           localPool.find((s) => s._id === songId);
         if (cached) {
-          return ensureSongData(cached);
+          return load(cached);
         }
         try {
           const fetched = await platform.api.fetchSongById(songId);
@@ -1010,9 +1071,10 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               startId,
               songs,
               smartTracks,
+              songForSwitch,
             );
 
-            if (!fullSong || !fullSong.audioUrl) {
+            if (!isSwitchable(fullSong)) {
               platform.notifyError("Cannot start playback: missing audio file");
               return;
             }
@@ -1045,7 +1107,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               autoplaySourceContext: null,
             });
 
-            enrichSongWithAlbumTitleIfNeeded(fullSong);
+            void completeAfterSwitch(fullSong);
             return;
           }
 
@@ -1071,9 +1133,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           }
 
           const songToPlay = queueSongs[targetIndexInQueue];
-          const fullSong = await ensureSongData(songToPlay);
+          const fullSong = await songForSwitch(songToPlay);
 
-          if (!fullSong || !fullSong.audioUrl) {
+          if (!isSwitchable(fullSong)) {
             console.error(
               "Cannot start playback: missing audio file",
               fullSong,
@@ -1108,7 +1170,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             autoplaySourceContext: null,
           });
 
-          enrichSongWithAlbumTitleIfNeeded(fullSong);
+          void completeAfterSwitch(fullSong);
         },
 
         setAutoplayEnabled: (enabled) => set({ autoplayEnabled: enabled }),
@@ -1135,9 +1197,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           }
 
           const prevId = get().currentSong?._id;
-          const fullSong = await ensureSongData(song);
+          const fullSong = await songForSwitch(song);
 
-          if (!fullSong || !fullSong.audioUrl) {
+          if (!isSwitchable(fullSong)) {
             console.error(
               "Song has no audioUrl, cannot start playback:",
               fullSong,
@@ -1211,7 +1273,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             };
           });
 
-          enrichSongWithAlbumTitleIfNeeded(fullSong);
+          void completeAfterSwitch(fullSong);
 
           const afterState = get();
           if (
@@ -1312,6 +1374,11 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           platform.unlockAudio();
 
           if (willPlay && state.currentSong && !state.currentSong.audioUrl) {
+            if (canSwitchAtOnce(state.currentSong)) {
+              set({ isPlaying: true });
+              void completeAfterSwitch(state.currentSong);
+              return;
+            }
             void get()
               .hydrateCurrentSong()
               .then(() => {
@@ -1607,9 +1674,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
 
           if (userQueue.length > 0) {
             const [nextSong, ...remainingUserQueue] = userQueue;
-            const fullNextSong = await ensureSongData(nextSong);
+            const fullNextSong = await songForSwitch(nextSong);
 
-            if (!fullNextSong || !fullNextSong.audioUrl) {
+            if (!isSwitchable(fullNextSong)) {
               platform.notifyError("Cannot load audio for next song");
               set({ userQueue: remainingUserQueue });
               return;
@@ -1628,7 +1695,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               ),
               isInstrumentalLoading: false,
             });
-            enrichSongWithAlbumTitleIfNeeded(fullNextSong);
+            void completeAfterSwitch(fullNextSong);
             return;
           }
 
@@ -1662,8 +1729,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
                   nextId,
                   state.queue,
                   state.queue,
+                  songForSwitch,
                 );
-                if (fullNextSong?.audioUrl) {
+                if (isSwitchable(fullNextSong)) {
                   resolvedPtr = ptr;
                   break;
                 }
@@ -1713,7 +1781,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               ),
               isInstrumentalLoading: false,
             });
-            enrichSongWithAlbumTitleIfNeeded(fullNextSong);
+            void completeAfterSwitch(fullNextSong);
             return;
           }
 
@@ -1804,9 +1872,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           }
 
           const nextSong = queue[nextIndex];
-          const fullNextSong = await ensureSongData(nextSong);
+          const fullNextSong = await songForSwitch(nextSong);
 
-          if (!fullNextSong || !fullNextSong.audioUrl) {
+          if (!isSwitchable(fullNextSong)) {
             platform.notifyError("Cannot load audio for next song");
             return;
           }
@@ -1827,7 +1895,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             isInstrumentalLoading: false,
           });
 
-          enrichSongWithAlbumTitleIfNeeded(fullNextSong);
+          void completeAfterSwitch(fullNextSong);
 
           const afterState = get();
           if (
@@ -1884,8 +1952,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
                   prevId,
                   queue,
                   queue,
+                  songForSwitch,
                 );
-                if (fullPrevSong?.audioUrl) {
+                if (isSwitchable(fullPrevSong)) {
                   resolvedPtr = ptr;
                   break;
                 }
@@ -1921,7 +1990,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
               ),
               isInstrumentalLoading: false,
             });
-            enrichSongWithAlbumTitleIfNeeded(fullPrevSong);
+            void completeAfterSwitch(fullPrevSong);
             return;
           }
 
@@ -1976,9 +2045,9 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           }
 
           const prevSong = queue[prevIndex];
-          const fullPrevSong = await ensureSongData(prevSong);
+          const fullPrevSong = await songForSwitch(prevSong);
 
-          if (!fullPrevSong || !fullPrevSong.audioUrl) {
+          if (!isSwitchable(fullPrevSong)) {
             platform.notifyError("Cannot load audio for previous song");
             return;
           }
@@ -1998,7 +2067,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             isInstrumentalLoading: false,
           });
 
-          enrichSongWithAlbumTitleIfNeeded(fullPrevSong);
+          void completeAfterSwitch(fullPrevSong);
           }),
 
         setRepeatMode: (mode) => {

@@ -13,6 +13,8 @@ import type {
   OutgoingSnapshot,
 } from './types';
 
+/** A cut: the old track ramps to silence over this (a hard stop clicks). */
+const CUT_RAMP_SEC = 0.03;
 /** Ending a transition early (seek, new load, stop): ramp instead of a click. */
 const END_RAMP_SEC = 0.15;
 /**
@@ -58,6 +60,8 @@ const STATE: Record<DeckState, EngineState> = {
  *   deck B ─ gain B ─┘
  *
  * One deck plays; the other is the standby that preload() opens ahead of time.
+ * Remote sources open in the background (Deck): load() returns at once, the old
+ * track goes silent at once, and the new one sounds as soon as it is open.
  * `effects` (effects.ts): EQ, normalization, reverb, analyser. A crossfade
  * (phase 7a) makes the standby the active deck at once and runs equal-power
  * curves on both deck gains; the old deck becomes `fade.outgoing` until the
@@ -85,7 +89,12 @@ export class RNAudioEngine implements AudioEngine {
   private tailUnwire: ReturnType<typeof setTimeout> | null = null;
   private active = 0;
   private rate = 1;
+  /** Open on the standby deck, ready to take over. */
   private preloaded: string | null = null;
+  /** Still opening on the standby deck. */
+  private preloading: string | null = null;
+  /** Instrumental swap: crossfade to it in sync once it is open on the standby. */
+  private pendingFollow: { source: string; seconds: number } | null = null;
   /**
    * The preloaded deck scheduled to start on the audio clock: where the current
    * one ends (gapless), or at its exit point as an AutoMix blend (`mix`).
@@ -107,6 +116,8 @@ export class RNAudioEngine implements AudioEngine {
   private readonly listeners: Record<EngineEvent, Set<() => void>> = {
     ended: new Set(),
     change: new Set(),
+    preloadFailed: new Set(),
+    followFailed: new Set(),
   };
 
   constructor() {
@@ -185,9 +196,9 @@ export class RNAudioEngine implements AudioEngine {
     return this.ctx.currentTime;
   }
 
-  /** Also while an ended-early fade's old deck still ramps down: the standby isn't free yet. */
+  /** Also while an old deck still ramps down or an instrumental swap waits: the standby isn't free yet. */
   get transitioning(): boolean {
-    return this.fade !== null || this.releasing !== null;
+    return this.fade !== null || this.releasing !== null || this.pendingFollow !== null;
   }
 
   outgoing(): OutgoingSnapshot | null {
@@ -255,19 +266,31 @@ export class RNAudioEngine implements AudioEngine {
     this.setTone(this.current, 0, rampSec);
     this.startRateReturn();
     if (rampSec > 0 && outgoing.state === 'playing') {
-      this.setGain(outgoing, 0, rampSec);
-      // Until the ramp ends nothing may reuse this deck (preload, arm, fade).
-      this.releasing = {
-        deck: outgoing,
-        timer: setTimeout(() => {
-          this.releasing = null;
-          if (outgoing !== this.current) outgoing.unload();
-        }, rampSec * 1000 + 50),
-      };
+      this.release(outgoing, rampSec);
     } else {
       this.setGain(outgoing, 0);
       outgoing.unload();
     }
+  }
+
+  /** Ramp a deck to silence, then drop it. Until then nothing may reuse it (preload, arm, fade). */
+  private release(deck: Deck, rampSec: number) {
+    this.setGain(deck, 0, rampSec);
+    this.releasing = {
+      deck,
+      timer: setTimeout(() => {
+        this.releasing = null;
+        if (deck === this.current) return;
+        deck.unload();
+        this.updateRunning();
+      }, rampSec * 1000 + 50),
+    };
+  }
+
+  /** The standby deck has `source` open. */
+  private standbyReady(source: string): boolean {
+    const d = this.standby;
+    return this.preloaded === source && d.url === source && (d.state === 'ready' || d.state === 'paused');
   }
 
   /** A new load or stop needs the releasing deck now: drop it (it is nearly silent). */
@@ -283,9 +306,8 @@ export class RNAudioEngine implements AudioEngine {
   }
 
   /**
-   * Crossfade from the playing deck to `source` on the standby deck (the
-   * preloaded one, or opened now: the old deck keeps playing meanwhile).
-   * False when the standby can't open it; the caller then cuts.
+   * Crossfade from the playing deck to `source`, open on the standby deck.
+   * False when it isn't open; the caller then cuts.
    */
   private crossfadeTo(
     source: string,
@@ -294,22 +316,8 @@ export class RNAudioEngine implements AudioEngine {
     autoplay: boolean,
     follow = false,
   ): boolean {
+    if (!this.standbyReady(source)) return false;
     const incoming = this.standby;
-    if (
-      !(this.preloaded === source && incoming.url === source &&
-        (incoming.state === 'ready' || incoming.state === 'paused'))
-    ) {
-      incoming.unload();
-      this.setGain(incoming, 0);
-      this.applyRate(incoming);
-      incoming.load(source);
-      if (incoming.state !== 'ready') {
-        playerLog(`[audio] crossfade open failed: ${incoming.error}`);
-        incoming.unload();
-        this.preloaded = null;
-        return false;
-      }
-    }
     const outgoing = this.current;
     // Never longer than what the old track has left (a late open, a late
     // playNext): it would end mid-curve and cut off instead of fading out.
@@ -382,16 +390,23 @@ export class RNAudioEngine implements AudioEngine {
     return this.preloaded;
   }
 
-  private onDeckChange(index: number) {
+  /** Suspend the context when nothing plays. */
+  private updateRunning() {
     // iOS decides "playing" for Control Center by whether the app outputs
     // audio: a running context rendering silence keeps it at "playing" and the
     // next tap there sends pause again. Suspend when nothing plays; Deck.play
     // resumes the context.
-    const playing = this.decks.some((d) => d.state === 'playing');
+    // A deck about to play counts: with the context suspended iOS would freeze
+    // the app in the background before a slow track opens.
+    const playing = this.decks.some((d) => d.state === 'playing' || d.starting);
     this.effects.setRunning(playing);
     if (this.ctx.state === 'running' && !playing) {
       void this.ctx.suspend().catch(() => {});
     }
+  }
+
+  private onDeckChange(index: number) {
+    this.updateRunning();
     // The current track stalls or reconnects: its end moves, the armed start
     // would overlap it.
     // (The decoder also reports buffering as the stream runs out: not a stall.)
@@ -405,12 +420,92 @@ export class RNAudioEngine implements AudioEngine {
     ) {
       this.disarmGapless(`current ${cur.state}${cur.buffering ? ' buffering' : ''} at ${cur.position.toFixed(2)}`);
     }
-    if (index !== this.active) return;
+    if (index !== this.active) {
+      this.onStandbyChange();
+      return;
+    }
     if (this.current.state === 'ended' && !this.endedEmitted) {
       this.endedEmitted = true;
       this.emit('ended');
     }
     this.emit('change');
+  }
+
+  /** A source opening on the standby deck is open now, or failed. */
+  private onStandbyChange() {
+    const source = this.preloading;
+    const deck = this.standby;
+    if (!source || deck.url !== source || deck.state === 'loading') return;
+    this.preloading = null;
+    const follow = this.pendingFollow?.source === source ? this.pendingFollow : null;
+    if (follow) this.pendingFollow = null;
+    if (deck.state !== 'ready') {
+      playerLog(`[audio] ${follow ? 'swap' : 'preload'} failed: ${deck.error}`);
+      deck.unload();
+      this.emit(follow ? 'followFailed' : 'preloadFailed');
+      return;
+    }
+    this.preloaded = source;
+    if (!follow) return;
+    const cur = this.current;
+    if (cur.state === 'playing') this.crossfadeTo(source, follow.seconds, 0, true, true);
+    else this.cutTo(source, cur.position, cur.starting);
+  }
+
+  /** Instrumental swap: keep playing while `source` opens, then crossfade in sync. */
+  private followTo(source: string, seconds: number) {
+    this.endFade(0);
+    this.finishRelease();
+    if (this.standbyReady(source)) {
+      this.crossfadeTo(source, seconds, 0, true, true);
+      return;
+    }
+    this.pendingFollow = { source, seconds };
+    if (this.preloading === source) return;
+    this.dropPreload();
+    this.openStandby(source);
+  }
+
+  private openStandby(source: string) {
+    const deck = this.standby;
+    this.setGain(deck, 0);
+    this.applyRate(deck);
+    this.preloading = source;
+    deck.load(source);
+  }
+
+  /**
+   * The other deck takes over now: the old track goes silent at once, the new
+   * one plays right away when it is open (preloaded), else as soon as it is.
+   */
+  private cutTo(source: string, startAt: number, autoplay: boolean): boolean {
+    this.endFade(0);
+    this.finishRelease();
+    const previous = this.current;
+    const next = this.standby;
+    const usable =
+      this.standbyReady(source) ||
+      (this.preloading === source && next.url === source && next.state === 'loading');
+    if (!usable) this.dropPreload();
+    this.preloaded = null;
+    this.preloading = null;
+    this.active = 1 - this.active;
+    if (previous.state === 'playing') {
+      this.release(previous, CUT_RAMP_SEC);
+    } else {
+      this.setGain(previous, 0);
+      previous.unload();
+    }
+    this.setGain(next, 1);
+    this.applyRate(next);
+    this.lastSwitch = { armed: false, incomingPos: 0 };
+    if (!usable) next.load(source);
+    if (next.state === 'error') return false;
+    if (startAt > 0) next.seek(startAt);
+    if (autoplay) next.play();
+    else next.pause();
+    this.emit('change');
+    return true;
   }
 
   load(
@@ -419,6 +514,7 @@ export class RNAudioEngine implements AudioEngine {
   ): boolean {
     this.endedEmitted = false;
     this.stopRateReturn();
+    this.pendingFollow = null;
     if (this.armed?.mix && transition.kind !== 'automix' && this.ctx.currentTime < this.armed.when - 0.05) {
       // A skip before the blend begins: skip now, not at the exit point.
       this.disarmGapless('load before the blend');
@@ -469,46 +565,13 @@ export class RNAudioEngine implements AudioEngine {
     const fadeSec =
       transition.kind === 'crossfade' ? transition.duration : transition.kind === 'automix' ? 2 : 0;
     if (fadeSec > 0 && this.current.state === 'playing' && this.current.url !== source) {
-      // A transition still running: its outgoing deck is the standby we need.
-      this.endFade(0);
-      this.finishRelease();
-      if (this.crossfadeTo(source, fadeSec, startAt, autoplay, follow)) return true;
+      if (follow) {
+        this.followTo(source, fadeSec);
+        return true;
+      }
+      if (this.crossfadeTo(source, fadeSec, startAt, autoplay)) return true;
     }
-    this.endFade(0);
-    this.finishRelease();
-    const standby = this.standby;
-    if (
-      this.preloaded === source &&
-      standby.url === source &&
-      (standby.state === 'ready' || standby.state === 'paused')
-    ) {
-      // The preloaded deck takes over: no open on the JS thread, no gap.
-      const previous = this.current;
-      this.active = 1 - this.active;
-      this.preloaded = null;
-      this.setGain(standby, 1);
-      this.setGain(previous, 0);
-      previous.unload();
-      this.applyRate(standby);
-      if (startAt > 0) standby.seek(startAt);
-      if (autoplay) standby.play();
-      this.lastSwitch = { armed: false, incomingPos: 0 };
-      this.emit('change');
-      return true;
-    }
-
-    this.dropPreload();
-    const deck = this.current;
-    this.setGain(deck, 1);
-    this.applyRate(deck);
-    deck.load(source);
-    if (deck.state !== 'ready') {
-      playerLog(`[audio] open failed: ${deck.error}`);
-      return false;
-    }
-    if (startAt > 0) deck.seek(startAt);
-    if (autoplay) deck.play();
-    return true;
+    return this.cutTo(source, startAt, autoplay);
   }
 
   armGapless(source: string): boolean {
@@ -548,6 +611,7 @@ export class RNAudioEngine implements AudioEngine {
     this.armed = null;
     if (armed.mix) this.cancelSnap();
     const deck = this.standby;
+    this.preloading = null;
     deck.unload();
     this.setGain(deck, 0);
     this.preloaded = null;
@@ -832,28 +896,24 @@ export class RNAudioEngine implements AudioEngine {
     this.rateReturn = null;
   }
 
-  preload(source: string) {
-    if (this.preloaded === source) return;
+  preload(source: string): boolean {
+    if (this.preloaded === source || this.preloading === source) return true;
+    // The standby is still in use: the caller tries again later.
+    if (this.transitioning) return false;
     if (this.armed?.mix) this.disarmGapless('preload of another source');
     this.armed = null;
-    // The standby is still fading out: the caller tries again later.
-    if (this.fade || this.releasing) return;
-    const deck = this.standby;
-    deck.unload();
-    this.setGain(deck, 0);
-    this.applyRate(deck);
-    deck.load(source);
-    if (deck.state === 'ready') {
-      this.preloaded = source;
-    } else {
-      playerLog(`[audio] preload failed: ${deck.error}`);
-      deck.unload();
-      this.preloaded = null;
-    }
+    this.preloaded = null;
+    this.openStandby(source);
+    return true;
+  }
+
+  get bufferedAhead(): number {
+    return this.current.bufferedAhead;
   }
 
   private dropPreload() {
     if (this.fade) return;
+    this.preloading = null;
     if (this.armed?.mix) {
       this.setGain(this.current, 1);
       this.setTone(this.current, 0);
@@ -865,6 +925,7 @@ export class RNAudioEngine implements AudioEngine {
   }
 
   stop() {
+    this.pendingFollow = null;
     this.stopRateReturn();
     this.cancelSnap();
     this.endFade(0);

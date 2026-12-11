@@ -145,15 +145,21 @@ export async function runCrossfadeAutotest(runId: string) {
       `gain=${engine.debugGains().incoming.toFixed(2)} pos=${engine.snapshot().position.toFixed(2)}`,
     );
 
-    // 6. Manual skip while playing: a short fade, not the full one.
+    // 6. Manual skip while playing: at once, without a fade.
     logs.length = 0;
     const skipFrom = player().currentSong?._id;
     await player().playNext();
-    const skipFaded = await waitFor(() => engine.transitioning, 1000);
-    const skipDone = await waitFor(() => !engine.transitioning, 1500);
+    const skipFaded = engine.outgoing() !== null;
+    const skipDone = await waitFor(
+      () =>
+        engine.snapshot().source === player().currentSong?.audioUrl &&
+        playing() &&
+        !engine.transitioning,
+      3000,
+    );
     report(
       'skip',
-      player().currentSong?._id !== skipFrom && skipFaded && skipDone && logs.some((l) => l.includes('crossfade=0.40s')),
+      player().currentSong?._id !== skipFrom && !skipFaded && skipDone && !logs.some((l) => l.includes('crossfade=')),
       logs.filter((l) => l.includes('open ')).join(' | '),
     );
 
@@ -211,11 +217,10 @@ export async function runCrossfadeAutotest(runId: string) {
       `armed=${armed1} disarmed=${disarmed} stillOld=${stillOld} switched=${gpSwitched} lastArmed=${sw2?.armed}`,
     );
 
-    // 8. A skip with crossfade off: only the 80 ms declick overlap, no cut.
+    // 8. A skip with crossfade off: no fade either, the new song opens on its own.
     logs.length = 0;
     const cutFrom = player().currentSong?._id;
     await player().playNext();
-    // The old deck still plays until the new song opens: wait for the open.
     const cutDone = await waitFor(
       () =>
         player().currentSong?._id !== cutFrom &&
@@ -226,7 +231,7 @@ export async function runCrossfadeAutotest(runId: string) {
     );
     report(
       'skip-off',
-      cutDone && logs.some((l) => l.includes('crossfade=0.08s')),
+      cutDone && !logs.some((l) => l.includes('crossfade=')),
       `from=${cutFrom} now=${player().currentSong?._id} done=${cutDone} state=${engine.snapshot().state} ` +
         logs.filter((l) => l.includes('open ') || l.includes('track end')).join(' | '),
     );
@@ -238,6 +243,9 @@ export async function runCrossfadeAutotest(runId: string) {
     const clampTo = player().queue.find(
       (q) => q.audioUrl && q.audioUrl !== engine.snapshot().source && q.audioUrl !== engine.preloadedSource,
     )?.audioUrl;
+    // A crossfade only goes into an open source.
+    if (clampTo) engine.preload(clampTo);
+    await waitFor(() => engine.preloadedSource === clampTo, 2000);
     const leftBefore = engine.snapshot().duration - engine.snapshot().position;
     if (clampTo) engine.load(clampTo, { autoplay: true, transition: { kind: 'crossfade', duration: 6 } });
     const fadeLeft = engine.debugGains().fadeLeft ?? -1;

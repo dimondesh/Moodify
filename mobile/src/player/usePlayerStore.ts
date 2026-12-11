@@ -54,6 +54,8 @@ export const usePlayerStore = create<PlayerStore>()(
       onPlaybackIntent: () => {},
       // The hardware buttons set the volume, like the web on phones.
       defaultMasterVolume: 100,
+      // A skip shows the next track at once; the controller plays it when its URL is here.
+      switchBeforeData: true,
     }),
     {
       name: 'moodify-player-storage',

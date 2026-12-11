@@ -9,6 +9,7 @@ import { usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { LikeButton } from './LikeButton';
+import { PlayPauseIcon } from './PlayPauseIcon';
 import { TrackCarousel } from './TrackCarousel';
 
 export const MINI_PLAYER_HEIGHT = 56;
@@ -74,7 +75,7 @@ export function MiniPlayer() {
           hitSlop={8}
           onPress={togglePlay}
           style={styles.playButton}>
-          <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={18} />
+          <PlayPauseIcon size={18} />
         </Pressable>
         <Progress />
       </Pressable>

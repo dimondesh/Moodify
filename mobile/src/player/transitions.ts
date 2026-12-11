@@ -8,14 +8,6 @@
  */
 
 export const CROSSFADE_MAX_SEC = 12;
-/** A manual skip while playing, crossfade on: a short fade. */
-export const SKIP_FADE_SEC = 0.4;
-/**
- * A manual skip while playing, crossfade off: the two decks overlap this
- * briefly. A cut left 5–33 ms of silence between a hard stop and a hard start,
- * heard as a double click (measured by src/dev/clickAutotest.ts).
- */
-export const SKIP_DECLICK_SEC = 0.08;
 /** Instrumental on/off: the vocal and instrumental files crossfade in sync over this. */
 export const STEM_FADE_SEC = 0.35;
 /** A fade never takes more than this share of either track. */

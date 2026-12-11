@@ -1,38 +1,1039 @@
-diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
-index 8272f9d..5948cc7 100644
---- a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
-+++ b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
-@@ -2,6 +2,7 @@
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.cpp
+index 5157c30..f46a21a 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.cpp
+@@ -29,6 +29,8 @@
  
- #include <audioapi/utils/AudioBuffer.hpp>
- 
-+#include <cmath>
- #include <cstddef>
+ #include <memory>
+ #include <string>
++#include <thread>
++#include <utility>
  #include <vector>
  
-@@ -22,6 +23,13 @@ class WsolaTimeStretcher {
-     return inputQueue_.empty() ? 0 : inputQueue_[0].size();
-   }
+ namespace audioapi {
+@@ -70,6 +72,7 @@ BaseAudioContextHostObject::BaseAudioContextHostObject(
+       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createIIRFilter),
+       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBufferSource),
+       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createFileSource),
++      JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, prepareFileSource),
+       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createBufferQueueSource),
+       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createPeriodicWave),
+       JSI_EXPORT_FUNCTION(BaseAudioContextHostObject, createConvolver),
+@@ -242,9 +245,46 @@ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createBufferSource) {
+   return object;
+ }
  
-+  /// Moodify patch: how far the audio being rendered trails the synthesis
-+  /// position (input frames; negative = ahead). WSOLA drifts up to ~25 ms
-+  /// behind while speeding up; the source node subtracts it from its position.
-+  [[nodiscard]] int contentLagFrames() const {
-+    return static_cast<int>(std::lround(synthesisPosition_)) - targetBlockIndex_;
++/// Moodify patch: opens a remote source on its own thread (createFileSource
++/// opens it on the JS thread, which freezes the app on a slow network).
++JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, prepareFileSource) {
++  auto options =
++      audioapi::option_parser::parseAudioFileSourceOptions(runtime, args[0].asObject(runtime));
++  auto prepared = std::make_shared<decoding::PreparedDecoder>();
++  decoding::RemoteUrlSource source{
++      .url = std::move(options.sourceUrl),
++      .httpHeaders = std::move(options.httpHeaders),
++      .sampleRate = static_cast<int>(context_->getSampleRate()),
++      .cancel = prepared->cancel};
++  std::thread([prepared, source = std::move(source)]() {
++    auto result = decoding::createDecoder(source);
++    if (result.is_err()) {
++      prepared->error = std::move(result).unwrap_err();
++      prepared->status.store(decoding::PreparedDecoder::FAILED, std::memory_order_release);
++      return;
++    }
++    prepared->decoder = std::move(result).unwrap();
++    prepared->status.store(decoding::PreparedDecoder::READY, std::memory_order_release);
++  }).detach();
++  return jsi::Object::createFromHostObject(
++      runtime, std::make_shared<PreparedFileSourceHostObject>(std::move(prepared)));
++}
++
+ JSI_HOST_FUNCTION_IMPL(BaseAudioContextHostObject, createFileSource) {
+   const auto options = args[0].asObject(runtime);
+   auto fileSourceOptions = audioapi::option_parser::parseAudioFileSourceOptions(runtime, options);
++  const auto preparedValue = options.getProperty(runtime, "prepared");
++  if (preparedValue.isObject()) {
++    auto preparedObject = preparedValue.getObject(runtime);
++    if (preparedObject.isHostObject<PreparedFileSourceHostObject>(runtime)) {
++      auto prepared =
++          preparedObject.getHostObject<PreparedFileSourceHostObject>(runtime)->prepared();
++      // Still opening: its thread owns the decoder, open here instead.
++      if (prepared->status.load(std::memory_order_acquire) != decoding::PreparedDecoder::OPENING) {
++        fileSourceOptions.prepared = std::move(prepared);
++      }
++    }
++  }
+   auto fileSourceHostObject =
+       std::make_shared<AudioFileSourceNodeHostObject>(context_, fileSourceOptions);
+   auto object = jsi::Object::createFromHostObject(runtime, fileSourceHostObject);
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.h b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.h
+index b61be62..baddf0c 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/BaseAudioContextHostObject.h
+@@ -46,6 +46,7 @@ class BaseAudioContextHostObject : public HostObject {
+   JSI_HOST_FUNCTION_DECL(createIIRFilter);
+   JSI_HOST_FUNCTION_DECL(createBufferSource);
+   JSI_HOST_FUNCTION_DECL(createFileSource);
++  JSI_HOST_FUNCTION_DECL(prepareFileSource);
+   JSI_HOST_FUNCTION_DECL(createBufferQueueSource);
+   JSI_HOST_FUNCTION_DECL(createPeriodicWave);
+   JSI_HOST_FUNCTION_DECL(createAnalyser);
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.cpp
+index 356de2d..3c54737 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.cpp
+@@ -11,6 +11,21 @@
+ 
+ namespace audioapi {
+ 
++JSI_PROPERTY_GETTER_IMPL(PreparedFileSourceHostObject, status) {
++  return {prepared_->status.load(std::memory_order_acquire)};
++}
++
++JSI_PROPERTY_GETTER_IMPL(PreparedFileSourceHostObject, error) {
++  const bool failed =
++      prepared_->status.load(std::memory_order_acquire) == decoding::PreparedDecoder::FAILED;
++  return jsi::String::createFromUtf8(runtime, failed ? prepared_->error : std::string());
++}
++
++JSI_HOST_FUNCTION_IMPL(PreparedFileSourceHostObject, cancel) {
++  prepared_->cancel->store(true, std::memory_order_release);
++  return jsi::Value::undefined();
++}
++
+ AudioFileSourceNodeHostObject::AudioFileSourceNodeHostObject(
+     const std::shared_ptr<BaseAudioContext> &context,
+     AudioFileSourceOptions &options)
+@@ -35,6 +50,7 @@ AudioFileSourceNodeHostObject::AudioFileSourceNodeHostObject(
+       JSI_EXPORT_PROPERTY_GETTER(AudioFileSourceNodeHostObject, loop),
+       JSI_EXPORT_PROPERTY_GETTER(AudioFileSourceNodeHostObject, currentTime),
+       JSI_EXPORT_PROPERTY_GETTER(AudioFileSourceNodeHostObject, duration),
++      JSI_EXPORT_PROPERTY_GETTER(AudioFileSourceNodeHostObject, bufferedSeconds),
+       JSI_EXPORT_PROPERTY_GETTER(AudioFileSourceNodeHostObject, routedThroughMediaElement));
+   addSetters(
+       JSI_EXPORT_PROPERTY_SETTER(AudioFileSourceNodeHostObject, onpositionchanged),
+@@ -47,7 +63,8 @@ AudioFileSourceNodeHostObject::AudioFileSourceNodeHostObject(
+   addFunctions(
+       JSI_EXPORT_FUNCTION(AudioFileSourceNodeHostObject, pause),
+       JSI_EXPORT_FUNCTION(AudioFileSourceNodeHostObject, start),
+-      JSI_EXPORT_FUNCTION(AudioFileSourceNodeHostObject, seekToTime));
++      JSI_EXPORT_FUNCTION(AudioFileSourceNodeHostObject, seekToTime),
++      JSI_EXPORT_FUNCTION(AudioFileSourceNodeHostObject, release));
+ }
+ 
+ AudioFileSourceNodeHostObject::~AudioFileSourceNodeHostObject() {
+@@ -117,6 +134,15 @@ JSI_PROPERTY_GETTER_IMPL(AudioFileSourceNodeHostObject, duration) {
+   return {duration_};
+ }
+ 
++JSI_PROPERTY_GETTER_IMPL(AudioFileSourceNodeHostObject, bufferedSeconds) {
++  return {audioFileSourceNode_->getBufferedSeconds()};
++}
++
++JSI_HOST_FUNCTION_IMPL(AudioFileSourceNodeHostObject, release) {
++  audioFileSourceNode_->release();
++  return jsi::Value::undefined();
++}
++
+ JSI_PROPERTY_GETTER_IMPL(AudioFileSourceNodeHostObject, routedThroughMediaElement) {
+   return {audioFileSourceNode_->isRoutedThroughMediaElement()};
+ }
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.h b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.h
+index 4dc4f48..ad15f09 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/HostObjects/sources/AudioFileSourceNodeHostObject.h
+@@ -2,7 +2,10 @@
+ 
+ #include <audioapi/HostObjects/sources/AudioScheduledSourceNodeHostObject.h>
+ #include <audioapi/core/sources/AudioFileSourceNode.h>
++#include <audioapi/decoding/DecoderFactory.h>
++#include <audioapi/jsi/HostObject.h>
+ #include <memory>
++#include <utility>
+ 
+ namespace audioapi {
+ using namespace facebook;
+@@ -10,6 +13,35 @@ using namespace facebook;
+ struct AudioFileSourceOptions;
+ class BaseAudioContext;
+ 
++/// Moodify patch: what ctx.prepareFileSource() returns: a source being opened
++/// on its own thread. JS watches `status` (PreparedDecoder::Status), then
++/// passes the object to createFileSource({ source, prepared }).
++class PreparedFileSourceHostObject : public HostObject {
++ public:
++  explicit PreparedFileSourceHostObject(std::shared_ptr<decoding::PreparedDecoder> prepared)
++      : prepared_(std::move(prepared)) {
++    addGetters(
++        JSI_EXPORT_PROPERTY_GETTER(PreparedFileSourceHostObject, status),
++        JSI_EXPORT_PROPERTY_GETTER(PreparedFileSourceHostObject, error));
++    addFunctions(JSI_EXPORT_FUNCTION(PreparedFileSourceHostObject, cancel));
++  }
++  ~PreparedFileSourceHostObject() override {
++    prepared_->cancel->store(true, std::memory_order_release);
++  }
++  DELETE_COPY_AND_MOVE(PreparedFileSourceHostObject);
++
++  JSI_PROPERTY_GETTER_DECL(status);
++  JSI_PROPERTY_GETTER_DECL(error);
++  JSI_HOST_FUNCTION_DECL(cancel);
++
++  [[nodiscard]] const std::shared_ptr<decoding::PreparedDecoder> &prepared() const {
++    return prepared_;
 +  }
 +
-   [[nodiscard]] size_t getBufferedOutputFrames() const {
-     return availableOutputFrames();
-   }
-@@ -77,6 +85,8 @@ class WsolaTimeStretcher {
-   int targetBlockIndex_{0};
-   int searchBlockIndex_{0};
-   size_t outputReadIndex_{0};
-+  /// Moodify patch: the first hop after reset() is not faded in (see runOneIteration).
-+  bool primeOverlap_{true};
++ private:
++  std::shared_ptr<decoding::PreparedDecoder> prepared_;
++};
++
+ class AudioFileSourceNodeHostObject : public AudioScheduledSourceNodeHostObject {
+  public:
+   explicit AudioFileSourceNodeHostObject(
+@@ -24,6 +56,7 @@ class AudioFileSourceNodeHostObject : public AudioScheduledSourceNodeHostObject
+   JSI_PROPERTY_GETTER_DECL(loop);
+   JSI_PROPERTY_GETTER_DECL(currentTime);
+   JSI_PROPERTY_GETTER_DECL(duration);
++  JSI_PROPERTY_GETTER_DECL(bufferedSeconds);
+   JSI_PROPERTY_GETTER_DECL(routedThroughMediaElement);
  
-   std::vector<float> olaWindow_;
-   std::vector<float> transitionWindow_;
+   JSI_PROPERTY_SETTER_DECL(volume);
+@@ -36,6 +69,7 @@ class AudioFileSourceNodeHostObject : public AudioScheduledSourceNodeHostObject
+   JSI_HOST_FUNCTION_DECL(pause);
+   JSI_HOST_FUNCTION_DECL(seekToStart);
+   JSI_HOST_FUNCTION_DECL(seekToTime);
++  JSI_HOST_FUNCTION_DECL(release);
+ 
+   [[nodiscard]] AudioFileSourceNode *audioFileSourceNode() const noexcept {
+     return audioFileSourceNode_;
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
+index e8d9089..89c2564 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
+@@ -19,6 +19,7 @@
+ #include <cstddef>
+ #include <cstring>
+ #include <memory>
++#include <thread>
+ #include <utility>
+ 
+ namespace audioapi {
+@@ -59,6 +60,15 @@ AudioFileSourceNode::AudioFileSourceNode(
+   }
+ }
+ 
++AudioFileSourceNode::~AudioFileSourceNode() {
++  if (seekDecoderDaemon_ == nullptr) {
++    return;
++  }
++  seekDecoderDaemon_->requestStop();
++  // Everything the daemon uses is its own or shared: it may outlive the node.
++  std::thread([daemon = std::move(seekDecoderDaemon_)]() mutable { daemon.reset(); }).detach();
++}
++
+ void AudioFileSourceNode::sendOnPositionChangedEvent(int framesPlayed) {
+   const double delta = static_cast<double>(framesPlayed) / sampleRate_;
+   const double position = currentTime_.fetch_add(delta) + delta;
+@@ -104,7 +114,8 @@ bool AudioFileSourceNode::initDecoder(
+   SeekDecoderDaemonOptions daemonOptions{
+       .source = std::move(source),
+       .contextSampleRate = context->getSampleRate(),
+-      .loop = options.loop};
++      .loop = options.loop,
++      .prepared = std::move(options.prepared)};
+ 
+   seekDecoderDaemon_ = std::make_unique<SeekDecoderDaemon>(
+       daemonOptions,
+@@ -160,6 +171,10 @@ void AudioFileSourceNode::setPreservesPitch(bool v) {
+ 
+ void AudioFileSourceNode::resetPitchPreservationState() {
+   wsolaStretcher_.reset();
++  stretchInputCarry_ = 0.0;
++  wsolaSticky_ = false;
++  reportedStretchLag_ = 0;
++  stretchPositionAdjust_ = 0;
+ }
+ 
+ void AudioFileSourceNode::clearPendingDecoderChunk() {
+@@ -219,7 +234,8 @@ void AudioFileSourceNode::drainPendingFrames() {
+ }
+ 
+ void AudioFileSourceNode::handlePitchPreservationModeChanged() {
+-  drainPendingFrames();
++  // Moodify patch: decoded chunks don't depend on the pitch mode (the decoder
++  // reads at a fixed rate), so dropping them only skipped audio.
+   resetPitchPreservationState();
+   lastFillMode_ = FillMode::Passthrough;
+ }
+@@ -348,6 +364,22 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
+ 
+   // Play out any audio still buffered inside the time-stretcher. While it keeps
+   // filling whole quanta we are still mid-tail, so keep draining on the next call.
++  // Moodify patch: the stretcher keeps ~50 ms of look-ahead input it only
++  // renders once more input follows; feed it silence so the track's real end
++  // is heard (drainOutput alone stopped ~25 ms early).
++  if (lastFillMode_ == FillMode::Wsola && eofTailFramesLeft_ > 0) {
++    const size_t tail = std::min(
++        eofTailFramesLeft_,
++        std::max<size_t>(1, static_cast<size_t>(std::ceil(activeRate * static_cast<float>(frames)))));
++    if (ensurePlaybackRateBufferSize(tail)) {
++      playbackRateBuffer_->zero();
++      wsolaStretcher_.process(*playbackRateBuffer_, tail, *processingBuffer, frames, activeRate);
++      eofTailFramesLeft_ -= tail;
++      captureLastOutputFrame(processingBuffer);
++      return processingBuffer;
++    }
++    eofTailFramesLeft_ = 0;
++  }
+   const size_t drained = lastFillMode_ == FillMode::Wsola
+       ? wsolaStretcher_.drainOutput(*processingBuffer, frames, activeRate)
+       : 0;
+@@ -370,6 +402,7 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
+ 
+ void AudioFileSourceNode::start(double when) {
+   AudioScheduledSourceNode::start(when);
++  decoderState_->started.store(true, std::memory_order_release);
+   endOfStreamStopPending_ = false;
+   endOfStreamDrainPending_ = false;
+   positionChanged_.requestFlush();
+@@ -478,8 +511,12 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
+     DecoderData &incoming,
+     int framesToProcess,
+     float activeRate) {
++  // Moodify patch: feed exactly rate·frames on average (carry the fraction).
++  const double exactInputFrames =
++      stretchInputCarry_ + static_cast<double>(activeRate) * static_cast<double>(framesToProcess);
+   const auto requestedInputFrames =
+-      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
++      std::max<size_t>(1, static_cast<size_t>(std::floor(exactInputFrames)));
++  stretchInputCarry_ = exactInputFrames - static_cast<double>(requestedInputFrames);
+   const size_t bufferedInputFrames = wsolaStretcher_.getBufferedInputFrames();
+   const size_t requiredInputFrames = wsolaStretcher_.getRequiredInputFrames();
+   const size_t warmupFramesNeeded =
+@@ -498,7 +535,14 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
+       static_cast<size_t>(framesToProcess),
+       activeRate);
+ 
+-  return std::min(inputFrames, requestedInputFrames);
++  // Moodify patch: the position follows what is heard: WSOLA's output trails
++  // its synthesis position by a varying amount (up to ~25 ms when speeding up).
++  const int lag = wsolaStretcher_.contentLagFrames();
++  stretchPositionAdjust_ += reportedStretchLag_ - lag;
++  reportedStretchLag_ = lag;
++
++  // Moodify patch: the warm-up input is look-ahead, not played yet.
++  return inputFrames > warmupFramesNeeded ? inputFrames - warmupFramesNeeded : 0;
+ }
+ 
+ size_t AudioFileSourceNode::accumulateStretchInput(
+@@ -506,9 +550,10 @@ size_t AudioFileSourceNode::accumulateStretchInput(
+     float activeRate,
+     int framesToProcess,
+     size_t minFramesNeeded) {
+-  const size_t framesNeeded = std::max(
+-      minFramesNeeded,
+-      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess))));
++  // Moodify patch: WSOLA passes its exact need (fractional carry); ceil() only for resampling.
++  const size_t framesNeeded = minFramesNeeded > 0
++      ? minFramesNeeded
++      : static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
+ 
+   // The decoder delivers fixed-size chunks, so the final chunk may overshoot
+   // framesNeeded by up to one chunk. Reserve that headroom to avoid writing
+@@ -681,7 +726,6 @@ void AudioFileSourceNode::processDecodedOutput(
+   }
+ 
+   const bool preservesPitch = decoderState_->preservesPitch.load(std::memory_order_acquire);
+-  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON;
+   const auto framesNeededForRate =
+       static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(framesToProcess)));
+ 
+@@ -704,6 +748,8 @@ void AudioFileSourceNode::processDecodedOutput(
+ 
+     endOfStreamDrainPending_ = true;
+     eofDrainRate_ = targetPlaybackRate_;
++    eofTailFramesLeft_ =
++        lastFillMode_ == FillMode::Wsola ? wsolaStretcher_.getRequiredInputFrames() : 0;
+     handleEndOfStreamPlayback(processingBuffer, framesToProcess, targetPlaybackRate_);
+     return;
+   }
+@@ -717,8 +763,15 @@ void AudioFileSourceNode::processDecodedOutput(
+   }
+ 
+   const bool hasDecoderInput = pendingDecoderChunk_.size > 0 || incoming.size > 0;
++  // Moodify patch: stay in WSOLA once in it; a seek (DISCONTINUOUS above)
++  // reset the stretcher and clears that, so at 1.0 it is passthrough again.
++  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON ||
++      (preservesPitch && wsolaSticky_ && lastFillMode_ == FillMode::Wsola);
+   const FillMode fillMode = chooseFillMode(preservesPitch, rateAffectsOutput);
+   setFillMode(fillMode);
++  if (fillMode == FillMode::Wsola) {
++    wsolaSticky_ = true;
++  }
+ 
+   const bool shouldStretch =
+       fillMode == FillMode::Wsola && playbackRateBuffer_ != nullptr && hasDecoderInput;
+@@ -753,7 +806,8 @@ void AudioFileSourceNode::processDecodedOutput(
+   applyModeTransitionFade(processingBuffer);
+   captureLastOutputFrame(processingBuffer);
+ 
+-  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed));
++  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed) + stretchPositionAdjust_);
++  stretchPositionAdjust_ = 0;
+ 
+   if (isStopScheduled()) {
+     handleStopScheduled();
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
+index c061cf9..fc06464 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
+@@ -38,6 +38,24 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+       const std::shared_ptr<BaseAudioContext> &context,
+       AudioFileSourceOptions &options);
+ 
++  /// Moodify patch: joins the decoding thread on a throwaway thread, so
++  /// dropping a node never waits for the network.
++  ~AudioFileSourceNode() override;
++  DELETE_COPY_AND_MOVE(AudioFileSourceNode);
++
++  /// Moodify patch: stop decoding and downloading for good (the node itself
++  /// lives until the JS GC). JS thread.
++  void release() {
++    if (seekDecoderDaemon_ != nullptr) {
++      seekDecoderDaemon_->requestStop();
++    }
++  }
++
++  /// Moodify patch: seconds read ahead of the decoder; negative = all of it.
++  [[nodiscard]] double getBufferedSeconds() const {
++    return decoderState_->bufferedSeconds.load(std::memory_order_acquire);
++  }
++
+   /// @brief Signals the decoding daemon to wind down and clears playback state.
+   /// The daemon itself is joined and torn down by the destructor.
+   /// @note Audio thread only.
+@@ -158,7 +176,20 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+ 
+   // Target rate from JS; applied immediately on the audio thread (Chromium does not smooth rate).
+   float targetPlaybackRate_{1.0f};
+-  static constexpr float RATE_SETTLE_EPSILON = 1e-2f;
++  // Moodify patch: was 1e-2 (rates within ±1% played as 1.0); AutoMix needs small tempo changes.
++  static constexpr float RATE_SETTLE_EPSILON = 1e-4f;
++  /// Moodify patch: fractional input frames owed to the stretcher (rate·128 is
++  /// rarely whole; ceil() fed it too much and the position ran ahead of the sound).
++  double stretchInputCarry_{0.0};
++  /// Moodify patch: once stretching, stay in WSOLA at 1.0 too (transparent there)
++  /// instead of resetting it, which threw away its buffered input (a skip).
++  bool wsolaSticky_{false};
++  /// Moodify patch: the stretcher's content lag last reported in the position,
++  /// and the correction owed to the next position event.
++  int reportedStretchLag_{0};
++  int stretchPositionAdjust_{0};
++  /// Moodify patch: silence still to feed the stretcher after end of stream.
++  size_t eofTailFramesLeft_{0};
+ 
+   enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
+   FillMode lastFillMode_{FillMode::Passthrough};
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderFactory.h b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderFactory.h
+index c502936..a8855df 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderFactory.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderFactory.h
+@@ -4,7 +4,9 @@
+ #include <audioapi/decoding/backends/AudioDecoderBackend.h>
+ #include <audioapi/utils/Result.hpp>
+ 
++#include <atomic>
+ #include <memory>
++#include <string>
+ 
+ namespace audioapi::decoding {
+ 
+@@ -14,4 +16,15 @@ using CreateDecoderResult = Result<DecoderPtr, DecoderError>;
+ /// Selects a backend, opens @p source, and returns a ready incremental decoder.
+ [[nodiscard]] CreateDecoderResult createDecoder(const DecoderSource &source);
+ 
++/// Moodify patch: a decoder opened on its own thread, so a slow network never
++/// blocks the JS thread. `decoder` and `error` belong to that thread until
++/// `status` leaves OPENING.
++struct PreparedDecoder {
++  enum Status : int { OPENING = 0, READY = 1, FAILED = 2 };
++  std::atomic<int> status{OPENING};
++  std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
++  DecoderPtr decoder;
++  std::string error;
++};
++
+ } // namespace audioapi::decoding
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderSource.h b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderSource.h
+index 2b402ae..d514476 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderSource.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/DecoderSource.h
+@@ -1,10 +1,12 @@
+ #pragma once
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cctype>
+ #include <cstddef>
+ #include <cstdint>
+ #include <map>
++#include <memory>
+ #include <string>
+ #include <variant>
+ #include <vector>
+@@ -25,6 +27,8 @@ struct RemoteUrlSource {
+   std::string url;
+   std::map<std::string, std::string> httpHeaders;
+   int sampleRate = 0;
++  /// Moodify patch: set from any thread to abort a running open.
++  std::shared_ptr<std::atomic<bool>> cancel = nullptr;
+ };
+ 
+ struct RawPcmSource {
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.cpp
+index ae24170..376e4b2 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.cpp
+@@ -7,6 +7,12 @@
+ 
+ namespace audioapi {
+ 
++namespace {
++/// Moodify patch: read-ahead of a source that plays / only waits to play.
++constexpr double PLAYING_READ_AHEAD_SEC = 60.0;
++constexpr double STANDBY_READ_AHEAD_SEC = 15.0;
++} // namespace
++
+ SeekDecoderDaemon::SeekDecoderDaemon(
+     const SeekDecoderDaemonOptions &options,
+     std::shared_ptr<AudioFileDecoderState> sharedState,
+@@ -17,13 +23,19 @@ SeekDecoderDaemon::SeekDecoderDaemon(
+       commandReceiver_(std::move(commandReceiver)),
+       frameSender_(std::move(frameSender)),
+       frameReceiverForDrain_(std::move(frameReceiver)) {
+-  auto decoderResult = decoding::createDecoder(options.source);
+-  if (decoderResult.is_err()) {
+-    return;
++  if (options.prepared != nullptr) {
++    decoder_ = std::move(options.prepared->decoder);
++    if (decoder_ == nullptr) {
++      return;
++    }
++  } else {
++    auto decoderResult = decoding::createDecoder(options.source);
++    if (decoderResult.is_err()) {
++      return;
++    }
++    decoder_ = std::move(decoderResult).unwrap();
+   }
+ 
+-  decoder_ = std::move(decoderResult).unwrap();
+-
+   sharedState_->channelCount.store(decoder_->outputChannels(), std::memory_order_release);
+   sharedState_->sampleRate.store(
+       static_cast<float>(decoder_->outputSampleRate()), std::memory_order_release);
+@@ -47,6 +59,10 @@ bool SeekDecoderDaemon::isOpen() const {
+ 
+ void SeekDecoderDaemon::requestStop() {
+   daemonRunning_.store(false, std::memory_order_release);
++  // Moodify patch: don't wait for a stalled network read.
++  if (decoder_ != nullptr) {
++    decoder_->abort();
++  }
+ }
+ 
+ std::optional<SeekRequest> SeekDecoderDaemon::processSeekCommands() {
+@@ -121,6 +137,11 @@ bool SeekDecoderDaemon::decodeNextChunk(
+     return true;
+   }
+ 
++  // Moodify patch: no data yet (slow network), not the end.
++  if (decoder_->isStarved()) {
++    return false;
++  }
++
+   // HLS live streams have no true EOF — wait for the next segment instead of stopping.
+   if (sharedState_->isHlsStreaming.load(std::memory_order_acquire)) {
+     return false;
+@@ -144,15 +165,26 @@ bool SeekDecoderDaemon::decodeNextChunk(
+ void SeekDecoderDaemon::threadFunction() {
+   DecoderData localData;
+   bool hasPendingChunk = false;
++  // Moodify patch: kept until a chunk carries it (the data may come later).
++  std::optional<SeekRequest> seekMark;
++  decoder_->startReadAhead();
+ 
+   while (daemonRunning_.load(std::memory_order_acquire)) {
++    decoder_->setReadAheadSeconds(
++        sharedState_->started.load(std::memory_order_acquire) ? PLAYING_READ_AHEAD_SEC
++                                                              : STANDBY_READ_AHEAD_SEC);
++    sharedState_->bufferedSeconds.store(decoder_->bufferedSeconds(), std::memory_order_release);
+     auto seekResult = processSeekCommands();
+     if (seekResult.has_value()) {
+       hasPendingChunk = false;
++      seekMark = seekResult;
+     }
+ 
+     if (!hasPendingChunk) {
+-      hasPendingChunk = decodeNextChunk(localData, seekResult);
++      hasPendingChunk = decodeNextChunk(localData, seekMark);
++      if (hasPendingChunk) {
++        seekMark.reset();
++      }
+     }
+ 
+     if (!hasPendingChunk) {
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.h b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.h
+index 687aee3..1335540 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/SeekDecoderDaemon.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <audioapi/core/utils/Constants.h>
++#include <audioapi/decoding/DecoderFactory.h>
+ #include <audioapi/decoding/DecoderSource.h>
+ #include <audioapi/decoding/backends/AudioDecoderBackend.h>
+ #include <audioapi/dsp/WsolaTimeStretcher.h>
+@@ -17,6 +18,8 @@ struct SeekDecoderDaemonOptions {
+   audioapi::decoding::DecoderSource source;
+   float contextSampleRate;
+   bool loop;
++  /// Moodify patch: an already opened decoder; `source` is ignored then.
++  std::shared_ptr<audioapi::decoding::PreparedDecoder> prepared = nullptr;
+ };
+ 
+ struct AudioFileDecoderState {
+@@ -36,6 +39,11 @@ struct AudioFileDecoderState {
+ 
+   /// True when the opened source is an FFmpeg HLS live/indefinite stream.
+   std::atomic<bool> isHlsStreaming{false};
++
++  /// Moodify patch: started at least once: read further ahead.
++  std::atomic<bool> started{false};
++  /// Moodify patch: seconds read ahead of the decoder; negative = all of it.
++  std::atomic<double> bufferedSeconds{0.0};
+ };
+ 
+ struct SeekRequest {
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/AudioDecoderBackend.h b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/AudioDecoderBackend.h
+index 86c475b..4870e2b 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/AudioDecoderBackend.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/AudioDecoderBackend.h
+@@ -46,6 +46,22 @@ class AudioDecoderBackend {
+     return static_cast<float>(
+         static_cast<double>(framePosition_) / static_cast<double>(outputSampleRate_));
+   }
++  /// Moodify patch: read the network ahead of decoding on a separate thread.
++  /// readPcmFrames() then never blocks for long: with no data yet it returns 0
++  /// and isStarved() is true. No-op for local sources.
++  virtual void startReadAhead() {}
++  [[nodiscard]] virtual bool isStarved() const {
++    return false;
++  }
++  /// Moodify patch: read further ahead once the source plays (a preloaded one
++  /// must not take the playing one's bandwidth).
++  virtual void setReadAheadSeconds(double /*seconds*/) {}
++  /// Moodify patch: seconds read ahead of the decoder; negative = all of it (local).
++  [[nodiscard]] virtual double bufferedSeconds() const {
++    return -1.0;
++  }
++  /// Moodify patch: abort network I/O now, for good. Any thread.
++  virtual void abort() {}
+   [[nodiscard]] virtual bool isHlsStreaming() const {
+     return false;
+   }
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.cpp
+index 7b8d224..b00a250 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.cpp
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.cpp
+@@ -18,6 +18,7 @@
+ #include <map>
+ #include <string>
+ #include <thread>
++#include <utility>
+ 
+ extern "C" {
+ #include <libavutil/avutil.h>
+@@ -42,6 +43,23 @@ std::string parseFFmpegError(int errorCode) {
+ inline constexpr auto HLS_READ_RETRY_DELAY = std::chrono::milliseconds(10);
+ inline constexpr int HLS_MAX_READ_RETRIES = 100;
+ 
++/// Moodify patch: an open that takes longer has failed (the caller retries).
++inline constexpr auto OPEN_TIMEOUT = std::chrono::seconds(20);
++/// Moodify patch: a silent connection is dropped after this and reopened.
++inline constexpr auto READ_TIMEOUT_US = "10000000";
++/// Moodify patch: data needed before (re)starting: little at the start, more
++/// after running dry mid-track, so a slow network pauses once, not every second.
++inline constexpr int64_t START_BUFFER_US = 200'000;
++inline constexpr int64_t REBUFFER_US = 1'500'000;
++/// Moodify patch: how long a starved read waits for data before returning.
++inline constexpr auto STARVED_WAIT = std::chrono::milliseconds(15);
++
++int64_t steadyNowNs() {
++  return std::chrono::duration_cast<std::chrono::nanoseconds>(
++             std::chrono::steady_clock::now().time_since_epoch())
++      .count();
++}
++
+ bool isTransientReadError(int errorCode) {
+   return errorCode == AVERROR(EIO) || errorCode == AVERROR(ECONNRESET) ||
+       errorCode == AVERROR(ETIMEDOUT) || errorCode == AVERROR(EPIPE);
+@@ -109,7 +127,172 @@ FfmpegDecoder::~FfmpegDecoder() {
+   close();
+ }
+ 
++int FfmpegDecoder::interruptCallback(void *opaque) {
++  const auto *self = static_cast<const FfmpegDecoder *>(opaque);
++  if (self->aborted_.load(std::memory_order_acquire)) {
++    return 1;
++  }
++  const int64_t deadline = self->openDeadlineNs_.load(std::memory_order_acquire);
++  if (deadline == 0) {
++    return 0;
++  }
++  // Only while opening: afterwards the opener's cancel flag means nothing.
++  if (self->cancel_ != nullptr && self->cancel_->load(std::memory_order_acquire)) {
++    return 1;
++  }
++  return steadyNowNs() > deadline ? 1 : 0;
++}
++
++int64_t FfmpegDecoder::packetDurationUs(const AVPacket *packet) const {
++  const AVStream *st = fmt_ctx_->streams[audio_stream_index_];
++  const int64_t us = av_rescale_q(packet->duration, st->time_base, AVRational{1, AV_TIME_BASE});
++  // Never 0: the read-ahead limit counts on it (an AAC frame is ~20 ms).
++  return us > 0 ? us : 20'000;
++}
++
++void FfmpegDecoder::clearQueueLocked() {
++  for (AVPacket *packet : queue_) {
++    av_packet_free(&packet);
++  }
++  queue_.clear();
++  queuedUs_ = 0;
++}
++
++double FfmpegDecoder::bufferedSeconds() const {
++  if (!readerThread_.joinable()) {
++    return 0.0;
++  }
++  std::lock_guard<std::mutex> lock(queueMutex_);
++  if (readerStatus_ == AVERROR_EOF) {
++    return -1.0;
++  }
++  return static_cast<double>(queuedUs_) / 1e6;
++}
++
++void FfmpegDecoder::startReadAhead() {
++  if (readerThread_.joinable() || !isOpen() || is_hls_streaming_) {
++    return;
++  }
++  readerStop_ = false;
++  readerStatus_ = 0;
++  seekPending_ = false;
++  rebuffering_ = true;
++  framesSinceStart_ = 0;
++  readerThread_ = std::thread(&FfmpegDecoder::readerLoop, this);
++}
++
++void FfmpegDecoder::stopReadAhead() {
++  if (!readerThread_.joinable()) {
++    return;
++  }
++  {
++    std::lock_guard<std::mutex> lock(queueMutex_);
++    readerStop_ = true;
++  }
++  aborted_.store(true, std::memory_order_release);
++  queueCv_.notify_all();
++  readerThread_.join();
++  std::lock_guard<std::mutex> lock(queueMutex_);
++  clearQueueLocked();
++  starved_ = false;
++}
++
++void FfmpegDecoder::readerLoop() {
++  AVPacket *packet = av_packet_alloc();
++  while (packet != nullptr) {
++    bool seek = false;
++    int64_t seekTarget = 0;
++    {
++      std::unique_lock<std::mutex> lock(queueMutex_);
++      const auto hasWork = [this] {
++        return readerStop_ || seekPending_ ||
++            (readerStatus_ == 0 && queuedUs_ < readAheadUs_.load(std::memory_order_acquire));
++      };
++      // The limit changes without a notification: check it now and then.
++      if (!queueCv_.wait_for(lock, std::chrono::milliseconds(200), hasWork)) {
++        continue;
++      }
++      if (readerStop_) {
++        break;
++      }
++      if (seekPending_) {
++        seekPending_ = false;
++        seek = true;
++        seekTarget = seekTargetUs_;
++      }
++    }
++
++    int result = 0;
++    if (seek) {
++      result = avformat_seek_file(fmt_ctx_, -1, INT64_MIN, seekTarget, INT64_MAX, 0);
++    }
++    if (result >= 0) {
++      result = av_read_frame(fmt_ctx_, packet);
++    }
++
++    {
++      std::lock_guard<std::mutex> lock(queueMutex_);
++      if (seekPending_) {
++        // Read before a newer seek: not wanted any more.
++        av_packet_unref(packet);
++        continue;
++      }
++      if (result < 0) {
++        readerStatus_ = result;
++      } else if (packet->stream_index != audio_stream_index_) {
++        av_packet_unref(packet);
++        continue;
++      } else {
++        AVPacket *queued = av_packet_alloc();
++        if (queued == nullptr) {
++          readerStatus_ = AVERROR(ENOMEM);
++        } else {
++          av_packet_move_ref(queued, packet);
++          queuedUs_ += packetDurationUs(queued);
++          queue_.push_back(queued);
++        }
++      }
++    }
++    queueCv_.notify_all();
++  }
++  av_packet_free(&packet);
++}
++
++int FfmpegDecoder::nextPacket() {
++  if (!readerThread_.joinable()) {
++    return av_read_frame(fmt_ctx_, packet_);
++  }
++  std::unique_lock<std::mutex> lock(queueMutex_);
++  if (queue_.empty() && readerStatus_ == 0) {
++    rebuffering_ = true;
++  }
++  const int64_t needed =
++      framesSinceStart_ > 3 * static_cast<int64_t>(outputSampleRate_) ? REBUFFER_US : START_BUFFER_US;
++  const auto ready = [&] {
++    if (readerStatus_ != 0) {
++      return true;
++    }
++    return !queue_.empty() && (!rebuffering_ || queuedUs_ >= needed);
++  };
++  if (!queueCv_.wait_for(lock, STARVED_WAIT, ready)) {
++    return AVERROR(EAGAIN);
++  }
++  rebuffering_ = false;
++  if (queue_.empty()) {
++    return readerStatus_;
++  }
++  AVPacket *front = queue_.front();
++  queue_.pop_front();
++  queuedUs_ -= packetDurationUs(front);
++  av_packet_move_ref(packet_, front);
++  av_packet_free(&front);
++  lock.unlock();
++  queueCv_.notify_all();
++  return 0;
++}
++
+ void FfmpegDecoder::close() {
++  stopReadAhead();
+   if (resampled_data_ != nullptr) {
+     av_freep(&resampled_data_[0]);
+     av_freep(&resampled_data_);
+@@ -265,6 +448,23 @@ decoding::DecoderResult FfmpegDecoder::open(const decoding::RemoteUrlSource &sou
+ 
+   AVDictionary *options = nullptr;
+   av_dict_set(&options, "protocol_whitelist", "file,http,https,tcp,tls,crypto,hls", 0);
++  // Moodify patch: a dropped or silent connection is reopened where it stopped,
++  // while the read-ahead buffer keeps playing.
++  av_dict_set(&options, "rw_timeout", READ_TIMEOUT_US, 0);
++  av_dict_set(&options, "reconnect", "1", 0);
++  av_dict_set(&options, "reconnect_delay_max", "8", 0);
++
++  aborted_.store(false, std::memory_order_release);
++  cancel_ = source.cancel;
++  openDeadlineNs_.store(
++      steadyNowNs() + std::chrono::duration_cast<std::chrono::nanoseconds>(OPEN_TIMEOUT).count(),
++      std::memory_order_release);
++  fmt_ctx_ = avformat_alloc_context();
++  if (fmt_ctx_ == nullptr) {
++    av_dict_free(&options);
++    return Err("FfmpegDecoder::open failed: avformat_alloc_context returned null");
++  }
++  fmt_ctx_->interrupt_callback = {&FfmpegDecoder::interruptCallback, this};
+ 
+   const std::string headerBlock = buildFfmpegHttpHeaders(source.httpHeaders);
+   if (!headerBlock.empty()) {
+@@ -279,7 +479,9 @@ decoding::DecoderResult FfmpegDecoder::open(const decoding::RemoteUrlSource &sou
+         "FfmpegDecoder::open failed: avformat_open_input failed: " +
+         parseFFmpegError(openInputResult));
+   }
+-  return initializeDecodedStreams(source.sampleRate, "FfmpegDecoder::open");
++  auto initialized = initializeDecodedStreams(source.sampleRate, "FfmpegDecoder::open");
++  openDeadlineNs_.store(0, std::memory_order_release);
++  return initialized;
+ }
+ 
+ void FfmpegDecoder::appendFrameResampled(AVFrame *frame) {
+@@ -335,7 +537,11 @@ decoding::DecoderResult FfmpegDecoder::feedPipeline() {
+           parseFFmpegError(r));
+     }
+ 
+-    r = av_read_frame(fmt_ctx_, packet_);
++    r = nextPacket();
++    if (r == AVERROR(EAGAIN) && readerThread_.joinable()) {
++      starved_ = true;
++      return Err("FfmpegDecoder::feedPipeline: waiting for data");
++    }
+     if (r == AVERROR_EOF) {
+       if (is_hls_streaming_) {
+         std::this_thread::sleep_for(HLS_READ_RETRY_DELAY);
+@@ -389,6 +595,40 @@ decoding::DecoderResult FfmpegDecoder::seekToTime(double seconds) {
+   }
+ 
+   auto ts = static_cast<int64_t>(seconds * static_cast<double>(AV_TIME_BASE));
++  if (readerThread_.joinable()) {
++    // Moodify patch: within what's already read no request is needed; else the
++    // reader seeks, and reads return "starved" until its data arrives.
++    avcodec_flush_buffers(codec_ctx_);
++    leftover_.clear();
++    leftover_offset_ = 0;
++    framePosition_ =
++        static_cast<int64_t>(std::llround(seconds * static_cast<double>(outputSampleRate_)));
++    {
++      std::lock_guard<std::mutex> lock(queueMutex_);
++      const AVStream *st = fmt_ctx_->streams[audio_stream_index_];
++      const int64_t target = av_rescale_q(ts, AVRational{1, AV_TIME_BASE}, st->time_base);
++      const bool buffered = !seekPending_ && !queue_.empty() && queue_.front()->pts <= target &&
++          queue_.back()->pts + queue_.back()->duration > target;
++      if (buffered) {
++        // The packet a demuxer seek would land on: the last one at or before the target.
++        while (queue_.size() > 1 && queue_[1]->pts <= target) {
++          AVPacket *front = queue_.front();
++          queue_.pop_front();
++          queuedUs_ -= packetDurationUs(front);
++          av_packet_free(&front);
++        }
++      } else {
++        clearQueueLocked();
++        readerStatus_ = 0;
++        seekPending_ = true;
++        seekTargetUs_ = ts;
++      }
++    }
++    rebuffering_ = true;
++    framesSinceStart_ = 0;
++    queueCv_.notify_all();
++    return Ok(None);
++  }
+   const int seekResult = avformat_seek_file(fmt_ctx_, -1, INT64_MIN, ts, INT64_MAX, 0);
+   if (seekResult < 0) {
+     return Err(
+@@ -407,6 +647,7 @@ size_t FfmpegDecoder::readPcmFrames(float *outInterleaved, size_t frameCount) {
+   if (!isOpen() || outInterleaved == nullptr || frameCount == 0 || outputChannels_ <= 0) {
+     return 0;
+   }
++  starved_ = false;
+   size_t delivered = 0;
+   const auto ch = static_cast<size_t>(outputChannels_);
+ 
+@@ -432,7 +673,15 @@ size_t FfmpegDecoder::readPcmFrames(float *outInterleaved, size_t frameCount) {
+       break;
+     }
+   }
++  if (starved_ && delivered > 0) {
++    // Moodify patch: a short chunk would play as a gap inside the track: keep
++    // it for the next read (leftover_ is empty here).
++    leftover_.assign(outInterleaved, outInterleaved + delivered * ch);
++    leftover_offset_ = 0;
++    delivered = 0;
++  }
+   framePosition_ += static_cast<int64_t>(delivered);
++  framesSinceStart_ += static_cast<int64_t>(delivered);
+   return delivered;
+ }
+ 
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.h b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.h
+index 58116aa..ef9fdb9 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/decoding/backends/FfmpegDecoder.h
+@@ -3,7 +3,14 @@
+ #include <audioapi/decoding/DecoderSource.h>
+ #include <audioapi/decoding/backends/AudioDecoderBackend.h>
+ #include <audioapi/utils/Macros.h>
++#include <atomic>
++#include <condition_variable>
+ #include <cstddef>
++#include <cstdint>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <thread>
+ #include <vector>
+ 
+ extern "C" {
+@@ -42,7 +49,50 @@ class FfmpegDecoder : public AudioDecoderBackend {
+ 
+   [[nodiscard]] DecoderResult seekToTime(double seconds) override;
+ 
++  void startReadAhead() override;
++  [[nodiscard]] bool isStarved() const override {
++    return starved_;
++  }
++  void setReadAheadSeconds(double seconds) override {
++    readAheadUs_.store(static_cast<int64_t>(seconds * 1e6), std::memory_order_release);
++  }
++  [[nodiscard]] double bufferedSeconds() const override;
++  void abort() override {
++    aborted_.store(true, std::memory_order_release);
++  }
++
+  private:
++  /// Moodify patch: FFmpeg polls it inside blocking network calls.
++  static int interruptCallback(void *opaque);
++  /// Moodify patch: the read-ahead thread; owns fmt_ctx_ while it runs.
++  void readerLoop();
++  void stopReadAhead();
++  void clearQueueLocked();
++  [[nodiscard]] int64_t packetDurationUs(const AVPacket *packet) const;
++  /// Next packet into packet_: from the queue, or straight from the demuxer.
++  /// AVERROR(EAGAIN): nothing read yet (starved).
++  [[nodiscard]] int nextPacket();
++
++  std::atomic<bool> aborted_{false};
++  std::shared_ptr<std::atomic<bool>> cancel_;
++  /// steady_clock ns after which an open gives up; 0 = none.
++  std::atomic<int64_t> openDeadlineNs_{0};
++
++  std::thread readerThread_;
++  mutable std::mutex queueMutex_;
++  std::condition_variable queueCv_;
++  std::deque<AVPacket *> queue_;
++  int64_t queuedUs_ = 0;
++  std::atomic<int64_t> readAheadUs_{15'000'000};
++  bool readerStop_ = false;
++  /// 0 while there is more to read, else AVERROR_EOF or the read error.
++  int readerStatus_ = 0;
++  bool seekPending_ = false;
++  int64_t seekTargetUs_ = 0;
++  /// Consumer side (decoding thread only).
++  bool starved_ = false;
++  bool rebuffering_ = true;
++  int64_t framesSinceStart_ = 0;
+   [[nodiscard]] DecoderResult initializeDecodedStreams(
+       int outputSampleRate,
+       const char *errorContext);
 diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
 index 0b005bb..2209653 100644
 --- a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
@@ -70,164 +1071,62 @@ index 0b005bb..2209653 100644
    for (size_t channel = 0; channel < channels_; ++channel) {
      auto &output = outputQueue_[channel];
      compactOutputQueueIfNeeded();
-diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
-index c061cf9..af94230 100644
---- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
-+++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
-@@ -158,7 +158,20 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
+index 8272f9d..5948cc7 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.h
+@@ -2,6 +2,7 @@
  
-   // Target rate from JS; applied immediately on the audio thread (Chromium does not smooth rate).
-   float targetPlaybackRate_{1.0f};
--  static constexpr float RATE_SETTLE_EPSILON = 1e-2f;
-+  // Moodify patch: was 1e-2 (rates within ±1% played as 1.0); AutoMix needs small tempo changes.
-+  static constexpr float RATE_SETTLE_EPSILON = 1e-4f;
-+  /// Moodify patch: fractional input frames owed to the stretcher (rate·128 is
-+  /// rarely whole; ceil() fed it too much and the position ran ahead of the sound).
-+  double stretchInputCarry_{0.0};
-+  /// Moodify patch: once stretching, stay in WSOLA at 1.0 too (transparent there)
-+  /// instead of resetting it, which threw away its buffered input (a skip).
-+  bool wsolaSticky_{false};
-+  /// Moodify patch: the stretcher's content lag last reported in the position,
-+  /// and the correction owed to the next position event.
-+  int reportedStretchLag_{0};
-+  int stretchPositionAdjust_{0};
-+  /// Moodify patch: silence still to feed the stretcher after end of stream.
-+  size_t eofTailFramesLeft_{0};
+ #include <audioapi/utils/AudioBuffer.hpp>
  
-   enum class FillMode : std::uint8_t { Passthrough, Resample, Wsola };
-   FillMode lastFillMode_{FillMode::Passthrough};
-diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
-index e8d9089..4177203 100644
---- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
-+++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
-@@ -160,6 +160,10 @@ void AudioFileSourceNode::setPreservesPitch(bool v) {
++#include <cmath>
+ #include <cstddef>
+ #include <vector>
  
- void AudioFileSourceNode::resetPitchPreservationState() {
-   wsolaStretcher_.reset();
-+  stretchInputCarry_ = 0.0;
-+  wsolaSticky_ = false;
-+  reportedStretchLag_ = 0;
-+  stretchPositionAdjust_ = 0;
- }
+@@ -22,6 +23,13 @@ class WsolaTimeStretcher {
+     return inputQueue_.empty() ? 0 : inputQueue_[0].size();
+   }
  
- void AudioFileSourceNode::clearPendingDecoderChunk() {
-@@ -219,7 +223,8 @@ void AudioFileSourceNode::drainPendingFrames() {
- }
- 
- void AudioFileSourceNode::handlePitchPreservationModeChanged() {
--  drainPendingFrames();
-+  // Moodify patch: decoded chunks don't depend on the pitch mode (the decoder
-+  // reads at a fixed rate), so dropping them only skipped audio.
-   resetPitchPreservationState();
-   lastFillMode_ = FillMode::Passthrough;
- }
-@@ -348,6 +353,22 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
- 
-   // Play out any audio still buffered inside the time-stretcher. While it keeps
-   // filling whole quanta we are still mid-tail, so keep draining on the next call.
-+  // Moodify patch: the stretcher keeps ~50 ms of look-ahead input it only
-+  // renders once more input follows; feed it silence so the track's real end
-+  // is heard (drainOutput alone stopped ~25 ms early).
-+  if (lastFillMode_ == FillMode::Wsola && eofTailFramesLeft_ > 0) {
-+    const size_t tail = std::min(
-+        eofTailFramesLeft_,
-+        std::max<size_t>(1, static_cast<size_t>(std::ceil(activeRate * static_cast<float>(frames)))));
-+    if (ensurePlaybackRateBufferSize(tail)) {
-+      playbackRateBuffer_->zero();
-+      wsolaStretcher_.process(*playbackRateBuffer_, tail, *processingBuffer, frames, activeRate);
-+      eofTailFramesLeft_ -= tail;
-+      captureLastOutputFrame(processingBuffer);
-+      return processingBuffer;
-+    }
-+    eofTailFramesLeft_ = 0;
++  /// Moodify patch: how far the audio being rendered trails the synthesis
++  /// position (input frames; negative = ahead). WSOLA drifts up to ~25 ms
++  /// behind while speeding up; the source node subtracts it from its position.
++  [[nodiscard]] int contentLagFrames() const {
++    return static_cast<int>(std::lround(synthesisPosition_)) - targetBlockIndex_;
 +  }
-   const size_t drained = lastFillMode_ == FillMode::Wsola
-       ? wsolaStretcher_.drainOutput(*processingBuffer, frames, activeRate)
-       : 0;
-@@ -478,8 +499,12 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
-     DecoderData &incoming,
-     int framesToProcess,
-     float activeRate) {
-+  // Moodify patch: feed exactly rate·frames on average (carry the fraction).
-+  const double exactInputFrames =
-+      stretchInputCarry_ + static_cast<double>(activeRate) * static_cast<double>(framesToProcess);
-   const auto requestedInputFrames =
--      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
-+      std::max<size_t>(1, static_cast<size_t>(std::floor(exactInputFrames)));
-+  stretchInputCarry_ = exactInputFrames - static_cast<double>(requestedInputFrames);
-   const size_t bufferedInputFrames = wsolaStretcher_.getBufferedInputFrames();
-   const size_t requiredInputFrames = wsolaStretcher_.getRequiredInputFrames();
-   const size_t warmupFramesNeeded =
-@@ -498,7 +523,14 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
-       static_cast<size_t>(framesToProcess),
-       activeRate);
- 
--  return std::min(inputFrames, requestedInputFrames);
-+  // Moodify patch: the position follows what is heard: WSOLA's output trails
-+  // its synthesis position by a varying amount (up to ~25 ms when speeding up).
-+  const int lag = wsolaStretcher_.contentLagFrames();
-+  stretchPositionAdjust_ += reportedStretchLag_ - lag;
-+  reportedStretchLag_ = lag;
 +
-+  // Moodify patch: the warm-up input is look-ahead, not played yet.
-+  return inputFrames > warmupFramesNeeded ? inputFrames - warmupFramesNeeded : 0;
- }
- 
- size_t AudioFileSourceNode::accumulateStretchInput(
-@@ -506,9 +538,10 @@ size_t AudioFileSourceNode::accumulateStretchInput(
-     float activeRate,
-     int framesToProcess,
-     size_t minFramesNeeded) {
--  const size_t framesNeeded = std::max(
--      minFramesNeeded,
--      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess))));
-+  // Moodify patch: WSOLA passes its exact need (fractional carry); ceil() only for resampling.
-+  const size_t framesNeeded = minFramesNeeded > 0
-+      ? minFramesNeeded
-+      : static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
- 
-   // The decoder delivers fixed-size chunks, so the final chunk may overshoot
-   // framesNeeded by up to one chunk. Reserve that headroom to avoid writing
-@@ -681,7 +714,6 @@ void AudioFileSourceNode::processDecodedOutput(
+   [[nodiscard]] size_t getBufferedOutputFrames() const {
+     return availableOutputFrames();
    }
+@@ -77,6 +85,8 @@ class WsolaTimeStretcher {
+   int targetBlockIndex_{0};
+   int searchBlockIndex_{0};
+   size_t outputReadIndex_{0};
++  /// Moodify patch: the first hop after reset() is not faded in (see runOneIteration).
++  bool primeOverlap_{true};
  
-   const bool preservesPitch = decoderState_->preservesPitch.load(std::memory_order_acquire);
--  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON;
-   const auto framesNeededForRate =
-       static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(framesToProcess)));
+   std::vector<float> olaWindow_;
+   std::vector<float> transitionWindow_;
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h b/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h
+index d8cc850..b812e19 100644
+--- a/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h
+@@ -18,6 +18,10 @@
+ #include <audioapi/utils/AudioArray.hpp>
+ #include <audioapi/utils/AudioBuffer.hpp>
  
-@@ -704,6 +736,8 @@ void AudioFileSourceNode::processDecodedOutput(
++namespace audioapi::decoding {
++struct PreparedDecoder;
++} // namespace audioapi::decoding
++
+ namespace audioapi {
+ struct AudioNodeOptions {
+   int channelCount = 2;
+@@ -212,6 +216,8 @@ struct AudioFileSourceOptions : AudioScheduledSourceNodeOptions {
+   float volume = 1.0f;
+   float playbackRate = 1.0f;
+   bool preservesPitch = true;
++  /// Moodify patch: already opened off the JS thread (prepareFileSource).
++  std::shared_ptr<decoding::PreparedDecoder> prepared;
+ };
  
-     endOfStreamDrainPending_ = true;
-     eofDrainRate_ = targetPlaybackRate_;
-+    eofTailFramesLeft_ =
-+        lastFillMode_ == FillMode::Wsola ? wsolaStretcher_.getRequiredInputFrames() : 0;
-     handleEndOfStreamPlayback(processingBuffer, framesToProcess, targetPlaybackRate_);
-     return;
-   }
-@@ -717,8 +751,15 @@ void AudioFileSourceNode::processDecodedOutput(
-   }
- 
-   const bool hasDecoderInput = pendingDecoderChunk_.size > 0 || incoming.size > 0;
-+  // Moodify patch: stay in WSOLA once in it; a seek (DISCONTINUOUS above)
-+  // reset the stretcher and clears that, so at 1.0 it is passthrough again.
-+  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON ||
-+      (preservesPitch && wsolaSticky_ && lastFillMode_ == FillMode::Wsola);
-   const FillMode fillMode = chooseFillMode(preservesPitch, rateAffectsOutput);
-   setFillMode(fillMode);
-+  if (fillMode == FillMode::Wsola) {
-+    wsolaSticky_ = true;
-+  }
- 
-   const bool shouldStretch =
-       fillMode == FillMode::Wsola && playbackRateBuffer_ != nullptr && hasDecoderInput;
-@@ -753,7 +794,8 @@ void AudioFileSourceNode::processDecodedOutput(
-   applyModeTransitionFade(processingBuffer);
-   captureLastOutputFrame(processingBuffer);
- 
--  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed));
-+  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed) + stretchPositionAdjust_);
-+  stretchPositionAdjust_ = 0;
- 
-   if (isStopScheduled()) {
-     handleStopScheduled();
+ struct MediaElementAudioSourceOptions : AudioNodeOptions {

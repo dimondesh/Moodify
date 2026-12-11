@@ -22,11 +22,15 @@ export type EngineEvent =
   /** The active track played to its real end (network drops are recovered inside). */
   | 'ended'
   /** Any state, buffering or source change. */
-  | 'change';
+  | 'change'
+  /** preload() could not open its source. */
+  | 'preloadFailed'
+  /** An instrumental swap could not open its file; the old one still plays. */
+  | 'followFailed';
 
 /**
  * How the new source replaces the playing one. `cut`: at once (gapless when it
- * was preloaded). `crossfade`: the new deck starts now while the old one keeps
+ * was preloaded; a skip). `crossfade` (only into a preloaded source, else a cut): the new deck starts now while the old one keeps
  * playing and both follow equal-power curves on the audio thread for
  * `duration` seconds (wall clock); the old deck is dropped after. `automix`:
  * take over the blend armAutoMix() already scheduled (the new deck started on
@@ -97,15 +101,23 @@ export interface OutgoingSnapshot {
  */
 export interface AudioEngine {
   /**
-   * Open `source` on the active deck. Synchronous: opening blocks the JS
-   * thread (70–150 ms on a good network), so call it outside animations. If
-   * `source` was preloaded, the standby deck takes over instead (no open,
-   * no gap). Returns false when the source can't be opened.
+   * Switch to `source`. Returns at once: the old track goes silent now, the
+   * new one plays at once if it was preloaded, else when it has opened (the
+   * snapshot is `loading` until then; play, pause and seek meanwhile apply to
+   * it). A failed open shows as the `error` state in a `change` event. With
+   * `follow` the old file plays on until the new one is open. Returns false
+   * when it failed already (a local file).
    */
   load(source: string, options?: LoadOptions): boolean;
-  /** Open `source` on the standby deck, paused, so a later load() of it starts at once. */
-  preload(source: string): void;
+  /**
+   * Open `source` on the standby deck, paused, so a later load() of it starts
+   * at once. Runs in the background; `preloadedSource` is set once it is open.
+   * False when the standby deck is in use: try again later.
+   */
+  preload(source: string): boolean;
   readonly preloadedSource: string | null;
+  /** Seconds of the current track downloaded ahead; Infinity once the rest is here. */
+  readonly bufferedAhead: number;
   /**
    * Gapless: start the preloaded `source` on the audio clock exactly where the
    * current track ends, so no JS round trip sits between the two. The next

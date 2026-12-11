@@ -87,6 +87,29 @@ export function peekNextSong(state: PeekState): Song | null {
 }
 
 /**
+ * Up to `count` songs after the current one in playNext's order, as far as
+ * they are cached in the queue; stops at the queue's end. Used to fetch their
+ * data ahead of fast skipping.
+ */
+export function peekUpcoming(state: PeekState, count: number): Song[] {
+  const { queue, userQueue } = state;
+  let rest: (Song | undefined)[];
+  if (state.playbackOrderIds && state.playbackPointer >= 0) {
+    const from = state.playbackPointer + 1;
+    rest = state.playbackOrderIds
+      .slice(from, from + count)
+      .map((id) => queue.find((s) => s._id === id));
+  } else if (state.shuffleMode !== "off") {
+    const from = state.shufflePointer + 1;
+    rest = state.shuffleHistory.slice(from, from + count).map((i) => queue[i]);
+  } else {
+    const from = state.currentIndex + 1;
+    rest = queue.slice(from, from + count);
+  }
+  return [...userQueue, ...rest].filter((s): s is Song => Boolean(s)).slice(0, count);
+}
+
+/**
  * The song playPrevious() will switch to (it restarts the current one instead
  * past 3 s), if it is cached. Same order and limits as peekNextSong.
  */

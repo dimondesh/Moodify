@@ -21,7 +21,7 @@ registerHooks({
 
 const { configureStorage, createMemoryStorage } = await import("../storage.ts");
 const { createPlayerSlice, partializePlayerState } = await import("./playerStore.ts");
-const { peekNextSong } = await import("./peekNextSong.ts");
+const { peekNextSong, peekUpcoming } = await import("./peekNextSong.ts");
 
 configureStorage(createMemoryStorage());
 
@@ -39,12 +39,12 @@ const song = (id, extra = {}) => ({
 /** List payloads: no audioUrl/lyrics, so ensureSongData must fetch. */
 const bare = (ids) => ids.map((id) => song(id));
 
-function makeStore({ offline = false, autoplay = [], instrumentals = {} } = {}) {
+function makeStore({ offline = false, autoplay = [], instrumentals = {}, gate = null, switchBeforeData = false } = {}) {
   const calls = { fetchSongById: [], fetchAutoplayTracks: 0, toasts: [] };
   const api = {
     fetchSongById: async (id) => {
       calls.fetchSongById.push(id);
-      await Promise.resolve();
+      await (gate ?? Promise.resolve());
       return song(id, {
         audioUrl: `https://cdn/${id}.m4a`,
         lyrics: "",
@@ -77,6 +77,7 @@ function makeStore({ offline = false, autoplay = [], instrumentals = {} } = {}) 
     unlockAudio: () => {},
     onPlaybackIntent: () => {},
     defaultMasterVolume: 100,
+    switchBeforeData,
   })(set, get);
   return { get, calls };
 }
@@ -357,6 +358,36 @@ const cur = (store) => store.get().currentSong?._id;
   s().setCurrentTime(191, true);
   await flush();
   assert.equal(store.calls.fetchAutoplayTracks, 0);
+}
+
+// switchBeforeData (mobile): every tap switches at once, the data follows, and
+// data that comes late never replaces the song playing by then.
+{
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  let open;
+  const gate = new Promise((r) => (open = r));
+  const store = makeStore({ gate, switchBeforeData: true, instrumentals: { c: "https://cdn/c-i.m4a" } });
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b", "c", "d"]), 0);
+  assert.equal(cur(store), "a", "shown before its data is here");
+  assert.equal(s().isPlaying, true);
+  assert.equal(s().currentSong.audioUrl, undefined);
+  assert.deepEqual(ids(peekUpcoming(s(), 2)), ["b", "c"]);
+  void s().prepareSong("b");
+  await s().playNext();
+  await s().playNext();
+  assert.equal(cur(store), "c", "no tap is lost while requests run");
+  open();
+  await flush();
+  assert.equal(cur(store), "c");
+  assert.equal(s().currentSong.audioUrl, "https://cdn/c.m4a", "completed after the switch");
+  assert.equal(store.calls.fetchSongById.filter((id) => id === "b").length, 1, "one request per song");
+  // Instrumental on and not known yet if the next song has one: wait for the data.
+  s().setInstrumentalMode(true);
+  await s().playNext();
+  assert.equal(s().currentSong.audioUrl, "https://cdn/d.m4a");
+  assert.equal(s().instrumentalMode, false, "no stem: the chain ends");
 }
 
 console.log("ok");
