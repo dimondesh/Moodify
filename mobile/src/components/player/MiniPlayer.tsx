@@ -9,8 +9,8 @@ import { usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { LikeButton } from './LikeButton';
-import { PlayPauseIcon } from './PlayPauseIcon';
 import { TrackCarousel } from './TrackCarousel';
+import { WaitingSweep } from './WaitingSweep';
 
 export const MINI_PLAYER_HEIGHT = 56;
 
@@ -19,6 +19,7 @@ const Progress = memo(function Progress() {
   return (
     <View style={styles.progressTrack}>
       <View style={[styles.progressFill, { width: `${pct * 100}%` }]} />
+      <WaitingSweep />
     </View>
   );
 });
@@ -75,7 +76,7 @@ export function MiniPlayer() {
           hitSlop={8}
           onPress={togglePlay}
           style={styles.playButton}>
-          <PlayPauseIcon size={18} />
+          <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={18} />
         </Pressable>
         <Progress />
       </Pressable>
@@ -116,6 +117,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 2,
+    overflow: 'hidden',
     backgroundColor: 'rgba(255,255,255,0.15)',
   },
   progressFill: { height: '100%', backgroundColor: colors.foreground },

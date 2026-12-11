@@ -21,7 +21,6 @@ import { Icon, icons, type IconName } from '@/components/Icon';
 import { CoverCarousel } from '@/components/player/CoverCarousel';
 import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
-import { PlayPauseIcon } from '@/components/player/PlayPauseIcon';
 import { SeekBar } from '@/components/player/SeekBar';
 import { Slider } from '@/components/Slider';
 import { useHeldValue } from '@/hooks/useHeldValue';
@@ -270,7 +269,7 @@ export default function PlayerScreen() {
               accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
               onPress={togglePlay}
               style={({ pressed }) => [styles.playButton, pressed && styles.dimmed]}>
-              <PlayPauseIcon size={30} />
+              <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={30} />
             </Pressable>
             <ControlButton
               testID="player-next"

@@ -79,7 +79,7 @@ const PRELOAD_LATEST_SEC = 30;
 const PRELOAD_RETRY_MS = 5000;
 /** Song data (file URLs) fetched ahead for this many next songs: fast skipping needs no request. */
 const PREPARE_AHEAD = 3;
-/** Loading shorter than this shows no spinner. */
+/** Loading shorter than this shows no glow. */
 const WAITING_AFTER_MS = 350;
 const STALL_NEAR_END_SEC = 2;
 const STALL_TIMEOUT_MS = 1500;
@@ -325,7 +325,7 @@ export function startPlayerController(): () => void {
     maybePlanAutoMix();
   };
 
-  // --- "Waiting for the network" for the play buttons ---
+  // --- "Waiting for the network" for the progress bars ---
   let waitingTimer: ReturnType<typeof setTimeout> | null = null;
   const updateWaiting = () => {
     const s = get();

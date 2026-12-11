@@ -9,6 +9,7 @@ import {
 import { formatTime } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing, typography } from '@/theme';
+import { WaitingSweep } from './WaitingSweep';
 
 /**
  * Seek slider of the full-screen player. Drag or tap anywhere on the track;
@@ -59,6 +60,7 @@ export function SeekBar() {
           accessibilityValue={{ min: 0, max: Math.round(duration), now: Math.round(shown) }}>
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${pct * 100}%` }]} />
+            <WaitingSweep />
           </View>
           <View
             style={[
