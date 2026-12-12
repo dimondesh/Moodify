@@ -39,8 +39,8 @@ const song = (id, extra = {}) => ({
 /** List payloads: no audioUrl/lyrics, so ensureSongData must fetch. */
 const bare = (ids) => ids.map((id) => song(id));
 
-function makeStore({ offline = false, autoplay = [], instrumentals = {}, gate = null, switchBeforeData = false } = {}) {
-  const calls = { fetchSongById: [], fetchAutoplayTracks: 0, toasts: [] };
+function makeStore({ offline = false, autoplay = [], instrumentals = {}, gate = null, switchBeforeData = false, mixOrder } = {}) {
+  const calls = { fetchSongById: [], fetchAutoplayTracks: 0, mixAfter: [], toasts: [] };
   const api = {
     fetchSongById: async (id) => {
       calls.fetchSongById.push(id);
@@ -52,8 +52,10 @@ function makeStore({ offline = false, autoplay = [], instrumentals = {}, gate = 
       });
     },
     fetchAlbumTitle: async () => null,
-    fetchAutoplayTracks: async () => {
+    fetchAutoplayTracks: async (_id, options) => {
       calls.fetchAutoplayTracks++;
+      calls.mixAfter.push(options.mixAfterId);
+      if (autoplay instanceof Error) throw autoplay;
       return autoplay.map((id) => song(id));
     },
     requestSongInstrumental: async () => ({ status: "none", instrumentalAudioUrl: null }),
@@ -78,6 +80,7 @@ function makeStore({ offline = false, autoplay = [], instrumentals = {}, gate = 
     onPlaybackIntent: () => {},
     defaultMasterVolume: 100,
     switchBeforeData,
+    wantsMixOrder: mixOrder,
   })(set, get);
   return { get, calls };
 }
@@ -358,6 +361,43 @@ const cur = (store) => store.get().currentSong?._id;
   s().setCurrentTime(191, true);
   await flush();
   assert.equal(store.calls.fetchAutoplayTracks, 0);
+}
+
+// AutoMix order: asked for after the song the new tracks will follow; turning
+// AutoMix off after the prefetch doesn't fetch again (the next song stays).
+{
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  let on = true;
+  const store = makeStore({ autoplay: ["r1", "r2"], mixOrder: () => on });
+  const s = () => store.get();
+  await s().playAlbum(bare(["a"]), 0);
+  s().prefetchAutoplay();
+  s().prefetchAutoplay();
+  await flush();
+  await flush();
+  on = false;
+  await s().playNext();
+  assert.equal(cur(store), "r1");
+  assert.deepEqual(store.calls.mixAfter, ["a"]);
+  on = true;
+  await s().appendAutoplayTracks();
+  assert.equal(store.calls.mixAfter.at(-1), "r2", "appended after the queue's last song");
+}
+{
+  // A failed prefetch waits before the next try instead of asking every tick.
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const store = makeStore({ autoplay: new Error("offline") });
+  const s = () => store.get();
+  await s().playAlbum(bare(["a"]), 0);
+  const now = Date.now;
+  s().prefetchAutoplay();
+  await flush();
+  s().prefetchAutoplay();
+  assert.equal(store.calls.fetchAutoplayTracks, 1);
+  Date.now = () => now() + 6000;
+  s().prefetchAutoplay();
+  Date.now = now;
+  assert.equal(store.calls.fetchAutoplayTracks, 2, "then tried again");
 }
 
 // switchBeforeData (mobile): every tap switches at once, the data follows, and

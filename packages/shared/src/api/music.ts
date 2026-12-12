@@ -215,6 +215,8 @@ export async function fetchSongInstrumental(
 
 export interface FetchAutoplayTracksOptions extends FetchSongRadioOptions {
   limit?: number;
+  /** AutoMix on: the song these play after; the server orders them for good transitions. */
+  mixAfterId?: string;
 }
 
 export async function fetchSongRadio(
@@ -242,6 +244,7 @@ export async function fetchAutoplayTracks(
 ): Promise<Song[]> {
   const params = new URLSearchParams();
   params.set("limit", String(options?.limit ?? 10));
+  if (options?.mixAfterId) params.set("mixAfter", options.mixAfterId);
   if (options?.excludeIds?.length) {
     params.set("exclude", options.excludeIds.slice(0, 150).join(","));
   }

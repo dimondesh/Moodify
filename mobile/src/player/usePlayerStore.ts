@@ -21,6 +21,7 @@ import { downloadedSongs } from '@/offline/source';
 import { useOfflineStore } from '@/offline/useOfflineStore';
 import { toast } from '@/stores/useToastStore';
 import { skipUnchangedPersist } from './skipUnchangedPersist';
+import { useAudioSettingsStore } from './useAudioSettingsStore';
 
 /**
  * The web player's queue / shuffle / repeat / autoplay / instrumental logic
@@ -56,6 +57,7 @@ export const usePlayerStore = create<PlayerStore>()(
       defaultMasterVolume: 100,
       // A skip shows the next track at once; the controller plays it when its URL is here.
       switchBeforeData: true,
+      wantsMixOrder: () => useAudioSettingsStore.getState().automixEnabled,
     }),
     {
       name: 'moodify-player-storage',

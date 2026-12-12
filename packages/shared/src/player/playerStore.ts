@@ -31,6 +31,8 @@ import { willHandOverToAutoplay } from "./peekNextSong";
 
 /** Fetch the autoplay recommendations this long before the queue's last song ends. */
 const AUTOPLAY_PREFETCH_BEFORE_END_SEC = 30;
+/** A failed prefetch may be tried again after this. */
+const AUTOPLAY_PREFETCH_RETRY_MS = 5000;
 
 /** API calls the store makes; both apps pass the @moodify/shared/api functions. */
 export interface PlayerApi {
@@ -71,6 +73,8 @@ export interface PlayerPlatform {
    * (web): the switch waits for the request, as <audio> needs the source.
    */
   switchBeforeData?: boolean;
+  /** Mobile: AutoMix is on, ask for autoplay tracks ordered for good transitions. */
+  wantsMixOrder?: () => boolean;
 }
 
 /** Lyrics are large; persisting them blocks the main thread on every store write. */
@@ -141,7 +145,7 @@ export interface PlayerStore {
   /**
    * At the last song of the queue with autoplay on: fetch the recommendations
    * now (once per song) so the queue end doesn't wait for the request.
-   * setCurrentTime calls it ~30 s before the end.
+   * setCurrentTime calls it ~30 s before the end; mobile earlier with AutoMix.
    */
   prefetchAutoplay: () => void;
   setRepeatMode: (mode: "off" | "all" | "one") => void;
@@ -600,6 +604,8 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         sourceId: string;
         excludeIds: string[];
         repeatMode: SmartShuffleRepeatMode;
+        /** Order only: not part of requestKey, a prefetch stays good when AutoMix is toggled. */
+        mixAfterId?: string;
       };
       const autoplayRequest = (state: PlayerStore, sourceSong: Song): AutoplayRequest => ({
         sourceId: sourceSong._id,
@@ -613,12 +619,17 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           ]),
         ],
         repeatMode: state.smartShuffleRepeatMode,
+        // Appended tracks follow the queue's last one, not the current one.
+        mixAfterId: platform.wantsMixOrder?.()
+          ? ((state.isAutoplayActive && state.queue.at(-1)?._id) || sourceSong._id)
+          : undefined,
       });
       const requestKey = (r: AutoplayRequest) =>
         `${r.sourceId}|${r.repeatMode}|${[...r.excludeIds].sort().join(",")}`;
       /** The prefetched request, taken by the next identical one. */
       let autoplayPrefetch: { key: string; promise: Promise<Song[]> } | null = null;
       let autoplayPrefetchedFor: string | null = null;
+      let autoplayRetryAt = 0;
       const fetchAutoplay = (r: AutoplayRequest): Promise<Song[]> => {
         const cached = autoplayPrefetch;
         autoplayPrefetch = null;
@@ -626,6 +637,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           platform.api.fetchAutoplayTracks(r.sourceId, {
             excludeIds: r.excludeIds,
             repeatMode: r.repeatMode,
+            mixAfterId: r.mixAfterId,
           });
         if (cached && cached.key === requestKey(r)) return cached.promise.catch(fresh);
         return fresh();
@@ -637,6 +649,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         if (
           !song ||
           autoplayPrefetchedFor === song._id ||
+          Date.now() < autoplayRetryAt ||
           platform.isOffline() ||
           !willHandOverToAutoplay(state)
         ) {
@@ -647,6 +660,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         const promise = platform.api.fetchAutoplayTracks(request.sourceId, {
           excludeIds: request.excludeIds,
           repeatMode: request.repeatMode,
+          mixAfterId: request.mixAfterId,
         });
         autoplayPrefetch = { key: requestKey(request), promise };
         promise
@@ -663,8 +677,10 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             set({ autoplayNext: { forSongId: song._id, song: full } });
           })
           .catch(() => {
-            // The queue end fetches again.
+            // Tried again in a moment, or at the queue end.
             if (autoplayPrefetch?.promise === promise) autoplayPrefetch = null;
+            if (autoplayPrefetchedFor === song._id) autoplayPrefetchedFor = null;
+            autoplayRetryAt = Date.now() + AUTOPLAY_PREFETCH_RETRY_MS;
           });
       };
 

@@ -8,6 +8,7 @@ import { Song } from "../../models/song.model.js";
 import { ListenHistory } from "../../models/listenHistory.model.js";
 import { LikedSong } from "../../models/likedSong.model.js";
 import { LIKED_PLAYLIST_ID } from "../../constants/playlistTypes.js";
+import { orderForMix } from "./mixOrder.js";
 import {
   EMBEDDING_DIM,
   ARTIST_TOP_TRACKS_LIMIT,
@@ -354,11 +355,16 @@ const scoreVibeCandidate = (sourceSong, candidate, repeatContext) => {
   return score;
 };
 
-const pickVibeMatchTracks = (scoredCandidates, limit, repeatMode) => {
+const pickVibeMatchTracks = (
+  scoredCandidates,
+  limit,
+  repeatMode,
+  maxPool = limit * 4,
+) => {
   if (scoredCandidates.length === 0) return [];
 
   const temperature = repeatMode === "fewerRepeats" ? 0.25 : 0.4;
-  const poolSize = Math.min(scoredCandidates.length, limit * 4);
+  const poolSize = Math.min(scoredCandidates.length, maxPool);
   const pool = scoredCandidates.slice(0, poolSize);
   const picked = [];
   const usedArtistIds = new Set();
@@ -417,10 +423,30 @@ export const getVibeMatchTracks = async (
   limit = 10,
   options = {},
 ) => {
-  const { excludeIds = [], repeatMode = "default", userId = null } = options;
+  const {
+    excludeIds = [],
+    repeatMode = "default",
+    userId = null,
+    // Song these will play after: ordered (and picked) for AutoMix transitions.
+    mixAfterId = null,
+  } = options;
 
   const currentSong = await Song.findById(currentSongId).lean();
   if (!currentSong) return [];
+
+  const pick = async (scored) => {
+    if (!mixAfterId) return pickVibeMatchTracks(scored, limit, repeatMode);
+    // Twice as many to choose from, out of the same most similar ones.
+    const [from, picked] = await Promise.all([
+      mixAfterId === currentSong._id.toString()
+        ? currentSong
+        : Song.findById(mixAfterId)
+            .select("artist audioFeatures.camelot")
+            .lean(),
+      pickVibeMatchTracks(scored, limit * 2, repeatMode, limit * 4),
+    ]);
+    return orderForMix(from ?? currentSong, picked, limit);
+  };
 
   const repeatContext = await buildRepeatContext({
     userId,
@@ -452,7 +478,7 @@ export const getVibeMatchTracks = async (
       score: scoreVibeCandidate(currentSong, candidate, repeatContext),
     }));
     scoredCandidates.sort((a, b) => a.score - b.score);
-    return pickVibeMatchTracks(scoredCandidates, limit, repeatMode);
+    return pick(scoredCandidates);
   }
 
   const targetBpm = audioFeatures.bpm;
@@ -516,7 +542,7 @@ export const getVibeMatchTracks = async (
   }));
 
   scoredCandidates.sort((a, b) => a.score - b.score);
-  return pickVibeMatchTracks(scoredCandidates, limit, repeatMode);
+  return pick(scoredCandidates);
 };
 
 const scoreCandidateAgainstPlaylist = (

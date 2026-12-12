@@ -729,6 +729,12 @@ export function startPlayerController(): () => void {
     }, start.inSec * 1000);
   };
 
+  const automixApplies = (s: PlayerStore) =>
+    useAudioSettingsStore.getState().automixEnabled &&
+    rate() === 1 &&
+    s.currentPlaybackContext?.type !== 'album' &&
+    s.repeatMode !== 'one';
+
   /** Song id whose upcoming songs' data was already requested. */
   let upcomingPreparedFor: string | null = null;
 
@@ -766,9 +772,13 @@ export function startPlayerController(): () => void {
       if (previous && !previous.audioUrl) void get().prepareSong(previous._id);
     }
     const next = peekNextSong(s);
-    // Not known yet (the autoplay recommendation arrives ~30 s before the
-    // end): try again on the next tick.
-    if (!next) return;
+    // Not known yet (the autoplay recommendation): try again on the next tick.
+    // It is fetched ~30 s before the end; AutoMix often leaves the track
+    // earlier than that, so it asks now (once per song).
+    if (!next) {
+      if (automixApplies(s)) s.prefetchAutoplay();
+      return;
+    }
     preparedFor = song._id;
     log(`preload: next=${next._id}`);
     void (async () => {
@@ -824,12 +834,7 @@ export function startPlayerController(): () => void {
     const s = get();
     const song = s.currentSong;
     if (!song) return;
-    const applicable =
-      useAudioSettingsStore.getState().automixEnabled &&
-      rate() === 1 &&
-      s.currentPlaybackContext?.type !== 'album' &&
-      s.repeatMode !== 'one';
-    if (!applicable) {
+    if (!automixApplies(s)) {
       if (automix || automixKey) dropAutoMix('not applicable');
       return;
     }

@@ -371,7 +371,7 @@ export const getSongLyrics = async (req, res, next) => {
 export const getRecommendedSongs = async (req, res) => {
   try {
     const { id } = req.params;
-    const { limit = 10, exclude, repeatMode: repeatModeQuery } = req.query;
+    const { limit = 10, exclude, repeatMode: repeatModeQuery, mixAfter } = req.query;
 
     const excludeIds =
       typeof exclude === "string" && exclude.length > 0
@@ -387,6 +387,10 @@ export const getRecommendedSongs = async (req, res) => {
       excludeIds,
       repeatMode,
       userId: req.user?.id ?? null,
+      mixAfterId:
+        typeof mixAfter === "string" && mongoose.Types.ObjectId.isValid(mixAfter)
+          ? mixAfter
+          : null,
     });
     if (!recommendations || recommendations.length === 0) {
       return res.status(404).json({ message: "No similar tracks found" });
