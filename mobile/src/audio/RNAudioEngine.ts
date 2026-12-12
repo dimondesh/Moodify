@@ -3,6 +3,7 @@ import {
   blendCurves,
   blendFilters,
   levelCurves,
+  plainCurves,
   FILTER_OUT_LEVEL,
   outgoingRate,
   stretchLead,
@@ -734,7 +735,9 @@ export class RNAudioEngine implements AudioEngine {
     next.setRate(mix.rate, true);
     next.seek(mix.inFrom);
     const fx = blendFilters(mix.fadeIn, mix.fadeOut, mix.beatmatch, length, swap, mix.clash);
-    const curves = blendCurves(
+    const plain =
+      mix.fadeOut === 'cut' ? 'cut' : mix.fadeOut === 'overlapLow' || mix.fadeOut === 'overlapHigh' ? 'overlap' : null;
+    const curves = plain ? plainCurves(plain, length, swap) : blendCurves(
       length,
       swap,
       16,
@@ -744,7 +747,8 @@ export class RNAudioEngine implements AudioEngine {
       mix.tailLevel,
       mix.preroll > 0 ? mix.inDelay + mix.preroll : 0,
     );
-    const { incoming, outgoing } = levelCurves(curves, fx, {
+    // A cut isn't levelled: B hits at full, A's ring is already quiet.
+    const { incoming, outgoing } = plain === 'cut' ? curves : levelCurves(curves, fx, {
       length,
       bassIn: wall(Math.min(mix.bassAt, mix.swapAt)),
       bassOut: wall(Math.min(mix.outBassAt, mix.swapAt)),

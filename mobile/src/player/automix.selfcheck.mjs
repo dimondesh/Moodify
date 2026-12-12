@@ -10,7 +10,7 @@
 // Run from the repo root: node mobile/src/player/automix.selfcheck.mjs  (Node >= 23.5)
 import assert from 'node:assert/strict';
 
-const { planAutoMix, keyMatch, blendCurves, blendFilters, levelCurves, dropIndex, dropPoint, pairSeed, pickFades, pickBassSwap, pickBars, stretchLead, STRETCH_EDGE_LAG_SEC, PRE_LEVEL, FILTER_IN_LEVEL, FILTER_OUT_LEVEL, TAIL_LEVEL, CLASH_TAIL_LEVEL, PREROLL_SEC, MAX_STRETCH, MAX_MEET, wallTime, outgoingRate, syncedPosition, BASS_LEAD_LEVEL, REVERB_CUT_SEC } =
+const { planAutoMix, keyMatch, blendCurves, blendFilters, levelCurves, dropIndex, dropPoint, pairSeed, pickFades, pickBassSwap, pickBars, stretchLead, STRETCH_EDGE_LAG_SEC, PRE_LEVEL, FILTER_IN_LEVEL, FILTER_OUT_LEVEL, TAIL_LEVEL, CLASH_TAIL_LEVEL, PREROLL_SEC, MAX_STRETCH, MAX_MEET, wallTime, outgoingRate, syncedPosition, BASS_LEAD_LEVEL, REVERB_CUT_SEC, plainCurves, CUT_TAIL_SEC } =
   await import('./automix.ts');
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
@@ -295,8 +295,7 @@ for (const [b, why] of [[track({ bpm: 168 }), 'tempo'], [track({ stable: false }
   assert.equal(p.beatmatch, false);
   near(p.dropAt - p.inFrom - p.preroll, 4 * bar(168), 1e-9);
 }
-// B opens at full (no intro): its swap moves to its first half-phrase and its 4 opening bars come in under A,
-// never its first bar as the drop.
+// B opens at full (no intro) over A's quiet outro: its swap moves to its first half-phrase and its 4 opening bars come in under A.
 {
   const a = track();
   const b = track({ introBars: 0, start: 0.5 });
@@ -307,6 +306,86 @@ for (const [b, why] of [[track({ bpm: 168 }), 'tempo'], [track({ stable: false }
   assert.equal(p.bars, 4);
   near(p.inFrom, b.downbeats[0]);
   near(p.exitAt + p.swapAt, a.outroStart);
+}
+// B opens at full, A at full to its very end (Spotify, "Общество Мертвых Поэтов" → "Оторву Руки"): 1 + 1 bars, ~3 s,
+// from B's first, low-passes, the basses swap in the middle; whatever the keys.
+for (const camelot of ['8A', '3B']) {
+  const a = track({ bpm: 155, outroBars: 0, tail: 0 });
+  const b = track({ bpm: 157, introBars: 0, start: 0.02, camelot });
+  const p = planAutoMix(a, b);
+  assert.deepEqual([p.fadeOut, p.fadeIn, p.dropKind, p.beatmatch, p.bars], ['overlapLow', 'overlapLow', 'first', true, 1]);
+  near(p.inFrom, b.downbeats[0], 1e-6);
+  near(p.dropAt, b.downbeats[1], 1e-6);
+  near(p.swapAt, bar(155), 1e-6);
+  near(p.length, 2 * bar(155), 1e-6);
+  near(p.bassAt, p.swapAt);
+  near(p.outBassAt, p.swapAt);
+  near(p.exitAt, a.downbeats[92], 1e-6); // the latest half-phrase it fits after
+  assert.equal(p.sync.length, 3);
+  assert.equal(p.reverbLevel, 0);
+}
+// The last half-phrase starts less than 4 bars before A's last downbeat: still used.
+{
+  const a = track({ bpm: 155, bars: 95, outroBars: 0, tail: 0 });
+  const p = planAutoMix(a, track({ bpm: 157, introBars: 0, start: 0.02 }));
+  assert.equal(p.fadeOut, 'overlapLow');
+  near(p.exitAt, a.downbeats[92], 1e-6);
+}
+// B opens at full, A ends by itself (Spotify, "ДИНАСТИЯ" → "8 миля"): from the bar after its last loud one, high-passes, the tempos meet.
+const ending = (o) => {
+  const t = track({ outroBars: 0, tail: 0, ...o });
+  return { ...t, contentEnd: t.downbeats[95] + 0.9, energy: t.energy.map((e, i) => (i >= 94 ? [0.15, 0][i - 94] : e)), phrases: [...t.phrases, t.downbeats[95]] };
+};
+{
+  const a = ending({ bpm: 155 });
+  const b = track({ bpm: 150, introBars: 0, start: 0.02 });
+  const p = planAutoMix(a, b);
+  assert.deepEqual([p.fadeOut, p.fadeIn, p.beatmatch], ['overlapHigh', 'overlapHigh', true]);
+  near(p.inFrom, 0.02, 1e-6);
+  near(p.exitAt, a.downbeats[94], 1e-6);
+  near(p.length, 2 * bar(155), 1e-6);
+  near(p.tailRate * p.rate, p.meetRate, 1e-6);
+  near(p.meetRate, Math.sqrt(155 / 150), 1e-6);
+}
+// Slow tracks: one bar either side is long enough. The tempo never moves faster than MAX_TEMPO_SLEW.
+for (const [x, y, bars] of [[75, 75, 1], [100, 105, 1], [160, 152, 1], [180, 180, 2]]) {
+  const p = planAutoMix(ending({ bpm: x }), track({ bpm: y, introBars: 0, start: 0.02 }));
+  assert.equal(p.fadeOut, 'overlapHigh', `${x} → ${y}`);
+  assert.equal(p.bars, bars);
+  assert.ok(p.length < 7 && Math.abs(p.tailRate - 1) / p.swapAt <= 0.02, `${x} → ${y}`);
+}
+// Tempos apart: no overlap; A ended → B starts at full on A's phrase end, from its very first sample.
+{
+  const a = ending({ bpm: 100 });
+  const b = track({ bpm: 143, introBars: 0, start: 0.2 });
+  b.contentStart = 0;
+  const p = planAutoMix(a, b);
+  assert.deepEqual([p.fadeOut, p.fadeIn, p.beatmatch, p.dropKind], ['cut', 'cut', false, 'first']);
+  near(p.inFrom, 0);
+  near(p.exitAt + p.swapAt, a.downbeats[95], 1e-6);
+  near(p.dropAt, 0.2);
+  near(p.length, 0.2 + CUT_TAIL_SEC, 1e-6);
+  // A that plays at full to its end keeps the filter blend.
+  assert.equal(planAutoMix(track({ bpm: 100, outroBars: 0, tail: 0 }), b).cut, true);
+  assert.notEqual(planAutoMix(track({ bpm: 100, outroBars: 0, tail: 0 }), b).fadeOut, 'cut');
+}
+// Their curves: ascending, B at full by the swap and at the end, A gone at the end; no level over one track.
+for (const fade of ['overlapLow', 'overlapHigh']) {
+  const fl = blendFilters(fade, fade, true, 6, 3);
+  const lv = levelCurves(plainCurves('overlap', 6, 3), fl, { length: 6, bassIn: 3, bassOut: 3, reverbFrom: 6, reverbLevel: 0 });
+  near(lv.outgoing[0][1], 1);
+  near(lv.outgoing.at(-1)[1], 0, 1e-9);
+  near(lv.incoming.at(-1)[1], 1);
+  assert.ok(lv.outgoing.find(([t]) => t * 6 > 2.5)[1] > 0.6, `${fade}: A holds until the swap`);
+  for (const c of [lv.incoming, lv.outgoing]) for (let n = 1; n < c.length; n++) assert.ok(c[n][0] > c[n - 1][0]);
+  for (const lane of [...fl.incoming, ...fl.outgoing]) for (let n = 1; n < lane.points.length; n++) assert.ok(lane.points[n][0] > lane.points[n - 1][0]);
+}
+for (const swap of [0, 0.02, 1.5]) {
+  const c = plainCurves('cut', swap + CUT_TAIL_SEC, swap);
+  assert.ok(c.incoming.every(([, g]) => g === 1));
+  near(c.outgoing.at(-1)[1], 0);
+  near(c.outgoing.at(-1)[0], 1, 1e-9);
+  for (let n = 1; n < c.outgoing.length; n++) assert.ok(c.outgoing[n][0] > c.outgoing[n - 1][0]);
 }
 
 // A's tail: steps down as B hits (TAIL_LEVEL), beat-matched; filter blends keep their dip.

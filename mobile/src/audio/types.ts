@@ -73,8 +73,8 @@ export interface AutoMixSchedule {
   /** The current track's level the moment the next one hits (then it falls to silence). */
   tailLevel: number;
   /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
-  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade';
-  fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass';
+  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'overlapLow' | 'overlapHigh' | 'cut';
+  fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass' | 'overlapLow' | 'overlapHigh' | 'cut';
   /** False: tempos not matched (harder filtering, the current track dips). */
   beatmatch: boolean;
   /** The keys clash: the mids of the two don't overlap. */

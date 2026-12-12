@@ -37,6 +37,17 @@
  *   down through one filter while B rises through the complementary one at
  *   their own tempos, so only one kick is heard; A's dry signal is cut on B's
  *   drop and its reverb rings on.
+ * - A track that opens at full has no bars to mix with before its drop; it is
+ *   its first bar. How it comes in is up to A's ending (both as Spotify does):
+ *   - at about B's tempo: an `overlap`, 2 bars in all (~3 s) with the bass
+ *     swap in the middle, from B's first bar, both at full level. B opens
+ *     through a filter before the swap, A closes through the same kind after
+ *     it: high-passes when A ends by itself (it starts after A's last loud
+ *     bar: only the last hits and their ring fall under B), low-passes when A
+ *     plays at full to its very end;
+ *   - tempos apart and A ends by itself: B simply starts on A's phrase end, at
+ *     full, A's ring gone within a moment (`cut`);
+ *   - anything else: B's swap is pushed to its next phrase, as above.
  * - Like Spotify, A is "shortened" to where the blend starts (`exitAt`): the
  *   player shows that as its duration and seeking stops before it. Only
  *   missing analysis falls back to the 7a crossfade setting.
@@ -131,6 +142,19 @@ export const PREROLL_SEC = 0.5;
  * it, the reverb faded with A and was never heard.
  */
 export const TAIL_REVERB_MIX = 0.35;
+/** A `cut`: A's ring is gone this long after B's first beat, from this level. */
+export const CUT_TAIL_SEC = 0.6;
+export const CUT_TAIL_LEVEL = 0.6;
+/** A's music is over (its last hit rings out) at most this many bars before its end, these bars below this energy. */
+const RING_BARS = 3;
+const RING_LEVEL = 0.35;
+/** An `overlap` takes 1, 2 or 4 of A's bars either side of the bass swap: the fewest that last this long (one, up to 170 BPM). */
+const OVERLAP_HALF_SEC = 1.4;
+/** Tempos further apart than this get the longer blend (half of it, in half an overlap, stays within MAX_TEMPO_SLEW). */
+const OVERLAP_STRETCH = 0.06;
+/** The filters of an `overlap`, closed (Hz). */
+const OVERLAP_LOWPASS_HZ = 220;
+const OVERLAP_HIGHPASS_HZ = 4000;
 /** Longest build, wall seconds. */
 export const MAX_BLEND_SEC = 26;
 /** B's level under A before the drop (its bass cut too). */
@@ -176,15 +200,16 @@ export const CLASH_TAIL_LEVEL = 0.65;
 /** B's level by the drop after an early / mid bass swap (its bass carries the mix by then). */
 export const BASS_LEAD_LEVEL = 0.85;
 
-export type FadeOut = 'eq' | 'sweepHigh' | 'sweepLow' | 'fade';
-export type FadeIn = 'bass' | 'eq' | 'highpass' | 'lowpass';
+/** `overlapLow` / `overlapHigh`: at full level, through a low- / high-pass in its half of the blend; `cut`: at once (A's ring goes within the blend). */
+export type FadeOut = 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'overlapLow' | 'overlapHigh' | 'cut';
+export type FadeIn = 'bass' | 'eq' | 'highpass' | 'lowpass' | 'overlapLow' | 'overlapHigh' | 'cut';
 /**
  * Where in the build the basses swap (always on one of A's downbeats):
  * `early` a quarter in, `mid` halfway, `drop` on the drop.
  */
 export type BassSwap = 'early' | 'mid' | 'drop';
-/** What B's swap point is: an energy jump, where its body starts, or pushed past an opening that starts at full. */
-export type DropKind = 'drop' | 'body' | 'pushed';
+/** What B's swap point is: an energy jump, where its body starts, pushed past an opening that starts at full, or that opening itself (`first`). */
+export type DropKind = 'drop' | 'body' | 'pushed' | 'first';
 
 /**
  * Where the basses swap, for the situation:
@@ -425,6 +450,45 @@ function swapIndex(a: MixData, pre: number): number | null {
   return fits.find((i) => d[i] >= a.outroStart - tolerance) ?? fits[fits.length - 1];
 }
 
+/** Whether B opens at full: its first bars are its drop (nothing quieter before it). */
+function opensAtFull(b: MixData): boolean {
+  const first = firstIndex(b);
+  if (!b.energy || b.energy.length < first + 4) return false;
+  return findDrop(b, first).i - first < MIN_LEAD_BARS && mean(b.energy.slice(first, first + 4)) >= DROP_LEVEL;
+}
+
+/**
+ * The downbeat after A's last loud bar when A ends by itself (its last hits
+ * ring out from there). Null: A fades, or plays at full to its very end.
+ */
+function ringOut(a: MixData): number | null {
+  const d = a.downbeats;
+  const e = a.energy;
+  if (!e || e.length < d.length - 1) return null;
+  let last = Math.min(e.length, d.length) - 1;
+  while (last > 0 && e[last] < DROP_LEVEL) last--;
+  const i = last + 1;
+  if (i < 4 || i >= d.length || mean(e.slice(i - 4, i)) < DROP_LEVEL) return null;
+  const bar = d[i] - d[i - 1];
+  const ring = e.slice(i).filter((_, n) => d[i + n] < a.contentEnd - bar / 4);
+  if (ring.length === 0 || ring.length > RING_BARS || Math.max(...ring) > RING_LEVEL) return null;
+  return i;
+}
+
+/**
+ * The bar of A an `overlap` of `bars` starts on: the latest phrase or
+ * half-phrase start that leaves room for it, if A is at full from there on.
+ */
+function overlapStart(a: MixData, bars: number): number | null {
+  const d = a.downbeats;
+  if (!a.energy) return null;
+  const starts = new Set(phraseIndices(a).flatMap((i) => [i, i + 4]));
+  const i = [...starts].sort((x, y) => y - x).find((x) => x + bars < d.length && d[x + bars] <= a.contentEnd + 0.1);
+  if (i === undefined || mean(a.energy.slice(i)) < DROP_LEVEL || Math.min(...a.energy.slice(i, i + bars)) < RING_LEVEL) return null;
+  // Near A's end: no more than half a phrase of it is dropped.
+  return a.contentEnd - d[i + bars] <= (4 * (d[i + bars] - d[i])) / bars + 0.1 ? i : null;
+}
+
 /** Whether a track's beat grid can be trusted where the blend runs. */
 function gridOk(m: MixData, edge: 'start' | 'end'): boolean {
   if (edge === 'start' ? m.startStable : m.endStable) return true;
@@ -558,6 +622,123 @@ export function syncedPosition(sync: [number, number][], a: number): number {
   return b0 + ((b1 - b0) * (a - a0)) / (a1 - a0);
 }
 
+/** Never in A's first part, and B must play on after it. */
+function roomFor(a: MixData, exitAt: number, b: MixData, from: number): boolean {
+  return exitAt >= Math.max(MIN_EXIT_SEC, a.duration * MIN_EXIT_SHARE) && b.duration - from >= MIN_AFTER_SEC;
+}
+
+/** `cut`: A has ended, B starts at full on the beat A's phrase ends on (a pickup before its first bar runs into it). */
+function cutIn(a: MixData, b: MixData, key: KeyMatch): AutoMixPlan | null {
+  const ring = ringOut(a);
+  if (ring === null) return null;
+  const d = a.downbeats;
+  const i = ring + 1 < d.length && d[ring + 1] <= a.contentEnd && phraseIndices(a).includes(ring + 1) ? ring + 1 : ring;
+  const dropB = b.downbeats[firstIndex(b)];
+  const bar = (60 / (b.startBpm || b.bpm)) * b.beatsPerBar;
+  const inFrom = dropB - b.contentStart <= bar ? Math.min(b.contentStart, dropB) : dropB;
+  const swapAt = dropB - inFrom;
+  const exitAt = a.downbeats[i] - swapAt;
+  if (!roomFor(a, exitAt, b, dropB)) return null;
+  const length = Math.min(swapAt + CUT_TAIL_SEC, a.duration - exitAt);
+  if (length - swapAt < 0.05) return null;
+  return {
+    kind: 'automix',
+    exitAt,
+    endAt: exitAt + length,
+    inFrom,
+    dropAt: dropB,
+    inDelay: 0,
+    preroll: 0,
+    inLevel: 1,
+    rate: 1,
+    outRate: 1,
+    tailRate: 1,
+    meetRate: 1,
+    returnSec: 0,
+    rampFrom: swapAt,
+    sync: [],
+    bars: 0,
+    fadeOut: 'cut',
+    fadeIn: 'cut',
+    cut: true,
+    reverbFrom: length,
+    length,
+    swapAt,
+    // Open before its first kick.
+    bassAt: -0.1,
+    outBassAt: swapAt,
+    bassSwap: 'drop',
+    tailLevel: CUT_TAIL_LEVEL,
+    reverbLevel: 0,
+    dropKind: 'first',
+    key,
+    barRatio: 1,
+    beatmatch: false,
+  };
+}
+
+/**
+ * `overlap`: B from its first bar over A's last ones, the basses swapping in
+ * the middle. Keys don't matter: one of the two is always muffled.
+ */
+function overlap(a: MixData, b: MixData, key: KeyMatch, match: { k: number; stretch: number }): AutoMixPlan | null {
+  const { k } = match;
+  if (match.stretch > OVERLAP_STRETCH) return null;
+  const aBar = (60 / (a.endBpm || a.bpm)) * a.beatsPerBar;
+  const half = [1, 2, 4].find((n) => n * aBar >= OVERLAP_HALF_SEC && Number.isInteger(n * k));
+  if (!half) return null;
+  // Over A's last hits and their ring, else as late in A as it fits.
+  const ring = ringOut(a);
+  const i = ring !== null ? Math.min(ring, a.downbeats.length - 1 - 2 * half) : overlapStart(a, 2 * half);
+  const first = firstIndex(b);
+  if (i === null || i < 0 || first + 2 * half * k >= b.downbeats.length) return null;
+  const timeA = barTimes(a, i, i + 2 * half);
+  const timeB = barTimes(b, first, first + 2 * half * k);
+  const exitAt = timeA(i);
+  const inFrom = Math.max(0, timeB(first));
+  const swapAt = timeA(i + half) - exitAt;
+  const dropAt = timeB(first + half * k);
+  if (!roomFor(a, exitAt, b, dropAt)) return null;
+  const ratio = (dropAt - inFrom) / swapAt;
+  if (Math.abs(ratio - 1) > OVERLAP_STRETCH + 0.01) return null;
+  const ramp = Math.abs(ratio - 1) > SNAP_STRETCH;
+  const { tailRate, meetRate } = meet(ratio);
+  const length = Math.min(timeA(i + 2 * half), a.duration) - exitAt;
+  return {
+    kind: 'automix',
+    exitAt,
+    endAt: exitAt + length,
+    inFrom,
+    dropAt,
+    inDelay: 0,
+    preroll: 0,
+    inLevel: 1,
+    rate: ratio,
+    outRate: 1,
+    tailRate,
+    meetRate,
+    returnSec: ramp ? Math.min(MAX_RETURN_SEC, Math.max(MIN_RETURN_SEC, Math.abs(meetRate - 1) / RETURN_SLEW)) : 0,
+    rampFrom: ramp ? 0 : swapAt,
+    sync: Array.from({ length: 2 * half + 1 }, (_, n): [number, number] => [timeA(i + n), timeB(first + n * k)]),
+    bars: half,
+    fadeOut: ring !== null ? 'overlapHigh' : 'overlapLow',
+    fadeIn: ring !== null ? 'overlapHigh' : 'overlapLow',
+    cut: false,
+    reverbFrom: length,
+    length,
+    swapAt,
+    bassAt: swapAt,
+    outBassAt: swapAt,
+    bassSwap: 'drop',
+    tailLevel: 1,
+    reverbLevel: 0,
+    dropKind: 'first',
+    key,
+    barRatio: k,
+    beatmatch: true,
+  };
+}
+
 /**
  * `aRate` / `bRate`: the user's speed setting must be 1 (AutoMix changes the
  * rate itself); the controller doesn't ask otherwise.
@@ -578,6 +759,11 @@ export function planAutoMix(
   const match = matchable(a, b);
 
   const clash = key === 'clash';
+
+  if (opensAtFull(b)) {
+    const plan = ('k' in match ? overlap(a, b, key, match) : null) ?? cutIn(a, b, key);
+    if (plan) return plan;
+  }
 
   if ('k' in match) {
     const k = match.k;
@@ -792,6 +978,14 @@ export function blendFilters(
       outgoing.push({ param: 'mid', points: [[0, 0], [s, -4], [e, -16]] });
       outgoing.push({ param: 'high', points: [[0, 0], [s, 0], [e, -14]] });
       break;
+    case 'overlapLow':
+      outgoing.push({ param: 'lowpass', points: [[0, 20000], [s, 20000], [e, OVERLAP_LOWPASS_HZ]] });
+      break;
+    case 'overlapHigh':
+      outgoing.push({ param: 'highpass', points: [[0, 10], [s, 10], [e, OVERLAP_HIGHPASS_HZ]] });
+      break;
+    case 'cut':
+      break;
   }
   switch (fadeIn) {
     case 'eq':
@@ -812,6 +1006,14 @@ export function blendFilters(
       break;
     case 'bass':
       incoming.push({ param: 'mid', points: [[0, -8], [s, -4], [open, 0]] });
+      break;
+    case 'overlapLow':
+      incoming.push({ param: 'lowpass', points: [[0, OVERLAP_LOWPASS_HZ], [s, 20000]] });
+      break;
+    case 'overlapHigh':
+      incoming.push({ param: 'highpass', points: [[0, OVERLAP_HIGHPASS_HZ], [s, 10]] });
+      break;
+    case 'cut':
       break;
   }
   return { outgoing, incoming };
@@ -902,6 +1104,29 @@ export function blendCurves(
     outgoing.push([t0 + x * (1 - t0), tail * Math.cos((x * Math.PI) / 2)]);
   }
   return { incoming, outgoing };
+}
+
+/**
+ * Gain envelopes of the `overlap` and `cut` fades (same points as blendCurves).
+ * overlap: both at full throughout, the filters do the work (levelCurves keeps
+ * the sum at one track). cut: B at full from its first sample; A holds until
+ * the drop, steps down to CUT_TAIL_LEVEL and is gone by the end.
+ */
+export function plainCurves(fade: 'overlap' | 'cut', length: number, swapAt: number) {
+  const edge = Math.min(0.03 / Math.max(length, 0.05), 0.25);
+  if (fade === 'overlap') {
+    return {
+      incoming: [[0, 0], [edge, 1], [1, 1]] as [number, number][],
+      outgoing: [[0, 1], [1 - edge, 1], [1, 0]] as [number, number][],
+    };
+  }
+  const s = Math.min(Math.max(swapAt / length, 0), 0.95);
+  const t0 = s + Math.min(edge, (1 - s) / 4);
+  const outgoing: [number, number][] = s > 0 ? [[0, 1], [s, 1]] : [[0, 1]];
+  for (let n = 0; n <= 8; n++) {
+    outgoing.push([t0 + (n / 8) * (1 - t0), n === 8 ? 0 : CUT_TAIL_LEVEL * Math.cos((n / 8) * (Math.PI / 2))]);
+  }
+  return { incoming: [[0, 1], [1, 1]] as [number, number][], outgoing };
 }
 
 /** Where the loudness of music sits, roughly: equal shares around these frequencies. */
