@@ -62,7 +62,7 @@ const SCREEN_DONE_KEY = 'moodify-dev-screen-done';
  * and opens the route. Variants, comma-separated: long, nocover, noseed (leave the
  * player alone), sheet | sheetpl (song options
  * of the current song, plain or as from an own playlist), seek (to 0:45), playlistcrud (see
- * playlistAutotest.ts), fx | fx,cpu (fxAutotest.ts), xfade | gapless=<albumId> (crossfadeAutotest.ts), clicks | latency (clickAutotest.ts), slownet (slowNetAutotest.ts), stretch[,cpu] | stretchdemo | stretchseek (stretchAutotest.ts), automix[=up] | automixdemo[=<idA>,<idB>] (automixAutotest.ts), audio (all audio suites in one launch), fxdemo (EQ and reverb on), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
+ * playlistAutotest.ts), fx | fx,cpu (fxAutotest.ts), xfade | gapless=<albumId> (crossfadeAutotest.ts), clicks | latency (clickAutotest.ts), slownet (slowNetAutotest.ts), stretch[,cpu] | stretchdemo | stretchseek (stretchAutotest.ts), automix[=up] | automixdemo[=<idA>+<idB>] (automixAutotest.ts), audio (all audio suites in one launch), fxdemo (EQ and reverb on), offline (see offlineAutotest.ts; with keep), forceoffline, download, pause, ru | en | uk. `drawer` opens the account menu, `:me` and `:owned` in the route become the
  * user's and their first playlist's id; `showall` and `allsongs` open those
  * pages with home feed data. 3c: `account` (see accountAutotest.ts), onboarding
  * (show it without submitting), `:friend` is the first mutual follow, `chatdemo`
@@ -122,7 +122,7 @@ async function openDevScreen(value: string) {
     void runAutoMixAutotest(id, variants.includes('automix=up'));
   }
   const automixDemo = variants.find((v) => v === 'automixdemo' || v.startsWith('automixdemo='));
-  if (automixDemo) void runAutoMixDemo(id, automixDemo.split('=')[1]);
+  if (automixDemo) void runAutoMixDemo(id, automixDemo.split('=')[1]?.replace('+', ','));
   const gapless = variants.find((v) => v.startsWith('gapless='));
   if (gapless) void runAlbumGaplessAutotest(id, gapless.slice('gapless='.length));
   if (variants.includes('fxdemo')) {

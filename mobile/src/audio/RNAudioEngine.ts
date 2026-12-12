@@ -1,5 +1,16 @@
 import { AnalyserNode, AudioBuffer, AudioContext, BiquadFilterNode, ConvolverNode, GainNode } from 'react-native-audio-api';
-import { blendCurves, blendFilters, FILTER_OUT_LEVEL, stretchLead, TAIL_REVERB_MIX, type Lane } from '@/player/automix';
+import {
+  blendCurves,
+  blendFilters,
+  levelCurves,
+  FILTER_OUT_LEVEL,
+  outgoingRate,
+  stretchLead,
+  syncedPosition,
+  TAIL_REVERB_MIX,
+  wallTime,
+  type Lane,
+} from '@/player/automix';
 import { equalPowerCurves } from '@/player/transitions';
 import { BASS_KILL_HZ, BASS_REST_HZ, Deck, type DeckState } from './Deck';
 import { AudioEffects } from './effects';
@@ -29,13 +40,27 @@ const LINEAR_IN = [0, 1] as const;
 const FOLLOW_LEAD_SEC = 0.05;
 /** AutoMix: the armed start must leave time for the seek to land (remote Range request). */
 const AUTOMIX_MIN_LEAD_SEC = 0.5;
-/** AutoMix bass swap: the shelves trade over this, centred on the drop's downbeat (short: it's the hit). */
+/** AutoMix bass swap: a bass cut moves over this, centred on its downbeat (short: it's the hit). */
 const BASS_SWAP_SEC = 0.04;
 /** AutoMix tail reverb: its impulse response, and the high-pass in front of it. */
 const TAIL_IR = require('../../assets/ir/medium-room.wav');
 const TAIL_REVERB_HIGHPASS_HZ = 300;
-/** How often the AutoMix tempo snap checks the audio clock (the snap lands within this of the drop). */
-const SNAP_POLL_MS = 10;
+/** The reverb of a gone track rings on this long, then fades (time constant): the room alone rings for 4 s. */
+const TAIL_RING_SEC = 0.6;
+const TAIL_FADE_TAU_SEC = 0.9;
+/** How often the decks' tempos follow the plan during a blend. */
+const TEMPO_TICK_MS = 40;
+/**
+ * Keeping the beats together: the follower's rate is off by `error / SYNC_TAU_SEC`,
+ * at most SYNC_MAX (inaudible under the other track); the error is smoothed
+ * (positions move in steps of an audio buffer) and left alone below SYNC_DEADBAND_SEC.
+ * One over SYNC_LOST_SEC isn't drift (a seek that hasn't landed).
+ */
+const SYNC_TAU_SEC = 1.5;
+const SYNC_MAX = 0.02;
+const SYNC_SMOOTH = 0.2;
+const SYNC_DEADBAND_SEC = 0.004;
+const SYNC_LOST_SEC = 0.4;
 
 const playerLog = (line: string) => {
   console.warn(line);
@@ -100,9 +125,10 @@ export class RNAudioEngine implements AudioEngine {
    * one ends (gapless), or at its exit point as an AutoMix blend (`mix`).
    */
   private armed: { source: string; when: number; mix?: AutoMixSchedule; endsAt?: number } | null = null;
-  /** After an AutoMix blend: the incoming deck gliding back to rate 1. */
-  /** AutoMix: the incoming deck snaps to its own tempo on the drop. */
-  private snap: ReturnType<typeof setInterval> | null = null;
+  /** AutoMix: moves both decks' tempos through a blend and keeps their beats together. */
+  private tempo: ReturnType<typeof setInterval> | null = null;
+  /** Dev checks: the beats' distance (seconds, smoothed; > 0: the incoming deck is late). */
+  syncError = 0;
   private rateReturn: { deck: Deck; from: number; t0: number; timer: ReturnType<typeof setInterval> } | null =
     null;
   /** Dev checks: how the last switch to a new track happened. */
@@ -178,20 +204,6 @@ export class RNAudioEngine implements AudioEngine {
     else deck.setRate(this.rate, false);
   }
 
-  /** Ramp a deck's bass shelf (cancelling a scheduled swap); flat also puts its sweep filter at rest. */
-  private setTone(deck: Deck, db: number, rampSec = 0) {
-    if (db === 0) deck.resetSweep();
-    const param = deck.shelf.gain;
-    const now = this.ctx.currentTime;
-    try {
-      param.cancelAndHoldAtTime(now);
-      if (rampSec > 0) param.linearRampToValueAtTime(db, now + rampSec);
-      else param.setValueAtTime(db, now);
-    } catch {
-      deck.resetTone();
-    }
-  }
-
   get clock(): number {
     return this.ctx.currentTime;
   }
@@ -227,7 +239,7 @@ export class RNAudioEngine implements AudioEngine {
     return this.tap;
   }
 
-  /** Dev checks: deck gains as the audio thread has them now. */
+  /** Dev checks: deck gains and bass cuts (Hz: BASS_REST_HZ open, BASS_KILL_HZ cut) as the audio thread has them now. */
   debugGains(): {
     incoming: number;
     outgoing: number | null;
@@ -240,8 +252,8 @@ export class RNAudioEngine implements AudioEngine {
       incoming: this.current.gain.gain.value,
       outgoing: this.fade ? this.fade.outgoing.gain.gain.value : null,
       fadeLeft: this.fade ? this.fade.endsAt - this.ctx.currentTime : null,
-      incomingBass: this.current.shelf.gain.value,
-      outgoingBass: this.fade ? this.fade.outgoing.shelf.gain.value : null,
+      incomingBass: this.current.bassCut[0].frequency.value,
+      outgoingBass: this.fade ? this.fade.outgoing.bassCut[0].frequency.value : null,
       incomingRate: this.current.playbackRate,
     };
   }
@@ -249,22 +261,57 @@ export class RNAudioEngine implements AudioEngine {
   /** Dev checks: the standby deck while an AutoMix blend is armed (gain, bass, position). */
   debugStandby(): { state: DeckState; gain: number; bass: number; position: number; rate: number } {
     const d = this.standby;
-    return { state: d.state, gain: d.gain.gain.value, bass: d.shelf.gain.value, position: d.position, rate: d.playbackRate };
+    return { state: d.state, gain: d.gain.gain.value, bass: d.bassCut[0].frequency.value, position: d.position, rate: d.playbackRate };
+  }
+
+  /** Dev checks: what each deck's fader, EQ, filters, reverb send and tempo are at. */
+  debugBlend() {
+    const of = (d: Deck) => ({
+      gain: d.gain.gain.value,
+      bass: d.bassCut[0].frequency.value,
+      mid: d.mid.gain.value,
+      high: d.high.gain.value,
+      highpass: d.highpass.frequency.value,
+      lowpass: d.lowpass.frequency.value,
+      send: d.tailSend.gain.value,
+      rate: d.playbackRate,
+    });
+    return { incoming: of(this.current), outgoing: this.fade ? of(this.fade.outgoing) : null };
+  }
+
+  private tailTap: AnalyserNode | null = null;
+
+  /** Dev checks: peak of the tail reverb's output over the last ~46 ms (first call connects the tap). */
+  debugReverbPeak(): number {
+    if (!this.tailTap) {
+      this.tailTap = this.ctx.createAnalyser();
+      this.tailTap.fftSize = 2048;
+      const sink = this.ctx.createGain();
+      sink.gain.value = 0;
+      this.tailWet.connect(this.tailTap);
+      this.tailTap.connect(sink);
+      sink.connect(this.ctx.destination);
+    }
+    const buf = new Float32Array(this.tailTap.fftSize);
+    this.tailTap.getFloatTimeDomainData(buf);
+    return buf.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
   }
 
   /**
    * End the running transition: the incoming deck at full level, the outgoing
-   * one silenced (over `rampSec`) and dropped.
+   * one silenced (over `rampSec`) and dropped. `returnSec`: the incoming one
+   * drifts back to its own tempo over this (a finished AutoMix blend).
    */
-  private endFade(rampSec = END_RAMP_SEC) {
+  private endFade(rampSec = END_RAMP_SEC, returnSec = 0) {
     const fade = this.fade;
     if (!fade) return;
     clearInterval(fade.timer);
     this.fade = null;
     const { outgoing } = fade;
     this.setGain(this.current, 1, rampSec);
-    this.setTone(this.current, 0, rampSec);
-    this.startRateReturn();
+    this.current.resetTone();
+    this.cancelTempo();
+    this.glideRate(1, returnSec);
     if (rampSec > 0 && outgoing.state === 'playing') {
       this.release(outgoing, rampSec);
     } else {
@@ -276,6 +323,8 @@ export class RNAudioEngine implements AudioEngine {
   /** Ramp a deck to silence, then drop it. Until then nothing may reuse it (preload, arm, fade). */
   private release(deck: Deck, rampSec: number) {
     this.setGain(deck, 0, rampSec);
+    // Cut short (a skip, a seek): nothing more into the reverb.
+    deck.closeTail();
     this.releasing = {
       deck,
       timer: setTimeout(() => {
@@ -537,7 +586,7 @@ export class RNAudioEngine implements AudioEngine {
             outgoing.state === 'ended' ||
             outgoing.state === 'error' ||
             outgoing.state === 'empty';
-          if (done) this.endFade(0);
+          if (done) this.endFade(0, mix.returnSec);
         }, 200);
         this.fade = { outgoing, endsAt, timer };
         if (!autoplay) this.pause();
@@ -609,16 +658,17 @@ export class RNAudioEngine implements AudioEngine {
       );
     }
     this.armed = null;
-    if (armed.mix) this.cancelSnap();
+    if (armed.mix) this.cancelTempo();
     const deck = this.standby;
     this.preloading = null;
     deck.unload();
     this.setGain(deck, 0);
     this.preloaded = null;
     if (armed.mix) {
-      // The current track's scheduled fade-out and bass cut go too.
+      // The current track's scheduled fade-out, filters and tempo go too.
       this.setGain(this.current, 1);
-      this.setTone(this.current, 0);
+      this.current.resetTone();
+      this.applyRate(this.current);
     }
     // Reopen it later, not inside the tap that disarmed (opening blocks JS
     // and would delay the pause or seek itself).
@@ -667,33 +717,40 @@ export class RNAudioEngine implements AudioEngine {
     ) {
       return null;
     }
-    const rA = cur.playbackRate > 0 ? cur.playbackRate : 1;
     // Context time and position read as close together as JS allows.
     const c0 = this.ctx.currentTime;
     const p0 = cur.position;
     const c1 = this.ctx.currentTime;
-    const lead = (mix.exitAt - p0) / rA;
+    const lead = mix.exitAt - p0;
     if (lead < AUTOMIX_MIN_LEAD_SEC) return null;
     const when = (c0 + c1) / 2 + lead;
-    const swap = mix.swapAt / rA;
-    // After the drop A keeps in step with B (back at its own tempo): A's tail
-    // plays at rA / rate, so its media seconds last `rate / rA` times longer.
-    const tailRate = mix.beatmatch ? rA / mix.rate : rA;
-    const length = swap + (mix.length - mix.swapAt) / tailRate;
+    // The plan counts in the current track's media seconds; its tempo moves
+    // towards the next one's during the blend.
+    const wall = (media: number) => wallTime(mix, media);
+    const swap = wall(mix.swapAt);
+    const length = wall(mix.length);
 
+    if (cur.playbackRate !== 1) cur.setRate(1, true);
     next.setRate(mix.rate, true);
     next.seek(mix.inFrom);
-    const { incoming, outgoing } = blendCurves(
+    const fx = blendFilters(mix.fadeIn, mix.fadeOut, mix.beatmatch, length, swap, mix.clash);
+    const curves = blendCurves(
       length,
       swap,
       16,
       mix.inLevel,
       mix.beatmatch ? 1 : FILTER_OUT_LEVEL,
-      Math.min(mix.bassAt, mix.swapAt) / rA,
+      wall(Math.min(mix.bassAt, mix.swapAt)),
       mix.tailLevel,
-      mix.preroll > 0 ? (mix.inDelay + mix.preroll) / rA : 0,
+      mix.preroll > 0 ? mix.inDelay + mix.preroll : 0,
     );
-    const fx = blendFilters(mix.fadeIn, mix.fadeOut, mix.beatmatch, length, swap);
+    const { incoming, outgoing } = levelCurves(curves, fx, {
+      length,
+      bassIn: wall(Math.min(mix.bassAt, mix.swapAt)),
+      bassOut: wall(Math.min(mix.outBassAt, mix.swapAt)),
+      reverbFrom: wall(mix.reverbFrom),
+      reverbLevel: mix.reverbLevel,
+    });
     // Each lane moves one fixed filter / EQ band; the others stay flat. On A
     // nothing changes until `when` (no filter type ever changes on a deck).
     const schedule = (deck: Deck, lanes: Lane[]) => {
@@ -728,62 +785,60 @@ export class RNAudioEngine implements AudioEngine {
       go.cancelAndHoldAtTime(c1);
       go.setValueAtTime(1, when);
       for (const [t, g] of outgoing.slice(1)) go.linearRampToValueAtTime(g, when + t * length);
-      // Bass swap on a downbeat of the build (early, mid-way or the drop): B's bass comes in as A's goes.
-      const bassAt = when + Math.min(mix.bassAt, mix.swapAt) / rA;
-      const s0 = bassAt - BASS_SWAP_SEC / 2;
-      const s1 = bassAt + BASS_SWAP_SEC / 2;
-      // Through the high-pass pair (bassCut), not the shelf: a clean cut, no
-      // bass overtones under the other track's bass line.
+      // Basses, on downbeats: A's goes with the tempo ramp or before the drop, B's comes in by the drop.
+      // Through the high-pass pair (bassCut), not a shelf: no bass overtones
+      // under the other track's bass line.
+      const inBass = when + wall(Math.min(mix.bassAt, mix.swapAt));
       for (const f of next.bassCut) {
         const p = f.frequency;
         p.cancelScheduledValues(0);
-        if (fx.inBassCut) {
-          p.setValueAtTime(BASS_KILL_HZ, c1);
-          p.setValueAtTime(BASS_KILL_HZ, s0);
-          p.exponentialRampToValueAtTime(BASS_REST_HZ, s1);
-        } else {
-          p.setValueAtTime(BASS_REST_HZ, c1);
-        }
+        p.setValueAtTime(BASS_KILL_HZ, c1);
+        p.setValueAtTime(BASS_KILL_HZ, inBass - BASS_SWAP_SEC / 2);
+        p.exponentialRampToValueAtTime(BASS_REST_HZ, inBass + BASS_SWAP_SEC / 2);
       }
+      const outBass = when + wall(Math.min(mix.outBassAt, mix.swapAt));
       for (const f of cur.bassCut) {
         const p = f.frequency;
         p.cancelAndHoldAtTime(c1);
-        if (fx.outBassCut) {
-          p.setValueAtTime(BASS_REST_HZ, s0);
-          p.exponentialRampToValueAtTime(BASS_KILL_HZ, s1);
-        }
+        p.setValueAtTime(BASS_REST_HZ, outBass - BASS_SWAP_SEC / 2);
+        p.exponentialRampToValueAtTime(BASS_KILL_HZ, outBass + BASS_SWAP_SEC / 2);
       }
       // EQ / filters: A leaves through its band, B opens on the drop.
       schedule(next, fx.incoming);
       schedule(cur, fx.outgoing);
-      // Tail reverb: A goes into it from `reverbFrom` (rising to full by the
-      // drop) until it's gone; what's in the reverb rings on over B.
+      // Reverb: A goes into it (before its fader) over the last bar it's
+      // heard, then what's in it rings on over B and fades.
       if (mix.reverbLevel > 0 && this.wireTail(when + length)) {
-        const t0 = when + Math.min(mix.reverbFrom, mix.swapAt) / rA;
-        const t1 = Math.max(t0 + 0.02, when + swap);
+        const full = mix.beatmatch ? length : swap;
+        const t0 = when + Math.min(wall(mix.reverbFrom), full - 0.1);
         const send = cur.tailSend.gain;
         send.cancelScheduledValues(0);
         send.setValueAtTime(0, c1);
         send.setValueAtTime(0, t0);
-        send.linearRampToValueAtTime(mix.reverbLevel, t1);
+        send.linearRampToValueAtTime(mix.reverbLevel, t0 + (when + full - t0) * 0.6);
         send.setValueAtTime(mix.reverbLevel, when + length);
         send.linearRampToValueAtTime(0, when + length + 0.05);
+        const wet = this.tailWet.gain;
+        wet.cancelScheduledValues(0);
+        wet.setValueAtTime(TAIL_REVERB_MIX, c1);
+        wet.setTargetAtTime(0, when + length + TAIL_RING_SEC, TAIL_FADE_TAU_SEC);
       }
     } catch (e) {
       playerLog(`[audio] automix automation failed: ${String(e)}`);
       this.setGain(cur, 1);
-      this.setTone(cur, 0);
+      cur.resetTone();
       this.setGain(next, 0);
       this.applyRate(next);
       return null;
     }
     // Stretched, the next deck's sound trails its position: start it that much earlier.
-    next.play(when + mix.inDelay / rA - stretchLead(mix.rate, swap));
-    this.scheduleSnap(next, when + swap, cur, tailRate);
+    next.play(when + mix.inDelay - stretchLead(mix.rate, swap));
+    this.driveTempo(next, cur, when, swap, mix);
     this.armed = { source, when, mix, endsAt: when + length };
     playerLog(
       `[audio] automix armed in ${lead.toFixed(2)}s: from ${mix.inFrom.toFixed(2)}s at ×${mix.rate.toFixed(4)}, ` +
-        `${length.toFixed(1)}s, out ${mix.fadeOut} / in ${mix.fadeIn}, bass at +${(Math.min(mix.bassAt, mix.swapAt) / rA).toFixed(1)}s, drop at +${swap.toFixed(1)}s`,
+        `${length.toFixed(1)}s, out ${mix.fadeOut} / in ${mix.fadeIn}, bass out +${wall(mix.outBassAt).toFixed(1)}s / in +${wall(mix.bassAt).toFixed(1)}s, ` +
+        `drop at +${swap.toFixed(1)}s, then A ×${mix.tailRate.toFixed(4)} / B ×${mix.meetRate.toFixed(4)}, back over ${mix.returnSec.toFixed(0)}s${mix.clash ? ', keys clash' : ''}`,
     );
     return when;
   }
@@ -816,44 +871,60 @@ export class RNAudioEngine implements AudioEngine {
   }
 
   /**
-   * A blend ended early (seek, skip, stop) with the incoming deck still
-   * stretched: its own tempo at once. A slow glide back was audible: the
-   * stretcher's 20 ms windows make low bass waver while a track plays alone
-   * at a rate other than 1.
+   * Tempo of both decks through a beat-matched blend: they start at the
+   * outgoing track's, move together to one between the two and reach it on the
+   * drop (outgoingRate; the incoming one returns to its own after the blend, endFade); the follower (the incoming deck before the drop, the
+   * outgoing one's tail after it) is nudged to keep the beats on the plan's
+   * bar map. Everything follows the audio clock, so a pause holds it.
    */
-  private startRateReturn() {
-    this.cancelSnap();
-    this.glideRate(1, 0);
-  }
-
-  /**
-   * The incoming deck plays the build stretched to the outgoing tempo (heard
-   * quiet and filtered under it), then takes its own tempo on the drop: the
-   * drop changes the music anyway, and no track is stretched while heard
-   * alone. The outgoing one's tail takes the incoming tempo then (under it).
-   * Polls the audio clock, so a pause in between holds it.
-   */
-  private scheduleSnap(deck: Deck, at: number, outgoing: Deck, outgoingRate: number) {
-    this.cancelSnap();
-    if (Math.abs(deck.playbackRate - 1) < 1e-6) return;
-    this.snap = setInterval(() => {
-      if (deck.state === 'empty' || deck.state === 'error') {
-        this.cancelSnap();
+  private driveTempo(incoming: Deck, outgoing: Deck, when: number, swap: number, mix: AutoMixSchedule) {
+    this.cancelTempo();
+    this.syncError = 0;
+    if (!mix.beatmatch) return;
+    const set = (deck: Deck, rate: number) => {
+      if (Math.abs(deck.playbackRate - rate) > 1e-5) deck.setRate(rate, true);
+    };
+    let nudge = 0;
+    let measured = 0;
+    this.tempo = setInterval(() => {
+      if (incoming.state === 'empty' || incoming.state === 'error') {
+        this.cancelTempo();
         return;
       }
-      if (this.ctx.currentTime < at - SNAP_POLL_MS / 2000) return;
-      this.cancelSnap();
-      deck.setRate(1, true);
-      // A's tail takes B's tempo: stretched, but quiet, filtered and under B.
-      if (outgoing.state === 'playing' && Math.abs(outgoingRate - outgoing.playbackRate) > 1e-6) {
-        outgoing.setRate(outgoingRate, true);
+      const t = this.ctx.currentTime - when;
+      if (t < 0 || this.ctx.state !== 'running') return;
+      const dropped = t >= swap;
+      if (outgoing.state !== 'playing') {
+        // Gone before the blend's end: the incoming track at its own tempo.
+        if (dropped) {
+          set(incoming, mix.meetRate);
+          this.cancelTempo();
+        }
+        return;
       }
-    }, SNAP_POLL_MS);
+      // From half a second in: the incoming deck's seek and start have settled.
+      if (t > 0.5 && mix.sync.length > 1 && incoming.state === 'playing') {
+        const error = syncedPosition(mix.sync, outgoing.position) - incoming.position;
+        if (Math.abs(error) < SYNC_LOST_SEC) {
+          this.syncError = measured++ ? this.syncError + (error - this.syncError) * SYNC_SMOOTH : error;
+          const wanted = Math.abs(this.syncError) < SYNC_DEADBAND_SEC ? 0 : this.syncError / SYNC_TAU_SEC;
+          nudge = Math.max(-SYNC_MAX, Math.min(SYNC_MAX, wanted));
+        }
+      }
+      const rate = outgoingRate(mix, t);
+      if (dropped) {
+        set(incoming, mix.meetRate);
+        set(outgoing, rate * (1 - nudge));
+      } else {
+        set(outgoing, rate);
+        set(incoming, rate * mix.rate * (1 + nudge));
+      }
+    }, TEMPO_TICK_MS);
   }
 
-  private cancelSnap() {
-    if (this.snap) clearInterval(this.snap);
-    this.snap = null;
+  private cancelTempo() {
+    if (this.tempo) clearInterval(this.tempo);
+    this.tempo = null;
   }
 
   /**
@@ -915,8 +986,10 @@ export class RNAudioEngine implements AudioEngine {
     if (this.fade) return;
     this.preloading = null;
     if (this.armed?.mix) {
+      this.cancelTempo();
       this.setGain(this.current, 1);
-      this.setTone(this.current, 0);
+      this.current.resetTone();
+      this.applyRate(this.current);
     }
     this.armed = null;
     if (!this.preloaded && this.standby.state === 'empty') return;
@@ -927,7 +1000,7 @@ export class RNAudioEngine implements AudioEngine {
   stop() {
     this.pendingFollow = null;
     this.stopRateReturn();
-    this.cancelSnap();
+    this.cancelTempo();
     this.endFade(0);
     this.finishRelease();
     this.dropPreload();

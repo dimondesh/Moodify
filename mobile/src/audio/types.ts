@@ -53,13 +53,23 @@ export interface AutoMixSchedule {
   preroll: number;
   /** Next track's level under the current one before the drop. */
   inLevel: number;
-  /** Next track's rate during the blend (pitch kept). */
+  /** Next track's rate at the start of the blend (pitch kept): the current one's tempo. */
   rate: number;
+  /** Rates of the current / the next track from the drop on (a common tempo between the two)... */
+  tailRate: number;
+  meetRate: number;
+  /** ...and how long the next one then takes back to its own. */
+  returnSec: number;
+  /** Where both decks start moving from one tempo to the other, reached on the drop (swapAt: they switch there). */
+  rampFrom: number;
+  /** [current track's time, next track's time] of every bar: the engine keeps the next one on it. Empty: no beat-match. */
+  sync: [number, number][];
   /** Blend length and the drop (bass swap), seconds at the current track's speed. */
   length: number;
   swapAt: number;
-  /** Where the basses swap (≤ swapAt), seconds at the current track's speed. */
+  /** Where the next track's bass comes in / the current one's goes (≤ swapAt), seconds at the current track's speed. */
   bassAt: number;
+  outBassAt: number;
   /** The current track's level the moment the next one hits (then it falls to silence). */
   tailLevel: number;
   /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
@@ -67,6 +77,8 @@ export interface AutoMixSchedule {
   fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass';
   /** False: tempos not matched (harder filtering, the current track dips). */
   beatmatch: boolean;
+  /** The keys clash: the mids of the two don't overlap. */
+  clash: boolean;
   /** Where the current track starts going into the tail reverb (seconds at its speed after `exitAt`). */
   reverbFrom: number;
   /** Share of the current track sent into the tail reverb (0..1). */
