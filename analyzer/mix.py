@@ -20,6 +20,13 @@ no longer flips to half / double / triplet time between sections (which broke
 bars and phrases on a quarter of the catalogue). Stability is then how well
 the first pass agrees with the held grid. Phrases count from the first
 downbeat of the music unless another offset fits the changes clearly better.
+
+Version 3: an edge (start / end) the held grid doesn't fit is tracked again on
+its own tempo: a track in parts of different tempo has a fine beat at both
+ends, just not the same one. Within EDGE_ZONE_SEC of the edge the steady run
+nearest to it counts (`startSteady` / `endSteady`: [from, to], the part the
+start / end tempo holds for; null when the edge was fine as it was). A run the
+transition wouldn't play over is dropped and the edge stays as it was.
 """
 import functools
 import warnings
@@ -34,7 +41,7 @@ import essentia.standard as es
 from madmom.audio.signal import Signal
 from madmom.features.downbeats import DBNDownBeatTrackingProcessor, RNNDownBeatProcessor
 
-MIX_VERSION = 2
+MIX_VERSION = 3
 SAMPLE_RATE = 44100
 PHRASE_BARS = 8
 FRAME = 2048
@@ -54,6 +61,23 @@ TEMPO_WINDOW = 1.12
 AGREE_SEC = 0.07
 # Share of agreeing beats for a stable grid (whole track / its edges).
 STABLE_SHARE = 0.85
+# An unstable edge: the steady run nearest to it is looked for this far in,
+# on the tempi heard in windows of EDGE_WINDOW_SEC, each held this tightly.
+EDGE_ZONE_SEC = 60.0
+EDGE_WINDOW_SEC = 16.0
+EDGE_TEMPO_WINDOW = 1.06
+# The run is followed past the zone, up to this far from the edge.
+EDGE_REACH_SEC = 120.0
+# Shortest steady run that counts; this many odd bars in a row end it.
+RUN_BARS = 8
+RUN_SEC = 14.0
+RUN_GAP_BARS = 2
+# The bars a transition plays over, before and after its drop (automix.ts:
+# its usual build and its longest tail; MIN_LEAD_BARS and PUSH_BARS are its).
+LEAD_BARS = 8
+TAIL_BARS = 4
+MIN_LEAD_BARS = 4
+PUSH_BARS = 4
 # Phrase offsets other than 0 (from the first downbeat) must beat it by this
 # factor of novelty; offset 4 (a 4-bar intro) by the smaller one.
 OFFSET_BIAS = 1.3
@@ -169,11 +193,11 @@ def _viterbi_lowmem(hmm, observations):
     return path, log_probability
 
 
-def _dbn(act, **kwargs):
+def _dbn(act, beats_per_bar=(3, 4), **kwargs):
     """DBNDownBeatTrackingProcessor(beats_per_bar=[3, 4], fps=100, **kwargs)
     on `act`; past DBN_BUDGET_BYTES of back-pointers its HMMs decode with
     _viterbi_lowmem (same result). Returns [[time, position]]."""
-    dbn = DBNDownBeatTrackingProcessor(beats_per_bar=[3, 4], fps=FPS, **kwargs)
+    dbn = DBNDownBeatTrackingProcessor(beats_per_bar=list(beats_per_bar), fps=FPS, **kwargs)
     for hmm in dbn.hmms:
         if len(act) * hmm.transition_model.num_states * 4 > DBN_BUDGET_BYTES:
             hmm.viterbi = functools.partial(_viterbi_lowmem, hmm)
@@ -196,7 +220,7 @@ def _dominant_tempo(beats):
     return float(np.exp(np.median(near))) if len(near) else float(np.exp((edges[i] + edges[i + 1]) / 2))
 
 
-def _agreement(free, held):
+def _agreement(free, held, tolerance=AGREE_SEC):
     """Share of first-pass beats on the held grid: on a beat, or halfway
     between two (a first pass at double tempo); a first pass at half tempo
     lands on every other beat. 1.0 when the first pass has no beats there."""
@@ -206,7 +230,7 @@ def _agreement(free, held):
     grid = np.sort(np.concatenate([held, mids]))
     idx = np.clip(np.searchsorted(grid, free), 1, len(grid) - 1)
     dist = np.minimum(np.abs(free - grid[idx - 1]), np.abs(free - grid[idx]))
-    return float(np.mean(dist <= AGREE_SEC))
+    return float(np.mean(dist <= tolerance))
 
 
 def _track_grid(act):
@@ -223,6 +247,139 @@ def _track_grid(act):
         max_bpm=min(250.0, tempo * TEMPO_WINDOW),
     )
     return (held if len(held) >= 16 else free), free[:, 0]
+
+
+def _steady_runs(held, free):
+    """Runs of even bars the free pass agrees with: [(first, last downbeat)]."""
+    down = held[held[:, 1] == 1][:, 0]
+    if len(down) <= RUN_BARS:
+        return []
+    beats, lengths = held[:, 0], np.diff(down)
+    local = np.array([np.median(lengths[max(0, i - 4) : i + 5]) for i in range(len(lengths))])
+    good = np.abs(lengths / local - 1) < 0.04
+    # At fast tempi AGREE_SEC spans most of a half beat and any tempo would
+    # "agree": here it scales with the beat, and the free pass must also be at
+    # the same tempo (or its double / half) around the bar.
+    beat = float(np.median(np.diff(beats)))
+    tolerance = min(AGREE_SEC, 0.15 * beat)
+    gaps, mids = np.diff(free), (free[:-1] + free[1:]) / 2
+    for i, (a, b) in enumerate(zip(down[:-1], down[1:])):
+        inside = free[(free >= a - AGREE_SEC) & (free < b - AGREE_SEC)]
+        near = gaps[(mids >= a - 2 * beat) & (mids <= b + 2 * beat)]
+        ratio = float(np.median(near)) / beat if len(near) else 0.0
+        good[i] &= min(abs(ratio / x - 1) for x in (0.5, 1, 2)) < 0.05
+        good[i] &= len(inside) > 0 and _agreement(inside, beats, tolerance) >= 0.75
+    runs, idx = [], np.nonzero(good)[0]
+    if len(idx) == 0:
+        return []
+    for part in np.split(idx, np.nonzero(np.diff(idx) > RUN_GAP_BARS)[0] + 1):
+        a, b = part[0], part[-1] + 1
+        if (
+            b - a >= RUN_BARS
+            and down[b] - down[a] >= RUN_SEC
+            and len(part) >= STABLE_SHARE * (b - a)
+            and _agreement(free[(free >= down[a]) & (free <= down[b])], beats, tolerance) >= STABLE_SHARE
+        ):
+            runs.append((float(down[a]), float(down[b])))
+    return runs
+
+
+def _edge_grid(act, free, tempo, beats_per_bar, edge):
+    """The steady run nearest to the track's start / end on its own tempo:
+    (grid [[time, position]] of the run, (from, to)), or None."""
+    first, last = free[0], free[-1]
+    if edge == "start":
+        lo, hi = first, min(last, first + EDGE_REACH_SEC)
+        zone = (first, min(last, first + EDGE_ZONE_SEC))
+    else:
+        lo, hi = max(first, last - EDGE_REACH_SEC), last
+        zone = (max(first, last - EDGE_ZONE_SEC), last)
+    tempi = []
+    for t in np.arange(zone[0], max(zone[0], zone[1] - EDGE_WINDOW_SEC) + 0.1, EDGE_WINDOW_SEC / 4):
+        near = free[(free >= t) & (free <= t + EDGE_WINDOW_SEC)]
+        local = _dominant_tempo(near) if len(near) >= 8 else None
+        if local is None:
+            continue
+        # The same tempo heard double or half: keep the track's octave.
+        for octave in (0.5, 2.0):
+            if abs(np.log(local * octave / tempo)) < np.log(EDGE_TEMPO_WINDOW):
+                local *= octave
+        if all(abs(np.log(local / x)) > 0.03 for x in tempi):
+            tempi.append(local)
+    frame0 = max(0, int((lo - 1) * FPS))
+    part = act[frame0 : int((hi + 1) * FPS)]
+    best = None
+    for local in tempi:
+        held = _dbn(
+            part,
+            beats_per_bar=[beats_per_bar],
+            min_bpm=max(40.0, local / EDGE_TEMPO_WINDOW),
+            max_bpm=min(250.0, local * EDGE_TEMPO_WINDOW),
+        )
+        if len(held) < 16:
+            continue
+        held = held + [frame0 / FPS, 0]
+        for a, b in _steady_runs(held, free):
+            away = a - first if edge == "start" else last - b
+            inside = min(b, zone[1]) - max(a, zone[0])
+            if inside < RUN_SEC:
+                continue
+            # Nearest to the edge; about as near (2 s): the longer one.
+            key = (round(away / 2), a - b)
+            if best is None or key < best[0]:
+                best = (key, held[(held[:, 0] >= a - 0.01) & (held[:, 0] <= b + 0.01)], (a, b))
+    return None if best is None else best[1:]
+
+
+def _drop_bar(mix):
+    """The bar a transition into the track lands on: dropPoint in
+    mobile/src/player/automix.ts (keep the two in step)."""
+    down, e = np.array(mix["downbeats"]), mix["energy"]
+    nearest = lambda t: int(np.argmin(np.abs(down - t)))
+    first = int(np.searchsorted(down, mix["contentStart"] - 0.05))
+    first = first if first < len(down) else 0
+    body = max(first, nearest(mix["introEnd"]))
+    limit = min(mix["duration"] * 0.4, down[min(len(down) - 1, body + 8)])
+    starts = sorted({nearest(p) + k for p in mix["phrases"] for k in (0, 4)})
+    found, best = None, None
+    for i in starts:
+        if i <= first or i >= len(e) - 4 or down[i] > limit:
+            continue
+        after = float(np.mean(e[i : i + 4]))
+        jump = after - float(np.mean(e[max(first, i - 4) : i]))
+        if after >= 0.55 and jump >= 0.2:
+            found = i
+            break
+        if after >= 0.55 and jump > 0.1 and (best is None or jump > best[1]):
+            best = (i, jump)
+    if found is None:
+        found = best[0] if best else body
+    if found - first < MIN_LEAD_BARS:
+        found = next((i for i in starts if i >= first + PUSH_BARS), first + PUSH_BARS)
+    return min(found, len(down) - 1)
+
+
+def _covers(mix, run, edge):
+    """Whether the steady `run` holds where a transition plays: LEAD_BARS
+    before its drop (or from the first sound) to TAIL_BARS after (or the end)."""
+    down = mix["downbeats"]
+    if edge == "start":
+        i = _drop_bar(mix)
+    else:
+        # swapIndex in automix.ts: the first phrase from the outro on.
+        i = int(np.argmin(np.abs(np.array(down) - mix["outroStart"])))
+    bar = float(np.median(np.diff(down)))
+    lo = max(down[max(0, i - LEAD_BARS)], mix["contentStart"])
+    hi = min(down[min(len(down) - 1, i + TAIL_BARS)], mix["contentEnd"] - bar)
+    return run[0] <= lo + bar / 2 and run[1] >= max(hi, down[i]) - bar / 2
+
+
+def _splice(grid, run):
+    """`grid` with the beats of `run` in place of its own there."""
+    half = float(np.median(np.diff(run[:, 0]))) / 2
+    before = grid[grid[:, 0] < run[0, 0] - half]
+    after = grid[grid[:, 0] > run[-1, 0] + half]
+    return np.concatenate([before, run, after])
 
 
 def _r(x):
@@ -283,38 +440,78 @@ def analyze_mix(audio):
     if len(downbeats) < 2 * PHRASE_BARS:
         return None
     beats_per_bar = int(np.bincount(np.diff(np.where(positions == 1)[0])).argmax())
-    intervals = np.diff(beats)
-    beat_sec = float(np.median(intervals))
+    beat_sec = float(np.median(np.diff(beats)))
     bpm = 60.0 / beat_sec
+
     # Stable tempo: nearly every bar is as long as the typical one. (Beat
     # intervals jitter by a frame, 10 ms, so their spread says little.)
-    bar_lengths = np.diff(downbeats)
-
     def regularity(lengths):
         return float(np.mean(np.abs(lengths / np.median(lengths) - 1) < 0.04))
 
     def local_bpm(lengths):
         return round(60.0 * beats_per_bar / float(np.median(lengths)), 2)
 
-    regular = regularity(bar_lengths)
-    # What a transition meets: the tempo where the track starts and where it
-    # ends (a track may change tempo in between).
-    edge = min(EDGE_BARS, len(bar_lengths))
-    start_lengths, end_lengths = bar_lengths[:edge], bar_lengths[-edge:]
     # The held grid is regular by construction; whether it is *right* is how
     # well the free pass agrees with it (live drift, rubato and wrong grids
-    # disagree). Edges: the bars a transition plays over.
-    t_start_end = downbeats[min(edge, len(downbeats) - 1)]
-    t_end_start = downbeats[-1 - edge] if len(downbeats) > edge else downbeats[0]
-
+    # disagree).
     def agree(a, b):
         return _agreement(free[(free >= a) & (free <= b)], beats[(beats >= a - 1) & (beats <= b + 1)])
 
-    agree_all = _agreement(free, beats)
-    agree_start = agree(downbeats[0], t_start_end)
-    agree_end = agree(t_end_start, beats[-1])
+    # What a transition meets: the tempo over the bars where the track starts
+    # and ends (it may change in between).
+    bar_lengths = np.diff(downbeats)
+    edge = min(EDGE_BARS, len(bar_lengths))
+    start_bpm, end_bpm = local_bpm(bar_lengths[:edge]), local_bpm(bar_lengths[-edge:])
+    start_stable = regularity(bar_lengths[:edge]) >= 0.9 and agree(downbeats[0], downbeats[edge]) >= STABLE_SHARE
+    end_stable = regularity(bar_lengths[-edge:]) >= 0.9 and agree(downbeats[-1 - edge], beats[-1]) >= STABLE_SHARE
 
-    db, bass, coeffs = _frame_features(audio)
+    # An edge off the track's grid gets its own (see version 3 above).
+    start_steady = None if start_stable else _edge_grid(act, free, bpm, beats_per_bar, "start")
+    end_steady = None if end_stable else _edge_grid(act, free, bpm, beats_per_bar, "end")
+    frames = _frame_features(audio)
+
+    def build(start_steady, end_steady):
+        return _describe(
+            duration, grid, free, frames, beats_per_bar, bpm, regularity, local_bpm,
+            (start_bpm, start_stable, start_steady), (end_bpm, end_stable, end_steady),
+        )
+
+    mix = build(start_steady, end_steady)
+    keep_start = start_steady if start_steady and _covers(mix, start_steady[1], "start") else None
+    keep_end = end_steady if end_steady and _covers(mix, end_steady[1], "end") else None
+    if keep_start is not start_steady or keep_end is not end_steady:
+        mix = build(keep_start, keep_end)
+    return mix
+
+
+def _describe(duration, grid, free, frames, beats_per_bar, bpm, regularity, local_bpm, start, end):
+    """The analysis on `grid`, with the re-tracked edges (if any) spliced in."""
+    start_bpm, start_stable, start_steady = start
+    end_bpm, end_stable, end_steady = end
+    downbeats = grid[grid[:, 1].astype(int) == 1][:, 0]
+    seams = []
+    for name, found in (("start", start_steady), ("end", end_steady)):
+        if found is None:
+            continue
+        run, (a, b) = found
+        run_down = run[run[:, 1] == 1][:, 0]
+        # The track's own grid stays where it says the same.
+        own = downbeats[(downbeats >= a - AGREE_SEC) & (downbeats <= b + AGREE_SEC)]
+        same = len(own) == len(run_down) and np.mean(np.abs(own - run_down) <= AGREE_SEC) >= 0.9
+        if not same:
+            grid = _splice(grid, run)
+            seams += [a, b]
+        lengths = np.diff(run_down)
+        if name == "start":
+            start_bpm, start_stable = local_bpm(lengths[:EDGE_BARS]), True
+        else:
+            end_bpm, end_stable = local_bpm(lengths[-EDGE_BARS:]), True
+    beats = grid[:, 0]
+    downbeats = beats[grid[:, 1].astype(int) == 1]
+    regular = regularity(np.diff(downbeats))
+    agree_all = _agreement(free, beats)
+
+    db, bass, coeffs = frames
     frame_t = (np.arange(len(db)) * HOP + FRAME / 2) / SAMPLE_RATE
     bar_len = float(np.median(np.diff(downbeats)))
     bar_edges = np.append(downbeats, min(duration, downbeats[-1] + bar_len))
@@ -342,16 +539,21 @@ def analyze_mix(audio):
     # Phrase grid: songs are built in 8-bar phrases from their first downbeat
     # (or after a 4-bar intro). Another offset wins only when its phrase
     # starts sit on clearly bigger changes; novelty alone is noisy.
+    # Where a re-tracked edge begins or ends, the count starts anew.
     base = int(np.searchsorted(downbeats, content_start - 0.05))
     base = min(base, n_bars - 1)
-    score = {}
-    for o in range(min(PHRASE_BARS, n_bars)):
-        starts = list(range((base + o) % PHRASE_BARS, n_bars, PHRASE_BARS))
-        score[o] = float(np.mean(novelty[starts])) if starts else 0.0
     bias = {0: OFFSET_BIAS, 4: OFFSET4_BIAS}
-    offset = max(score, key=lambda o: score[o] * bias.get(o, 1.0))
-    first = (base + offset) % PHRASE_BARS
-    phrase_bars = list(range(first, n_bars, PHRASE_BARS))
+    cut_bars = sorted({int(np.searchsorted(downbeats, t - AGREE_SEC)) for t in seams})
+    cut_bars = [0] + [c for c in cut_bars if base < c <= n_bars - PHRASE_BARS] + [n_bars]
+    phrase_bars = []
+    for lo_bar, hi_bar in zip(cut_bars[:-1], cut_bars[1:]):
+        origin = max(base, lo_bar)
+        score = {}
+        for o in range(min(PHRASE_BARS, hi_bar - lo_bar)):
+            starts = list(range(lo_bar + (origin - lo_bar + o) % PHRASE_BARS, hi_bar, PHRASE_BARS))
+            score[o] = float(np.mean(novelty[starts])) if starts else 0.0
+        offset = max(score, key=lambda o: score[o] * bias.get(o, 1.0))
+        phrase_bars += range(lo_bar + (origin - lo_bar + offset) % PHRASE_BARS, hi_bar, PHRASE_BARS)
     phrase_energy = [float(np.mean(energy[p : p + PHRASE_BARS])) for p in phrase_bars]
 
     # Sections: phrase starts where the sound changes clearly.
@@ -381,12 +583,11 @@ def analyze_mix(audio):
             intro_end = bar_edges[p]
             break
     outro_start = bar_edges[phrase_bars[-1]]
-    for p, e in reversed(list(zip(phrase_bars, phrase_energy))):
+    for i, (p, e) in reversed(list(enumerate(zip(phrase_bars, phrase_energy)))):
         if bar_edges[p] < duration * (1 - EDGE_SHARE):
             break
         if e >= body:
-            nxt = p + PHRASE_BARS
-            outro_start = bar_edges[nxt] if nxt < n_bars else bar_edges[p]
+            outro_start = bar_edges[phrase_bars[i + 1]] if i + 1 < len(phrase_bars) else bar_edges[p]
             break
 
     return {
@@ -397,10 +598,12 @@ def analyze_mix(audio):
         "tempoStable": regular >= 0.9 and agree_all >= STABLE_SHARE,
         "barRegularity": round(regular, 3),
         "gridAgreement": round(agree_all, 3),
-        "startBpm": local_bpm(start_lengths),
-        "startStable": regularity(start_lengths) >= 0.9 and agree_start >= STABLE_SHARE,
-        "endBpm": local_bpm(end_lengths),
-        "endStable": regularity(end_lengths) >= 0.9 and agree_end >= STABLE_SHARE,
+        "startBpm": start_bpm,
+        "startStable": bool(start_stable),
+        "startSteady": [_r(t) for t in start_steady[1]] if start_steady else None,
+        "endBpm": end_bpm,
+        "endStable": bool(end_stable),
+        "endSteady": [_r(t) for t in end_steady[1]] if end_steady else None,
         "beats": [_r(t) for t in beats],
         "downbeats": [_r(t) for t in downbeats],
         "phraseBars": PHRASE_BARS,
