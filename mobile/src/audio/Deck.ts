@@ -456,11 +456,11 @@ export class Deck {
   }
 
   /**
-   * `preservesPitch`: WSOLA time-stretch (AutoMix tempo matching). With the
-   * patch (patches/react-native-audio-api+1.0.2.patch) any rate ≠ 1 stretches,
-   * the position follows the sound exactly, entering is seamless, and once
-   * stretching the node stays in WSOLA at 1.0 too (until a seek), so changes
-   * are seamless both ways. Without pitch kept: resampling (the speed setting).
+   * `preservesPitch`: time-stretch with the pitch kept (AutoMix tempo matching),
+   * Signalsmith Stretch through patches/react-native-audio-api+1.0.2.patch: any
+   * rate ≠ 1 stretches, the position follows the sound to within a millisecond,
+   * and changes are seamless both ways (at 1.0 the file plays untouched again).
+   * Without pitch kept: resampling (the speed setting).
    */
   setRate(rate: number, preservesPitch = false) {
     this.rate = rate;

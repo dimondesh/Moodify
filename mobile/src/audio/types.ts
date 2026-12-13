@@ -47,10 +47,6 @@ export interface AutoMixSchedule {
   exitAt: number;
   /** Next track's time it starts from. */
   inFrom: number;
-  /** Seconds (current track's media) after `exitAt` before the next track starts. */
-  inDelay: number;
-  /** Seconds the next track's deck plays silent before it's heard (pre-roll). */
-  preroll: number;
   /** Next track's level under the current one before the drop. */
   inLevel: number;
   /** Next track's rate at the start of the blend (pitch kept): the current one's tempo. */
@@ -73,9 +69,9 @@ export interface AutoMixSchedule {
   /** The current track's level the moment the next one hits (then it falls to silence). */
   tailLevel: number;
   /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
-  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'overlapLow' | 'overlapHigh' | 'cut';
-  fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass' | 'overlapLow' | 'overlapHigh' | 'cut';
-  /** False: tempos not matched (harder filtering, the current track dips). */
+  fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'overlapLow' | 'overlapHigh' | 'cut' | 'quick';
+  fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass' | 'overlapLow' | 'overlapHigh' | 'cut' | 'quick';
+  /** False: tempos not matched (a quick crossfade or a cut). */
   beatmatch: boolean;
   /** The keys clash: the mids of the two don't overlap. */
   clash: boolean;

@@ -1,6 +1,6 @@
 /**
  * Dev-only engine check for phase 7b (AutoMix tempo matching): time-stretch
- * with the pitch kept (`preservesPitch`, WSOLA in react-native-audio-api) on
+ * with the pitch kept (`preservesPitch`, Signalsmith Stretch in the patched react-native-audio-api) on
  * the song the dev screen put in the player:
  *   `moodifyDevScreen` = "<id>|/|stretch" or "<id>|/|stretch,cpu".
  * Reports, per rate, the tempo actually played (media seconds per wall second),
@@ -205,7 +205,7 @@ export async function runStretchSeekCheck(runId: string) {
     const until = Date.now() + 8000;
     while (engine.snapshot().state !== 'playing' && Date.now() < until) await sleep(100);
     await sleep(3000);
-    // Never stretched yet: passthrough → WSOLA without a seek.
+    // Never stretched yet: passthrough → stretcher without a seek.
     const entryNow = async () => {
       await sleep(150);
       tap.getFloatTimeDomainData(buf);
@@ -214,7 +214,7 @@ export async function runStretchSeekCheck(runId: string) {
     engine.debugStretch(1.04);
     report('d-passthrough-no-seek', await entryNow());
     await sleep(2000);
-    // Resampling at 1.0 → WSOLA (the pitch mode changes: the stretcher is reset).
+    // Resampling at 1.0 → stretcher (the pitch mode changes: the stretcher is reset).
     player().seekToTime(40);
     await sleep(1500);
     engine.debugDeck().setRate(1, false);

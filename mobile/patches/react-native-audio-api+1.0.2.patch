@@ -206,7 +206,7 @@ index 4dc4f48..ad15f09 100644
    [[nodiscard]] AudioFileSourceNode *audioFileSourceNode() const noexcept {
      return audioFileSourceNode_;
 diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
-index e8d9089..89c2564 100644
+index e8d9089..5b65a1c 100644
 --- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
 +++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.cpp
 @@ -19,6 +19,7 @@
@@ -243,14 +243,30 @@ index e8d9089..89c2564 100644
  
    seekDecoderDaemon_ = std::make_unique<SeekDecoderDaemon>(
        daemonOptions,
-@@ -160,6 +171,10 @@ void AudioFileSourceNode::setPreservesPitch(bool v) {
+@@ -123,11 +134,12 @@ bool AudioFileSourceNode::initDecoder(
+ 
+   audioBuffer_ = std::make_shared<DSPAudioBuffer>(
+       static_cast<size_t>(RENDER_QUANTUM_SIZE), outputChannelNumber_, context->getSampleRate());
+-  wsolaStretcher_.configure(
++  stretcher_.configure(
+       static_cast<size_t>(outputChannelNumber_), static_cast<float>(sampleRate_));
+   playbackRateBuffer_ = std::make_shared<DSPAudioBuffer>(
+       std::max(
+-          static_cast<size_t>(DecoderData::MAX_FRAMES), wsolaStretcher_.getRequiredInputFrames()),
++          static_cast<size_t>(DecoderData::MAX_FRAMES) * 2 + static_cast<size_t>(RENDER_QUANTUM_SIZE),
++          SpectralTimeStretcher::MAX_TOP_UP_FRAMES * 2),
+       outputChannelNumber_,
+       context->getSampleRate());
+ 
+@@ -159,7 +171,10 @@ void AudioFileSourceNode::setPreservesPitch(bool v) {
+ }
  
  void AudioFileSourceNode::resetPitchPreservationState() {
-   wsolaStretcher_.reset();
+-  wsolaStretcher_.reset();
++  stretcher_.reset();
 +  stretchInputCarry_ = 0.0;
 +  wsolaSticky_ = false;
-+  reportedStretchLag_ = 0;
-+  stretchPositionAdjust_ = 0;
++  stretchHeardCarry_ = 0.0;
  }
  
  void AudioFileSourceNode::clearPendingDecoderChunk() {
@@ -264,30 +280,35 @@ index e8d9089..89c2564 100644
    resetPitchPreservationState();
    lastFillMode_ = FillMode::Passthrough;
  }
-@@ -348,6 +364,22 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
+@@ -348,12 +364,21 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
  
    // Play out any audio still buffered inside the time-stretcher. While it keeps
    // filling whole quanta we are still mid-tail, so keep draining on the next call.
-+  // Moodify patch: the stretcher keeps ~50 ms of look-ahead input it only
+-  const size_t drained = lastFillMode_ == FillMode::Wsola
+-      ? wsolaStretcher_.drainOutput(*processingBuffer, frames, activeRate)
+-      : 0;
+-  if (drained >= frames) {
+-    captureLastOutputFrame(processingBuffer);
+-    return processingBuffer;
++  // Moodify patch: the stretcher holds ~150 ms of look-ahead input it only
 +  // renders once more input follows; feed it silence so the track's real end
-+  // is heard (drainOutput alone stopped ~25 ms early).
++  // is heard.
 +  if (lastFillMode_ == FillMode::Wsola && eofTailFramesLeft_ > 0) {
 +    const size_t tail = std::min(
 +        eofTailFramesLeft_,
 +        std::max<size_t>(1, static_cast<size_t>(std::ceil(activeRate * static_cast<float>(frames)))));
 +    if (ensurePlaybackRateBufferSize(tail)) {
 +      playbackRateBuffer_->zero();
-+      wsolaStretcher_.process(*playbackRateBuffer_, tail, *processingBuffer, frames, activeRate);
++      stretcher_.process(*playbackRateBuffer_, tail, *processingBuffer, frames, activeRate);
 +      eofTailFramesLeft_ -= tail;
 +      captureLastOutputFrame(processingBuffer);
 +      return processingBuffer;
 +    }
 +    eofTailFramesLeft_ = 0;
-+  }
-   const size_t drained = lastFillMode_ == FillMode::Wsola
-       ? wsolaStretcher_.drainOutput(*processingBuffer, frames, activeRate)
-       : 0;
-@@ -370,6 +402,7 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
+   }
+ 
+   // The tail has run out. Fade the whole final quantum from the last rendered
+@@ -370,6 +395,7 @@ std::shared_ptr<DSPAudioBuffer> AudioFileSourceNode::handleEndOfStreamPlayback(
  
  void AudioFileSourceNode::start(double when) {
    AudioScheduledSourceNode::start(when);
@@ -295,7 +316,7 @@ index e8d9089..89c2564 100644
    endOfStreamStopPending_ = false;
    endOfStreamDrainPending_ = false;
    positionChanged_.requestFlush();
-@@ -478,8 +511,12 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
+@@ -478,27 +504,40 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
      DecoderData &incoming,
      int framesToProcess,
      float activeRate) {
@@ -304,28 +325,47 @@ index e8d9089..89c2564 100644
 +      stretchInputCarry_ + static_cast<double>(activeRate) * static_cast<double>(framesToProcess);
    const auto requestedInputFrames =
 -      static_cast<size_t>(std::ceil(activeRate * static_cast<float>(framesToProcess)));
+-  const size_t bufferedInputFrames = wsolaStretcher_.getBufferedInputFrames();
+-  const size_t requiredInputFrames = wsolaStretcher_.getRequiredInputFrames();
+-  const size_t warmupFramesNeeded =
+-      bufferedInputFrames < requiredInputFrames ? requiredInputFrames - bufferedInputFrames : 0;
 +      std::max<size_t>(1, static_cast<size_t>(std::floor(exactInputFrames)));
 +  stretchInputCarry_ = exactInputFrames - static_cast<double>(requestedInputFrames);
-   const size_t bufferedInputFrames = wsolaStretcher_.getBufferedInputFrames();
-   const size_t requiredInputFrames = wsolaStretcher_.getRequiredInputFrames();
-   const size_t warmupFramesNeeded =
-@@ -498,7 +535,14 @@ size_t AudioFileSourceNode::renderWithWsolaPitchPreservation(
++  // Moodify patch: the look-ahead fills over the first few quanta (the input
++  // plays untouched meanwhile), so one quantum never empties the decoder queue.
++  const size_t bufferedInputFrames = stretcher_.getBufferedInputFrames();
++  const size_t requiredInputFrames = stretcher_.getRequiredInputFrames(activeRate);
++  const size_t topUpFrames = bufferedInputFrames < requiredInputFrames
++      ? std::min(
++            requiredInputFrames - bufferedInputFrames, SpectralTimeStretcher::MAX_TOP_UP_FRAMES)
++      : 0;
+   const size_t inputFrames = accumulateStretchInput(
+-      incoming, activeRate, framesToProcess, requestedInputFrames + warmupFramesNeeded);
++      incoming, activeRate, framesToProcess, requestedInputFrames + topUpFrames);
+   if (inputFrames == 0) {
+     processingBuffer->zero();
+     return 0;
+   }
+ 
+-  wsolaStretcher_.process(
++  const double heardBefore = stretcher_.getHeardFrames();
++  stretcher_.process(
+       *playbackRateBuffer_,
+       inputFrames,
+       *processingBuffer,
        static_cast<size_t>(framesToProcess),
        activeRate);
  
 -  return std::min(inputFrames, requestedInputFrames);
-+  // Moodify patch: the position follows what is heard: WSOLA's output trails
-+  // its synthesis position by a varying amount (up to ~25 ms when speeding up).
-+  const int lag = wsolaStretcher_.contentLagFrames();
-+  stretchPositionAdjust_ += reportedStretchLag_ - lag;
-+  reportedStretchLag_ = lag;
-+
-+  // Moodify patch: the warm-up input is look-ahead, not played yet.
-+  return inputFrames > warmupFramesNeeded ? inputFrames - warmupFramesNeeded : 0;
++  // Moodify patch: the position follows what is heard, not what was fed.
++  const double moved = stretchHeardCarry_ + stretcher_.getHeardFrames() - heardBefore;
++  const double whole = std::max(0.0, std::floor(moved));
++  stretchHeardCarry_ = moved - whole;
++  return static_cast<size_t>(whole);
  }
  
  size_t AudioFileSourceNode::accumulateStretchInput(
-@@ -506,9 +550,10 @@ size_t AudioFileSourceNode::accumulateStretchInput(
+@@ -506,9 +545,10 @@ size_t AudioFileSourceNode::accumulateStretchInput(
      float activeRate,
      int framesToProcess,
      size_t minFramesNeeded) {
@@ -339,7 +379,7 @@ index e8d9089..89c2564 100644
  
    // The decoder delivers fixed-size chunks, so the final chunk may overshoot
    // framesNeeded by up to one chunk. Reserve that headroom to avoid writing
-@@ -681,7 +726,6 @@ void AudioFileSourceNode::processDecodedOutput(
+@@ -681,7 +721,6 @@ void AudioFileSourceNode::processDecodedOutput(
    }
  
    const bool preservesPitch = decoderState_->preservesPitch.load(std::memory_order_acquire);
@@ -347,21 +387,21 @@ index e8d9089..89c2564 100644
    const auto framesNeededForRate =
        static_cast<size_t>(std::ceil(targetPlaybackRate_ * static_cast<float>(framesToProcess)));
  
-@@ -704,6 +748,8 @@ void AudioFileSourceNode::processDecodedOutput(
+@@ -704,6 +743,8 @@ void AudioFileSourceNode::processDecodedOutput(
  
      endOfStreamDrainPending_ = true;
      eofDrainRate_ = targetPlaybackRate_;
 +    eofTailFramesLeft_ =
-+        lastFillMode_ == FillMode::Wsola ? wsolaStretcher_.getRequiredInputFrames() : 0;
++        lastFillMode_ == FillMode::Wsola ? stretcher_.getBufferedInputFrames() : 0;
      handleEndOfStreamPlayback(processingBuffer, framesToProcess, targetPlaybackRate_);
      return;
    }
-@@ -717,8 +763,15 @@ void AudioFileSourceNode::processDecodedOutput(
+@@ -717,8 +758,15 @@ void AudioFileSourceNode::processDecodedOutput(
    }
  
    const bool hasDecoderInput = pendingDecoderChunk_.size > 0 || incoming.size > 0;
-+  // Moodify patch: stay in WSOLA once in it; a seek (DISCONTINUOUS above)
-+  // reset the stretcher and clears that, so at 1.0 it is passthrough again.
++  // Moodify patch: stay with the stretcher once in it (at 1.0 it passes the
++  // input through untouched); a seek (DISCONTINUOUS above) resets it.
 +  const bool rateAffectsOutput = std::abs(targetPlaybackRate_ - 1.0f) > RATE_SETTLE_EPSILON ||
 +      (preservesPitch && wsolaSticky_ && lastFillMode_ == FillMode::Wsola);
    const FillMode fillMode = chooseFillMode(preservesPitch, rateAffectsOutput);
@@ -372,21 +412,19 @@ index e8d9089..89c2564 100644
  
    const bool shouldStretch =
        fillMode == FillMode::Wsola && playbackRateBuffer_ != nullptr && hasDecoderInput;
-@@ -753,7 +806,8 @@ void AudioFileSourceNode::processDecodedOutput(
-   applyModeTransitionFade(processingBuffer);
-   captureLastOutputFrame(processingBuffer);
- 
--  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed));
-+  sendOnPositionChangedEvent(static_cast<int>(sourceFramesConsumed) + stretchPositionAdjust_);
-+  stretchPositionAdjust_ = 0;
- 
-   if (isStopScheduled()) {
-     handleStopScheduled();
 diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
-index c061cf9..fc06464 100644
+index c061cf9..25043f3 100644
 --- a/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
 +++ b/node_modules/react-native-audio-api/common/cpp/audioapi/core/sources/AudioFileSourceNode.h
-@@ -38,6 +38,24 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+@@ -4,6 +4,7 @@
+ #include <audioapi/core/sources/AudioScheduledSourceNode.h>
+ #include <audioapi/decoding/SeekDecoderDaemon.h>
+ #include <audioapi/decoding/backends/AudioDecoderBackend.h>
++#include <audioapi/dsp/SpectralTimeStretcher.h>
+ #include <audioapi/dsp/WsolaTimeStretcher.h>
+ #include <audioapi/types/NodeOptions.h>
+ #include <audioapi/utils/events/BufferingStateDispatcher.h>
+@@ -38,6 +39,24 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
        const std::shared_ptr<BaseAudioContext> &context,
        AudioFileSourceOptions &options);
  
@@ -411,7 +449,16 @@ index c061cf9..fc06464 100644
    /// @brief Signals the decoding daemon to wind down and clears playback state.
    /// The daemon itself is joined and torn down by the destructor.
    /// @note Audio thread only.
-@@ -158,7 +176,20 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+@@ -148,7 +167,7 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
+       std::shared_ptr<BaseAudioContext> &outContext);
+ 
+   float volume_;
+-  WsolaTimeStretcher wsolaStretcher_;
++  SpectralTimeStretcher stretcher_;
+   std::shared_ptr<DSPAudioBuffer> playbackRateBuffer_;
+   bool loop_{false};
+   double duration_{0};
+@@ -158,7 +177,18 @@ class AudioFileSourceNode : public AudioScheduledSourceNode {
  
    // Target rate from JS; applied immediately on the audio thread (Chromium does not smooth rate).
    float targetPlaybackRate_{1.0f};
@@ -421,13 +468,11 @@ index c061cf9..fc06464 100644
 +  /// Moodify patch: fractional input frames owed to the stretcher (rate·128 is
 +  /// rarely whole; ceil() fed it too much and the position ran ahead of the sound).
 +  double stretchInputCarry_{0.0};
-+  /// Moodify patch: once stretching, stay in WSOLA at 1.0 too (transparent there)
-+  /// instead of resetting it, which threw away its buffered input (a skip).
++  /// Moodify patch: once stretching, stay with the stretcher at 1.0 too until a
++  /// seek, so rate changes are seamless both ways.
 +  bool wsolaSticky_{false};
-+  /// Moodify patch: the stretcher's content lag last reported in the position,
-+  /// and the correction owed to the next position event.
-+  int reportedStretchLag_{0};
-+  int stretchPositionAdjust_{0};
++  /// Moodify patch: fraction of a frame heard but not yet reported in the position.
++  double stretchHeardCarry_{0.0};
 +  /// Moodify patch: silence still to feed the stretcher after end of stream.
 +  size_t eofTailFramesLeft_{0};
  
@@ -1034,6 +1079,409 @@ index 58116aa..ef9fdb9 100644
    [[nodiscard]] DecoderResult initializeDecodedStreams(
        int outputSampleRate,
        const char *errorContext);
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/SpectralTimeStretcher.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/SpectralTimeStretcher.cpp
+new file mode 100644
+index 0000000..708844e
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/SpectralTimeStretcher.cpp
+@@ -0,0 +1,289 @@
++#include <audioapi/dsp/SpectralTimeStretcher.h>
++
++#include "../libs/signalsmith-stretch/signalsmith-stretch.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstring>
++
++namespace audioapi {
++namespace {
++
++constexpr size_t INPUT_CAPACITY_FRAMES = 65536;
++constexpr size_t MAX_OUTPUT_FRAMES = 4096;
++constexpr float ENTER_FADE_MS = 20.0f;
++constexpr float LEAVE_FADE_MS = 60.0f;
++/// Leaving: the engine's last MATCH_FRAMES are looked for within ±MATCH_SEARCH_FRAMES (~6 ms).
++constexpr size_t MATCH_FRAMES = 1024;
++constexpr int MATCH_SEARCH_FRAMES = 256;
++constexpr float RATE_EPSILON = 1e-5f;
++/// Slack for the rounding of the per-call input counts.
++constexpr size_t MARGIN_FRAMES = 16;
++
++bool isUnity(float rate) {
++  return std::abs(rate - 1.0f) < RATE_EPSILON;
++}
++
++} // namespace
++
++struct SpectralTimeStretcher::Engine {
++  signalsmith::stretch::SignalsmithStretch<float> stretch;
++  std::vector<const float *> in;
++  std::vector<float *> out;
++};
++
++SpectralTimeStretcher::SpectralTimeStretcher() = default;
++SpectralTimeStretcher::~SpectralTimeStretcher() = default;
++
++void SpectralTimeStretcher::configure(size_t channels, float sampleRate) {
++  channels_ = channels;
++  const float rate = sampleRate > 0.0f ? sampleRate : 44100.0f;
++  engine_ = std::make_unique<Engine>();
++  // Split: the work of a block is spread over the render quanta of the next one.
++  engine_->stretch.presetDefault(static_cast<int>(channels), rate, true);
++  engine_->in.assign(channels, nullptr);
++  engine_->out.assign(channels, nullptr);
++  inputLatency_ = engine_->stretch.inputLatency();
++  outputLatency_ = engine_->stretch.outputLatency();
++  enterFadeFrames_ = static_cast<size_t>(rate * ENTER_FADE_MS / 1000.0f);
++  leaveFadeFrames_ = static_cast<size_t>(rate * LEAVE_FADE_MS / 1000.0f);
++  recent_.assign(MATCH_FRAMES, 0.0f);
++  input_.assign(channels, std::vector<float>(INPUT_CAPACITY_FRAMES, 0.0f));
++  stretched_.assign(channels, std::vector<float>(MAX_OUTPUT_FRAMES, 0.0f));
++  reset();
++}
++
++void SpectralTimeStretcher::reset() {
++  mode_ = Mode::Direct;
++  heard_ = 0.0;
++  direct_ = 0;
++  given_ = 0;
++  carry_ = 0.0;
++  fadePos_ = 0;
++  settled_ = 0;
++  base_ = 0;
++  size_ = 0;
++  historyStart_ = 0;
++  historyCount_ = 0;
++  engineOut_ = 0.0;
++}
++
++size_t SpectralTimeStretcher::getRequiredInputFrames(float rate) const {
++  return static_cast<size_t>(inputLatency_) +
++      static_cast<size_t>(std::ceil(static_cast<float>(outputLatency_) * rate)) + MARGIN_FRAMES;
++}
++
++size_t SpectralTimeStretcher::getBufferedInputFrames() const {
++  return static_cast<size_t>(std::max(0.0, static_cast<double>(fed()) - heard_));
++}
++
++void SpectralTimeStretcher::append(const DSPAudioBuffer &input, size_t inputFrames) {
++  const size_t frames = std::min({inputFrames, input.getSize(), INPUT_CAPACITY_FRAMES / 2});
++  if (frames == 0) {
++    return;
++  }
++  if (size_ + frames > INPUT_CAPACITY_FRAMES) {
++    // Drop what every path has passed.
++    int64_t keep = std::min(direct_, static_cast<int64_t>(heard_)) -
++        static_cast<int64_t>(MATCH_FRAMES) - MATCH_SEARCH_FRAMES;
++    if (mode_ != Mode::Direct) {
++      keep = std::min(keep, given_);
++    }
++    keep = std::max(keep, fed() - static_cast<int64_t>(INPUT_CAPACITY_FRAMES - frames));
++    const auto drop = static_cast<size_t>(std::clamp<int64_t>(keep - base_, 0, static_cast<int64_t>(size_)));
++    for (auto &channel : input_) {
++      std::memmove(channel.data(), channel.data() + drop, (size_ - drop) * sizeof(float));
++    }
++    base_ += static_cast<int64_t>(drop);
++    size_ -= drop;
++  }
++  for (size_t channel = 0; channel < channels_; ++channel) {
++    std::copy_n(input.getChannel(channel)->begin(), frames, input_[channel].data() + size_);
++  }
++  size_ += frames;
++}
++
++float SpectralTimeStretcher::directSample(size_t channel, int64_t frame) const {
++  const int64_t index = frame - base_;
++  return index >= 0 && index < static_cast<int64_t>(size_) ? input_[channel][static_cast<size_t>(index)]
++                                                          : 0.0f;
++}
++
++void SpectralTimeStretcher::pushHistory(double out, double in) {
++  if (historyCount_ == history_.size()) {
++    historyStart_ = (historyStart_ + 1) % history_.size();
++    --historyCount_;
++  }
++  history_[(historyStart_ + historyCount_) % history_.size()] = {out, in};
++  ++historyCount_;
++}
++
++/// The engine's sound now is the input it had been given one output latency ago, less its input latency.
++double SpectralTimeStretcher::heardThroughEngine() const {
++  const double at = engineOut_ - outputLatency_;
++  for (size_t n = historyCount_; n-- > 1;) {
++    const Point &a = history_[(historyStart_ + n - 1) % history_.size()];
++    const Point &b = history_[(historyStart_ + n) % history_.size()];
++    if (a.out <= at && b.out > a.out) {
++      return a.in + (b.in - a.in) * (at - a.out) / (b.out - a.out) - inputLatency_;
++    }
++  }
++  return history_[historyStart_].in - inputLatency_;
++}
++
++void SpectralTimeStretcher::startEngine(float rate) {
++  const int length = inputLatency_ +
++      static_cast<int>(std::lround(static_cast<float>(outputLatency_) * rate));
++  for (size_t channel = 0; channel < channels_; ++channel) {
++    engine_->in[channel] = input_[channel].data() + (direct_ - base_);
++  }
++  engine_->stretch.outputSeek(engine_->in, length);
++  given_ = direct_ + length;
++  carry_ = 0.0;
++  engineOut_ = 0.0;
++  historyStart_ = 0;
++  historyCount_ = 0;
++  pushHistory(-outputLatency_, static_cast<double>(direct_ + inputLatency_));
++  pushHistory(0.0, static_cast<double>(given_));
++}
++
++void SpectralTimeStretcher::runEngine(size_t outputFrames, float rate) {
++  const double exact = carry_ + static_cast<double>(rate) * static_cast<double>(outputFrames);
++  const auto wanted = static_cast<int64_t>(std::floor(exact));
++  const int64_t frames = std::clamp<int64_t>(fed() - given_, 0, wanted);
++  carry_ = exact - static_cast<double>(wanted);
++  for (size_t channel = 0; channel < channels_; ++channel) {
++    engine_->in[channel] = input_[channel].data() + (given_ - base_);
++    engine_->out[channel] = stretched_[channel].data();
++  }
++  engine_->stretch.process(
++      engine_->in, static_cast<int>(frames), engine_->out, static_cast<int>(outputFrames));
++  given_ += frames;
++  engineOut_ += static_cast<double>(outputFrames);
++  pushHistory(engineOut_, static_cast<double>(given_));
++  for (size_t frame = 0; frame < outputFrames; ++frame) {
++    float sum = 0.0f;
++    for (size_t channel = 0; channel < channels_; ++channel) {
++      sum += stretched_[channel][frame];
++    }
++    recent_[recentPos_] = sum;
++    recentPos_ = (recentPos_ + 1) % MATCH_FRAMES;
++  }
++}
++
++int64_t SpectralTimeStretcher::leavePoint() const {
++  const int64_t heard = std::llround(heard_);
++  const int64_t first = heard - static_cast<int64_t>(MATCH_FRAMES) - MATCH_SEARCH_FRAMES - base_;
++  if (first < 0 || heard + MATCH_SEARCH_FRAMES > fed()) {
++    return heard;
++  }
++  float best = -1.0f;
++  int64_t point = heard;
++  for (int shift = -MATCH_SEARCH_FRAMES; shift <= MATCH_SEARCH_FRAMES; ++shift) {
++    const auto start = static_cast<size_t>(first + MATCH_SEARCH_FRAMES + shift);
++    float dot = 0.0f;
++    float energy = 1e-9f;
++    // Every other frame is plenty: the bass and mids decide.
++    for (size_t n = 0; n < MATCH_FRAMES; n += 2) {
++      float x = 0.0f;
++      for (size_t channel = 0; channel < channels_; ++channel) {
++        x += input_[channel][start + n];
++      }
++      dot += x * recent_[(recentPos_ + n) % MATCH_FRAMES];
++      energy += x * x;
++    }
++    const float score = dot / std::sqrt(energy);
++    if (score > best) {
++      best = score;
++      point = heard + shift;
++    }
++  }
++  return point;
++}
++
++void SpectralTimeStretcher::process(
++    const DSPAudioBuffer &input,
++    size_t inputFrames,
++    DSPAudioBuffer &output,
++    size_t requestedFrames,
++    float rate) {
++  output.zero();
++  if (engine_ == nullptr || channels_ == 0 || rate <= 0.0f) {
++    return;
++  }
++  const size_t outputFrames = std::min(requestedFrames, MAX_OUTPUT_FRAMES);
++  append(input, inputFrames);
++
++  if (mode_ == Mode::Direct && !isUnity(rate) &&
++      fed() - direct_ >= static_cast<int64_t>(getRequiredInputFrames(rate) - MARGIN_FRAMES)) {
++    startEngine(rate);
++    mode_ = Mode::Entering;
++    fadePos_ = 0;
++    settled_ = 0;
++  } else if (mode_ == Mode::Stretch) {
++    // Once the latency is flushed at 1 the sound moves at exactly 1 too.
++    settled_ = isUnity(rate) ? settled_ + outputFrames : 0;
++    if (settled_ > static_cast<size_t>(outputLatency_) + MATCH_FRAMES) {
++      mode_ = Mode::Leaving;
++      fadePos_ = 0;
++      direct_ = leavePoint();
++    }
++  }
++
++  if (mode_ != Mode::Direct) {
++    runEngine(outputFrames, rate);
++  }
++
++  const int64_t available = std::max<int64_t>(0, fed() - direct_);
++  const size_t fadeFrames = mode_ == Mode::Entering ? enterFadeFrames_ : leaveFadeFrames_;
++  const bool fading = mode_ == Mode::Entering || mode_ == Mode::Leaving;
++  for (size_t channel = 0; channel < channels_; ++channel) {
++    float *out = output.getChannel(channel)->begin();
++    const float *wet = stretched_[channel].data();
++    if (mode_ == Mode::Stretch) {
++      std::copy_n(wet, outputFrames, out);
++      continue;
++    }
++    for (size_t frame = 0; frame < outputFrames; ++frame) {
++      const float dry = directSample(channel, direct_ + static_cast<int64_t>(frame));
++      if (!fading) {
++        out[frame] = dry;
++        continue;
++      }
++      const float x = std::min(
++          1.0f, static_cast<float>(fadePos_ + frame) / static_cast<float>(fadeFrames));
++      // The two are (nearly) the same waveform: linear.
++      out[frame] = mode_ == Mode::Entering ? dry + (wet[frame] - dry) * x
++                                           : wet[frame] + (dry - wet[frame]) * x;
++    }
++  }
++
++  switch (mode_) {
++    case Mode::Direct:
++      direct_ += std::min<int64_t>(available, static_cast<int64_t>(outputFrames));
++      heard_ = static_cast<double>(direct_);
++      break;
++    case Mode::Entering:
++      direct_ += static_cast<int64_t>(outputFrames);
++      fadePos_ += outputFrames;
++      heard_ = std::max(heard_, heardThroughEngine());
++      if (fadePos_ >= fadeFrames) {
++        mode_ = Mode::Stretch;
++      }
++      break;
++    case Mode::Stretch:
++      heard_ = std::max(heard_, heardThroughEngine());
++      direct_ = static_cast<int64_t>(heard_);
++      break;
++    case Mode::Leaving:
++      direct_ += static_cast<int64_t>(outputFrames);
++      fadePos_ += outputFrames;
++      heard_ = static_cast<double>(direct_);
++      if (fadePos_ >= fadeFrames) {
++        mode_ = Mode::Direct;
++      }
++      break;
++  }
++}
++
++} // namespace audioapi
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/SpectralTimeStretcher.h b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/SpectralTimeStretcher.h
+new file mode 100644
+index 0000000..e6369f6
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/SpectralTimeStretcher.h
+@@ -0,0 +1,102 @@
++#pragma once
++
++// Moodify patch: pitch-preserving tempo changes for AudioFileSourceNode on
++// Signalsmith Stretch (MIT, libs/signalsmith-stretch). The WSOLA stretcher
++// plays at normal speed and skips or repeats ~20 ms a few times a second: heard
++// as a jumping tempo and a wavering pitch when it moves slowly (AutoMix).
++
++#include <audioapi/utils/AudioBuffer.hpp>
++
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <vector>
++
++namespace audioapi {
++
++/// At rate 1 the input is passed through untouched (from a short look-ahead
++/// buffer, so it can start stretching at any moment without a gap); at any
++/// other rate it is stretched. The two are crossfaded.
++class SpectralTimeStretcher {
++ public:
++  SpectralTimeStretcher();
++  ~SpectralTimeStretcher();
++
++  void configure(size_t channels, float sampleRate);
++  void reset();
++
++  /// Input that must be buffered ahead of what is heard, at this rate.
++  [[nodiscard]] size_t getRequiredInputFrames(float rate) const;
++  /// Input given but not heard yet.
++  [[nodiscard]] size_t getBufferedInputFrames() const;
++  /// Input frames heard since reset() (the position of the sound).
++  [[nodiscard]] double getHeardFrames() const {
++    return heard_;
++  }
++
++  void process(
++      const DSPAudioBuffer &input,
++      size_t inputFrames,
++      DSPAudioBuffer &output,
++      size_t outputFrames,
++      float rate);
++
++  /// More input per call than this is never needed (the look-ahead fills over a few calls).
++  static constexpr size_t MAX_TOP_UP_FRAMES = 2048;
++
++ private:
++  struct Engine;
++  enum class Mode : uint8_t { Direct, Entering, Stretch, Leaving };
++  struct Point {
++    double out;
++    double in;
++  };
++
++  std::unique_ptr<Engine> engine_;
++  size_t channels_{0};
++  int inputLatency_{0};
++  int outputLatency_{0};
++  size_t enterFadeFrames_{0};
++  size_t leaveFadeFrames_{0};
++
++  Mode mode_{Mode::Direct};
++  double heard_{0.0};
++  /// Next input frame the untouched path plays.
++  int64_t direct_{0};
++  /// Input frames handed to the engine.
++  int64_t given_{0};
++  double carry_{0.0};
++  size_t fadePos_{0};
++  /// Output frames since the rate came back to 1.
++  size_t settled_{0};
++
++  /// Input kept: frames [base_, base_ + size_) of each channel.
++  std::vector<std::vector<float>> input_;
++  int64_t base_{0};
++  size_t size_{0};
++  std::vector<std::vector<float>> stretched_;
++  /// The engine's last output, mono (ring), to find where to leave it.
++  std::vector<float> recent_;
++  size_t recentPos_{0};
++
++  /// Engine output time → input given by then, newest last (ring).
++  std::array<Point, 256> history_{};
++  size_t historyStart_{0};
++  size_t historyCount_{0};
++  double engineOut_{0.0};
++
++  [[nodiscard]] int64_t fed() const {
++    return base_ + static_cast<int64_t>(size_);
++  }
++  void append(const DSPAudioBuffer &input, size_t frames);
++  void startEngine(float rate);
++  void runEngine(size_t outputFrames, float rate);
++  void pushHistory(double out, double in);
++  [[nodiscard]] double heardThroughEngine() const;
++  /// Input frame near the heard one whose waveform meets the engine's output best.
++  [[nodiscard]] int64_t leavePoint() const;
++  [[nodiscard]] float directSample(size_t channel, int64_t frame) const;
++};
++
++} // namespace audioapi
 diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp b/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
 index 0b005bb..2209653 100644
 --- a/node_modules/react-native-audio-api/common/cpp/audioapi/dsp/WsolaTimeStretcher.cpp
@@ -1106,6 +1554,3225 @@ index 8272f9d..5948cc7 100644
  
    std::vector<float> olaWindow_;
    std::vector<float> transitionWindow_;
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/LICENSE.txt b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/LICENSE.txt
+new file mode 100644
+index 0000000..c256982
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/LICENSE.txt
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2025 Signalsmith Audio
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/fft.h b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/fft.h
+new file mode 100644
+index 0000000..49986af
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/fft.h
+@@ -0,0 +1,1386 @@
++#ifndef SIGNALSMITH_AUDIO_LINEAR_FFT_H
++#define SIGNALSMITH_AUDIO_LINEAR_FFT_H
++
++#include <complex>
++#include <vector>
++#include <cmath>
++#include <cstring>
++
++#if defined(__FAST_MATH__) && (__apple_build_version__ >= 16000000) && (__apple_build_version__ <= 16000099) && !defined(SIGNALSMITH_IGNORE_BROKEN_APPLECLANG)
++#	error Apple Clang 16.0.0 generates incorrect SIMD for ARM. If you HAVE to use this version of Clang, turn off -ffast-math.
++#endif
++
++#ifndef M_PI
++#	define M_PI 3.14159265358979323846
++#endif
++
++namespace signalsmith { namespace linear {
++
++namespace _impl {
++	// Helpers for complex arithmetic, ignoring the NaN/Inf edge-cases you get without `-ffast-math`
++	template<class V>
++	void complexMul(std::complex<V> *a, const std::complex<V> *b, const std::complex<V> *c, size_t size) {
++		for (size_t i = 0; i < size; ++i) {
++			auto bi = b[i], ci = c[i];
++			a[i] = {bi.real()*ci.real() - bi.imag()*ci.imag(), bi.imag()*ci.real() + bi.real()*ci.imag()};
++		}
++	}
++	template<class V>
++	void complexMulConj(std::complex<V> *a, const std::complex<V> *b, const std::complex<V> *c, size_t size) {
++		for (size_t i = 0; i < size; ++i) {
++			auto bi = b[i], ci = c[i];
++			a[i] = {bi.real()*ci.real() + bi.imag()*ci.imag(), bi.imag()*ci.real() - bi.real()*ci.imag()};
++		}
++	}
++	template<class V>
++	void complexMul(V *ar, V *ai, const V *br, const V *bi, const V *cr, const V *ci, size_t size) {
++		for (size_t i = 0; i < size; ++i) {
++			V rr = br[i]*cr[i] - bi[i]*ci[i];
++			V ri = br[i]*ci[i] + bi[i]*cr[i];
++			ar[i] = rr;
++			ai[i] = ri;
++		}
++	}
++	template<class V>
++	void complexMulConj(V *ar, V *ai, const V *br, const V *bi, const V *cr, const V *ci, size_t size) {
++		for (size_t i = 0; i < size; ++i) {
++			V rr = cr[i]*br[i] + ci[i]*bi[i];
++			V ri = cr[i]*bi[i] - ci[i]*br[i];
++			ar[i] = rr;
++			ai[i] = ri;
++		}
++	}
++
++	// Input: aStride elements next to each other -> output with bStride
++	template<size_t aStride, class V>
++	void interleaveCopy(const V *a, V *b, size_t bStride) {
++		for (size_t bi = 0; bi < bStride; ++bi) {
++			const V *offsetA = a + bi*aStride;
++			V *offsetB = b + bi;
++			for (size_t ai = 0; ai < aStride; ++ai) {
++				offsetB[ai*bStride] = offsetA[ai];
++			}
++		}
++	}
++	template<class V>
++	void interleaveCopy(const V *a, V *b, size_t aStride, size_t bStride) {
++		for (size_t bi = 0; bi < bStride; ++bi) {
++			const V *offsetA = a + bi*aStride;
++			V *offsetB = b + bi;
++			for (size_t ai = 0; ai < aStride; ++ai) {
++				offsetB[ai*bStride] = offsetA[ai];
++			}
++		}
++	}
++	template<size_t aStride, class V>
++	void interleaveCopy(const V *aReal, const V *aImag, V *bReal, V *bImag, size_t bStride) {
++		for (size_t bi = 0; bi < bStride; ++bi) {
++			const V *offsetAr = aReal + bi*aStride;
++			const V *offsetAi = aImag + bi*aStride;
++			V *offsetBr = bReal + bi;
++			V *offsetBi = bImag + bi;
++			for (size_t ai = 0; ai < aStride; ++ai) {
++				offsetBr[ai*bStride] = offsetAr[ai];
++				offsetBi[ai*bStride] = offsetAi[ai];
++			}
++		}
++	}
++	template<class V>
++	void interleaveCopy(const V *aReal, const V *aImag, V *bReal, V *bImag, size_t aStride, size_t bStride) {
++		for (size_t bi = 0; bi < bStride; ++bi) {
++			const V *offsetAr = aReal + bi*aStride;
++			const V *offsetAi = aImag + bi*aStride;
++			V *offsetBr = bReal + bi;
++			V *offsetBi = bImag + bi;
++			for (size_t ai = 0; ai < aStride; ++ai) {
++				offsetBr[ai*bStride] = offsetAr[ai];
++				offsetBi[ai*bStride] = offsetAi[ai];
++			}
++		}
++	}
++}
++
++/// Fairly simple and very portable power-of-2 FFT
++template<typename Sample>
++struct SimpleFFT {
++	using Complex = std::complex<Sample>;
++	
++	SimpleFFT(size_t size=0) {
++		resize(size);
++	}
++	
++	void resize(size_t size) {
++		twiddles.resize(size*3/4);
++		for (size_t i = 0; i < size*3/4; ++i) {
++			Sample twiddlePhase = -2*M_PI*i/size;
++			twiddles[i] = std::polar(Sample(1), twiddlePhase);
++		}
++		working.resize(size);
++	}
++	
++	void fft(const Complex *time, Complex *freq) {
++		size_t size = working.size();
++		if (size <= 1) {
++			*freq = *time;
++			return;
++		}
++		fftPass<false>(size, 1, time, freq, working.data());
++	}
++
++	void ifft(const Complex *freq, Complex *time) {
++		size_t size = working.size();
++		if (size <= 1) {
++			*time = *freq;
++			return;
++		}
++		fftPass<true>(size, 1, freq, time, working.data());
++	}
++
++	void fft(const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		size_t size = working.size();
++		if (size <= 1) {
++			*outR = *inR;
++			*outI = *inI;
++			return;
++		}
++		Sample *workingR = (Sample *)working.data(), *workingI = workingR + size;
++		fftPass<false>(size, 1, inR, inI, outR, outI, workingR, workingI);
++	}
++	void ifft(const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		size_t size = working.size();
++		if (size <= 1) {
++			*outR = *inR;
++			*outI = *inI;
++			return;
++		}
++		Sample *workingR = (Sample *)working.data(), *workingI = workingR + size;
++		fftPass<true>(size, 1, inR, inI, outR, outI, workingR, workingI);
++	}
++private:
++	std::vector<Complex> twiddles;
++	std::vector<Complex> working;
++	
++	template<bool conjB>
++	static Complex mul(const Complex &a, const Complex &b) {
++		return conjB ? Complex{
++			a.real()*b.real() + a.imag()*b.imag(),
++			a.imag()*b.real() - a.real()*b.imag()
++		} : Complex{
++			a.real()*b.real() - a.imag()*b.imag(),
++			a.imag()*b.real() + a.real()*b.imag()
++		};
++	}
++
++	// Calculate a [size]-point FFT, where each element is a block of [stride] values
++	template<bool inverse>
++	void fftPass(size_t size, size_t stride, const Complex *input, Complex *output, Complex *working) {
++		if (size/4 > 1) {
++			// Calculate four quarter-size FFTs
++			fftPass<inverse>(size/4, stride*4, input, working, output);
++			combine4<inverse>(size, stride, working, output);
++		} else if (size == 4) {
++			combine4<inverse>(4, stride, input, output);
++		} else {
++			// 2-point FFT
++			for (size_t s = 0; s < stride; ++s) {
++				Complex a = input[s];
++				Complex b = input[s + stride];
++				output[s] = a + b;
++				output[s + stride] = a - b;
++			}
++		}
++	}
++
++	// Combine interleaved results into a single spectrum
++	template<bool inverse>
++	void combine4(size_t size, size_t stride, const Complex *input, Complex *output) const {
++		auto twiddleStep = working.size()/size;
++		for (size_t i = 0; i < size/4; ++i) {
++			Complex twiddleB = twiddles[i*twiddleStep];
++			Complex twiddleC = twiddles[i*2*twiddleStep];
++			Complex twiddleD = twiddles[i*3*twiddleStep];
++			
++			const Complex *inputA = input + 4*i*stride;
++			const Complex *inputB = input + (4*i + 1)*stride;
++			const Complex *inputC = input + (4*i + 2)*stride;
++			const Complex *inputD = input + (4*i + 3)*stride;
++			Complex *outputA = output + i*stride;
++			Complex *outputB = output + (i + size/4)*stride;
++			Complex *outputC = output + (i + size/4*2)*stride;
++			Complex *outputD = output + (i + size/4*3)*stride;
++			for (size_t s = 0; s < stride; ++s) {
++				Complex a = inputA[s];
++				Complex b = mul<inverse>(inputB[s], twiddleB);
++				Complex c = mul<inverse>(inputC[s], twiddleC);
++				Complex d = mul<inverse>(inputD[s], twiddleD);
++				Complex ac0 = a + c, ac1 = a - c;
++				Complex bd0 = b + d, bd1 = inverse ? (b - d) : (d - b);
++				Complex bd1i = {-bd1.imag(), bd1.real()};
++				outputA[s] = ac0 + bd0;
++				outputB[s] = ac1 + bd1i;
++				outputC[s] = ac0 - bd0;
++				outputD[s] = ac1 - bd1i;
++			}
++		}
++	}
++
++	// The same thing, but translated for split-complex input/output
++	template<bool inverse>
++	void fftPass(size_t size, size_t stride, const Sample *inputR, const Sample *inputI, Sample *outputR, Sample *outputI, Sample *workingR, Sample *workingI) const {
++		if (size/4 > 1) {
++			// Calculate four quarter-size FFTs
++			fftPass<inverse>(size/4, stride*4, inputR, inputI, workingR, workingI, outputR, outputI);
++			combine4<inverse>(size, stride, workingR, workingI, outputR, outputI);
++		} else if (size == 4) {
++			combine4<inverse>(4, stride, inputR, inputI, outputR, outputI);
++		} else {
++			// 2-point FFT
++			for (size_t s = 0; s < stride; ++s) {
++				Sample ar = inputR[s], ai = inputI[s];
++				Sample br = inputR[s + stride], bi = inputI[s + stride];
++				outputR[s] = ar + br;
++				outputI[s] = ai + bi;
++				outputR[s + stride] = ar - br;
++				outputI[s + stride] = ai - bi;
++			}
++		}
++	}
++
++	// Combine interleaved results into a single spectrum
++	template<bool inverse>
++	void combine4(size_t size, size_t stride, const Sample *inputR, const Sample *inputI, Sample *outputR, Sample *outputI) const {
++		auto twiddleStep = working.size()/size;
++		for (size_t i = 0; i < size/4; ++i) {
++			Complex twiddleB = twiddles[i*twiddleStep];
++			Complex twiddleC = twiddles[i*2*twiddleStep];
++			Complex twiddleD = twiddles[i*3*twiddleStep];
++			
++			const Sample *inputAr = inputR + 4*i*stride, *inputAi = inputI + 4*i*stride;
++			const Sample *inputBr = inputR + (4*i + 1)*stride, *inputBi = inputI + (4*i + 1)*stride;
++			const Sample *inputCr = inputR + (4*i + 2)*stride, *inputCi = inputI + (4*i + 2)*stride;
++			const Sample *inputDr = inputR + (4*i + 3)*stride, *inputDi = inputI + (4*i + 3)*stride;
++			Sample *outputAr = outputR + i*stride, *outputAi = outputI + i*stride;
++			Sample *outputBr = outputR + (i + size/4)*stride, *outputBi = outputI + (i + size/4)*stride;
++			Sample *outputCr = outputR + (i + size/4*2)*stride, *outputCi = outputI + (i + size/4*2)*stride;
++			Sample *outputDr = outputR + (i + size/4*3)*stride, *outputDi = outputI + (i + size/4*3)*stride;
++			for (size_t s = 0; s < stride; ++s) {
++				Complex a = {inputAr[s], inputAi[s]};
++				Complex b = mul<inverse>({inputBr[s], inputBi[s]}, twiddleB);
++				Complex c = mul<inverse>({inputCr[s], inputCi[s]}, twiddleC);
++				Complex d = mul<inverse>({inputDr[s], inputDi[s]}, twiddleD);
++				Complex ac0 = a + c, ac1 = a - c;
++				Complex bd0 = b + d, bd1 = inverse ? (b - d) : (d - b);
++				Complex bd1i = {-bd1.imag(), bd1.real()};
++				outputAr[s] = ac0.real() + bd0.real();
++				outputAi[s] = ac0.imag() + bd0.imag();
++				outputBr[s] = ac1.real() + bd1i.real();
++				outputBi[s] = ac1.imag() + bd1i.imag();
++				outputCr[s] = ac0.real() - bd0.real();
++				outputCi[s] = ac0.imag() - bd0.imag();
++				outputDr[s] = ac1.real() - bd1i.real();
++				outputDi[s] = ac1.imag() - bd1i.imag();
++			}
++		}
++	}
++};
++
++/// A power-of-2 only FFT, specialised with platform-specific fast implementations where available
++template<typename Sample>
++struct Pow2FFT {
++	static constexpr bool prefersSplit = true; // whether this FFT implementation is faster when given split-complex inputs
++	using Complex = std::complex<Sample>;
++	
++	Pow2FFT(size_t size=0) {
++		resize(size);
++	}
++	// Allow move, but not copy
++	Pow2FFT(const Pow2FFT &other) = delete;
++	Pow2FFT(Pow2FFT &&other) : tmp(std::move(other.tmp)), simpleFFT(std::move(other.simpleFFT)) {}
++	
++	void resize(size_t size) {
++		simpleFFT.resize(size);
++		tmp.resize(size);
++	}
++	
++	void fft(const Complex *time, Complex *freq) {
++		simpleFFT.fft(time, freq);
++	}
++	void fft(const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		simpleFFT.fft(inR, inI, outR, outI);
++	}
++
++	void ifft(const Complex *freq, Complex *time) {
++		simpleFFT.ifft(freq, time);
++	}
++	void ifft(const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		simpleFFT.ifft(inR, inI, outR, outI);
++	}
++
++private:
++	std::vector<Complex> tmp;
++	SimpleFFT<Sample> simpleFFT;
++};
++
++/// An FFT which can handle multiples of 3 and 5, and can be computed in chunks
++template<typename Sample, bool splitComputation=false>
++struct SplitFFT {
++	using Complex = std::complex<Sample>;
++	static constexpr bool prefersSplit = Pow2FFT<Sample>::prefersSplit;
++	
++	static constexpr size_t maxSplit = splitComputation ? 4 : 1;
++	static constexpr size_t minInnerSize = 32;
++	
++	static size_t fastSizeAbove(size_t size) {
++		size_t pow2 = 1;
++		while (pow2 < 16 && pow2 < size) pow2 *= 2;
++		while (pow2*8 < size) pow2 *= 2;
++		size_t multiple = (size + pow2 - 1)/pow2; // will be 1-8
++		if (multiple == 7) ++multiple;
++		return multiple*pow2;
++	}
++	
++	SplitFFT(size_t size=0) {
++		resize(size);
++	}
++	
++	void resize(size_t size) {
++		innerSize = 1;
++		outerSize = size;
++
++		dftTmp.resize(0);
++		dftTwists.resize(0);
++		plan.resize(0);
++		if (!size) return;
++		
++		// Inner size = largest power of 2 such that either the inner size >= minInnerSize, or we have the target number of splits
++		while (!(outerSize&1) && (outerSize > maxSplit || innerSize < minInnerSize)) {
++			innerSize *= 2;
++			outerSize /= 2;
++		}
++		tmpFreq.resize(size);
++		innerFFT.resize(innerSize);
++		
++		outerTwiddles.resize(innerSize*(outerSize - 1));
++		outerTwiddlesR.resize(innerSize*(outerSize - 1));
++		outerTwiddlesI.resize(innerSize*(outerSize - 1));
++		for (size_t i = 0; i < innerSize; ++i) {
++			for (size_t s = 1; s < outerSize; ++s) {
++				Sample twiddlePhase = Sample(-2*M_PI*i/innerSize*s/outerSize);
++				outerTwiddles[i + (s - 1)*innerSize] = std::polar(Sample(1), twiddlePhase);
++			}
++		}
++		for (size_t i = 0; i < outerTwiddles.size(); ++i) {
++			outerTwiddlesR[i] = outerTwiddles[i].real();
++			outerTwiddlesI[i] = outerTwiddles[i].imag();
++		}
++
++		StepType interleaveStep = StepType::interleaveOrderN;
++		StepType finalStep = StepType::finalOrderN;
++		if (outerSize == 2) {
++			interleaveStep = StepType::interleaveOrder2;
++			finalStep = StepType::finalOrder2;
++		}
++		if (outerSize == 3) {
++			interleaveStep = StepType::interleaveOrder3;
++			finalStep = StepType::finalOrder3;
++		}
++		if (outerSize == 4) {
++			interleaveStep = StepType::interleaveOrder4;
++			finalStep = StepType::finalOrder4;
++		}
++		if (outerSize == 5) {
++			interleaveStep = StepType::interleaveOrder5;
++			finalStep = StepType::finalOrder5;
++		}
++		
++		if (outerSize <= 1) {
++			if (size > 0) plan.push_back(Step{StepType::passthrough, 0});
++		} else {
++			plan.push_back({interleaveStep, 0});
++			plan.push_back({StepType::firstFFT, 0});
++			for (size_t s = 1; s < outerSize; ++s) {
++				plan.push_back({StepType::middleFFT, s*innerSize});
++			}
++			plan.push_back({StepType::twiddles, 0});
++			plan.push_back({finalStep, 0});
++
++			if (finalStep == StepType::finalOrderN) {
++				dftTmp.resize(outerSize);
++				dftTwists.resize(outerSize);
++				for (size_t s = 0; s < outerSize; ++s) {
++					Sample dftPhase = Sample(-2*M_PI*s/outerSize);
++					dftTwists[s] = std::polar(Sample(1), dftPhase);
++				}
++			}
++		}
++	}
++	
++	size_t size() const {
++		return innerSize*outerSize;
++	}
++	size_t steps() const {
++		return plan.size();
++	}
++	
++	void fft(const Complex *time, Complex *freq) {
++		for (auto &step : plan) {
++			fftStep<false>(step, time, freq);
++		}
++	}
++	void fft(size_t step, const Complex *time, Complex *freq) {
++		fftStep<false>(plan[step], time, freq);
++	}
++	void fft(const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		for (auto &step : plan) {
++			fftStep<false>(step, inR, inI, outR, outI);
++		}
++	}
++	void fft(size_t step, const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		fftStep<false>(plan[step], inR, inI, outR, outI);
++	}
++	
++	void ifft(const Complex *freq, Complex *time) {
++		for (auto &step : plan) {
++			fftStep<true>(step, freq, time);
++		}
++	}
++	void ifft(size_t step, const Complex *freq, Complex *time) {
++		fftStep<true>(plan[step], freq, time);
++	}
++	void ifft(const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		for (auto &step : plan) {
++			fftStep<true>(step, inR, inI, outR, outI);
++		}
++	}
++	void ifft(size_t step, const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		fftStep<true>(plan[step], inR, inI, outR, outI);
++	}
++private:
++	using InnerFFT = Pow2FFT<Sample>;
++	InnerFFT innerFFT;
++
++	size_t innerSize, outerSize;
++	std::vector<Complex> tmpFreq;
++	std::vector<Complex> outerTwiddles;
++	std::vector<Sample> outerTwiddlesR, outerTwiddlesI;
++	std::vector<Complex> dftTwists, dftTmp;
++
++	enum class StepType {
++		passthrough,
++		interleaveOrder2, interleaveOrder3, interleaveOrder4, interleaveOrder5, interleaveOrderN,
++		firstFFT, middleFFT,
++		twiddles,
++		finalOrder2, finalOrder3, finalOrder4, finalOrder5, finalOrderN
++	};
++	struct Step {
++		StepType type;
++		size_t offset;
++	};
++	std::vector<Step> plan;
++	
++	template<bool inverse>
++	void fftStep(Step step, const Complex *time, Complex *freq) {
++		switch (step.type) {
++			case (StepType::passthrough): {
++				if (inverse) {
++					innerFFT.ifft(time, freq);
++				} else {
++					innerFFT.fft(time, freq);
++				}
++				break;
++			}
++			case (StepType::interleaveOrder2): {
++				_impl::interleaveCopy<2>(time, tmpFreq.data(), innerSize);
++				break;
++			}
++			case (StepType::interleaveOrder3): {
++				_impl::interleaveCopy<3>(time, tmpFreq.data(), innerSize);
++				break;
++			}
++			case (StepType::interleaveOrder4): {
++				_impl::interleaveCopy<4>(time, tmpFreq.data(), innerSize);
++				break;
++			}
++			case (StepType::interleaveOrder5): {
++				_impl::interleaveCopy<5>(time, tmpFreq.data(), innerSize);
++				break;
++			}
++			case (StepType::interleaveOrderN): {
++				_impl::interleaveCopy(time, tmpFreq.data(), outerSize, innerSize);
++				break;
++			}
++			case (StepType::firstFFT): {
++				if (inverse) {
++					innerFFT.ifft(tmpFreq.data(), freq);
++				} else {
++					innerFFT.fft(tmpFreq.data(), freq);
++				}
++				break;
++			}
++			case (StepType::middleFFT): {
++				Complex *offsetOut = freq + step.offset;
++				if (inverse) {
++					innerFFT.ifft(tmpFreq.data() + step.offset, offsetOut);
++				} else {
++					innerFFT.fft(tmpFreq.data() + step.offset, offsetOut);
++				}
++				break;
++			}
++			case (StepType::twiddles): {
++				if (inverse) {
++					_impl::complexMulConj(freq + innerSize, freq + innerSize, outerTwiddles.data(), innerSize*(outerSize - 1));
++				} else {
++					_impl::complexMul(freq + innerSize, freq + innerSize, outerTwiddles.data(), innerSize*(outerSize - 1));
++				}
++				break;
++			}
++			case StepType::finalOrder2:
++				finalPass2(freq);
++				break;
++			case StepType::finalOrder3:
++				finalPass3<inverse>(freq);
++				break;
++			case StepType::finalOrder4:
++				finalPass4<inverse>(freq);
++				break;
++			case StepType::finalOrder5:
++				finalPass5<inverse>(freq);
++				break;
++			case StepType::finalOrderN:
++				finalPassN<inverse>(freq);
++				break;
++		}
++	}
++	template<bool inverse>
++	void fftStep(Step step, const Sample *inR, const Sample *inI, Sample *outR, Sample *outI) {
++		Sample *tmpR = (Sample *)tmpFreq.data(), *tmpI = tmpR + tmpFreq.size();
++		switch (step.type) {
++			case (StepType::passthrough): {
++				if (inverse) {
++					innerFFT.ifft(inR, inI, outR, outI);
++				} else {
++					innerFFT.fft(inR, inI, outR, outI);
++				}
++				break;
++			}
++			case (StepType::interleaveOrder2): {
++				_impl::interleaveCopy<2>(inR, tmpR, innerSize);
++				_impl::interleaveCopy<2>(inI, tmpI, innerSize);
++				break;
++			}
++			case (StepType::interleaveOrder3): {
++				_impl::interleaveCopy<3>(inR, tmpR, innerSize);
++				_impl::interleaveCopy<3>(inI, tmpI, innerSize);
++				break;
++			}
++			case (StepType::interleaveOrder4): {
++				_impl::interleaveCopy<4>(inR, tmpR, innerSize);
++				_impl::interleaveCopy<4>(inI, tmpI, innerSize);
++				break;
++			}
++			case (StepType::interleaveOrder5): {
++				_impl::interleaveCopy<5>(inR, tmpR, innerSize);
++				_impl::interleaveCopy<5>(inI, tmpI, innerSize);
++				break;
++			}
++			case (StepType::interleaveOrderN): {
++				_impl::interleaveCopy(inR, inI, tmpR, tmpI, outerSize, innerSize);
++				break;
++			}
++			case (StepType::firstFFT): {
++				if (inverse) {
++					innerFFT.ifft(tmpR, tmpI, outR, outI);
++				} else {
++					innerFFT.fft(tmpR, tmpI, outR, outI);
++				}
++				break;
++			}
++			case (StepType::middleFFT): {
++				size_t offset = step.offset;
++				Sample *offsetOutR = outR + offset;
++				Sample *offsetOutI = outI + offset;
++				if (inverse) {
++					innerFFT.ifft(tmpR + offset, tmpI + offset, offsetOutR, offsetOutI);
++				} else {
++					innerFFT.fft(tmpR + offset, tmpI + offset, offsetOutR, offsetOutI);
++				}
++				break;
++			}
++			case(StepType::twiddles): {
++				auto *twiddlesR = outerTwiddlesR.data();
++				auto *twiddlesI = outerTwiddlesI.data();
++				if (inverse) {
++					_impl::complexMulConj(outR + innerSize, outI + innerSize, outR + innerSize, outI + innerSize, twiddlesR, twiddlesI, innerSize*(outerSize - 1));
++				} else {
++					_impl::complexMul(outR + innerSize, outI + innerSize, outR + innerSize, outI + innerSize, twiddlesR, twiddlesI, innerSize*(outerSize - 1));
++				}
++				break;
++			}
++			case StepType::finalOrder2:
++				finalPass2(outR, outI);
++				break;
++			case StepType::finalOrder3:
++				finalPass3<inverse>(outR, outI);
++				break;
++			case StepType::finalOrder4:
++				finalPass4<inverse>(outR, outI);
++				break;
++			case StepType::finalOrder5:
++				finalPass5<inverse>(outR, outI);
++				break;
++			case StepType::finalOrderN:
++				finalPassN<inverse>(outR, outI);
++				break;
++		}
++	}
++	
++	void finalPass2(Complex *f0) {
++		auto *f1 = f0 + innerSize;
++		for (size_t i = 0; i < innerSize; ++i) {
++			Complex a = f0[i], b = f1[i];
++			f0[i] = a + b;
++			f1[i] = a - b;
++		}
++	}
++	void finalPass2(Sample *f0r, Sample *f0i) {
++		auto *f1r = f0r + innerSize;
++		auto *f1i = f0i + innerSize;
++		for (size_t i = 0; i < innerSize; ++i) {
++			Sample ar = f0r[i], ai = f0i[i];
++			Sample br = f1r[i], bi = f1i[i];
++			f0r[i] = ar + br;
++			f0i[i] = ai + bi;
++			f1r[i] = ar - br;
++			f1i[i] = ai - bi;
++		}
++	}
++	template<bool inverse>
++	void finalPass3(Complex *f0) {
++		auto *f1 = f0 + innerSize;
++		auto *f2 = f0 + innerSize*2;
++		const Complex tw1{Sample(-0.5), Sample(-std::sqrt(0.75)*(inverse ? -1 : 1))};
++		for (size_t i = 0; i < innerSize; ++i) {
++			Complex a = f0[i], b = f1[i], c = f2[i];
++			Complex bc0 = b + c, bc1 = b - c;
++			f0[i] = a + bc0;
++			f1[i] = {
++				a.real() + bc0.real()*tw1.real() - bc1.imag()*tw1.imag(),
++				a.imag() + bc0.imag()*tw1.real() + bc1.real()*tw1.imag()
++			};
++			f2[i] = {
++				a.real() + bc0.real()*tw1.real() + bc1.imag()*tw1.imag(),
++				a.imag() + bc0.imag()*tw1.real() - bc1.real()*tw1.imag()
++			};
++		}
++	}
++	template<bool inverse>
++	void finalPass3(Sample *f0r, Sample *f0i) {
++		auto *f1r = f0r + innerSize;
++		auto *f1i = f0i + innerSize;
++		auto *f2r = f0r + innerSize*2;
++		auto *f2i = f0i + innerSize*2;
++		const Sample tw1r = -0.5, tw1i = -std::sqrt(0.75)*(inverse ? -1 : 1);
++		
++		for (size_t i = 0; i < innerSize; ++i) {
++			Sample ar = f0r[i], ai = f0i[i], br = f1r[i], bi = f1i[i], cr = f2r[i], ci = f2i[i];
++
++			f0r[i] = ar + br + cr;
++			f0i[i] = ai + bi + ci;
++			f1r[i] = ar + br*tw1r - bi*tw1i + cr*tw1r + ci*tw1i;
++			f1i[i] = ai + bi*tw1r + br*tw1i - cr*tw1i + ci*tw1r;
++			f2r[i] = ar + br*tw1r + bi*tw1i + cr*tw1r - ci*tw1i;
++			f2i[i] = ai + bi*tw1r - br*tw1i + cr*tw1i + ci*tw1r;
++		}
++	}
++	template<bool inverse>
++	void finalPass4(Complex *f0) {
++		auto *f1 = f0 + innerSize;
++		auto *f2 = f0 + innerSize*2;
++		auto *f3 = f0 + innerSize*3;
++		for (size_t i = 0; i < innerSize; ++i) {
++			Complex a = f0[i], b = f1[i], c = f2[i], d = f3[i];
++			
++			Complex ac0 = a + c, ac1 = a - c;
++			Complex bd0 = b + d, bd1 = inverse ? (b - d) : (d - b);
++			Complex bd1i = {-bd1.imag(), bd1.real()};
++			f0[i] = ac0 + bd0;
++			f1[i] = ac1 + bd1i;
++			f2[i] = ac0 - bd0;
++			f3[i] = ac1 - bd1i;
++		}
++	}
++	template<bool inverse>
++	void finalPass4(Sample *f0r, Sample *f0i) {
++		auto *f1r = f0r + innerSize;
++		auto *f1i = f0i + innerSize;
++		auto *f2r = f0r + innerSize*2;
++		auto *f2i = f0i + innerSize*2;
++		auto *f3r = f0r + innerSize*3;
++		auto *f3i = f0i + innerSize*3;
++		for (size_t i = 0; i < innerSize; ++i) {
++			Sample ar = f0r[i], ai = f0i[i], br = f1r[i], bi = f1i[i], cr = f2r[i], ci = f2i[i], dr = f3r[i], di = f3i[i];
++			
++			Sample ac0r = ar + cr, ac0i = ai + ci;
++			Sample ac1r = ar - cr, ac1i = ai - ci;
++			Sample bd0r = br + dr, bd0i = bi + di;
++			Sample bd1r = br - dr, bd1i = bi - di;
++			
++			f0r[i] = ac0r + bd0r;
++			f0i[i] = ac0i + bd0i;
++			f1r[i] = inverse ? (ac1r - bd1i) : (ac1r + bd1i);
++			f1i[i] = inverse ? (ac1i + bd1r) : (ac1i - bd1r);
++			f2r[i] = ac0r - bd0r;
++			f2i[i] = ac0i - bd0i;
++			f3r[i] = inverse ? (ac1r + bd1i) : (ac1r - bd1i);
++			f3i[i] = inverse ? (ac1i - bd1r) : (ac1i + bd1r);
++		}
++	}
++	template<bool inverse>
++	void finalPass5(Complex *f0) {
++		auto *f1 = f0 + innerSize;
++		auto *f2 = f0 + innerSize*2;
++		auto *f3 = f0 + innerSize*3;
++		auto *f4 = f0 + innerSize*4;
++		const Sample tw1r = 0.30901699437494745;
++		const Sample tw1i = -0.9510565162951535*(inverse ? -1 : 1);
++		const Sample tw2r = -0.8090169943749473;
++		const Sample tw2i = -0.5877852522924732*(inverse ? -1 : 1);
++		for (size_t i = 0; i < innerSize; ++i) {
++			Complex a = f0[i], b = f1[i], c = f2[i], d = f3[i], e = f4[i];
++
++			Complex be0 = b + e, be1 = {e.imag() - b.imag(), b.real() - e.real()}; // (b - e)*i
++			Complex cd0 = c + d, cd1 = {d.imag() - c.imag(), c.real() - d.real()};
++			
++			Complex bcde01 = be0*tw1r + cd0*tw2r;
++			Complex bcde02 = be0*tw2r + cd0*tw1r;
++			Complex bcde11 = be1*tw1i + cd1*tw2i;
++			Complex bcde12 = be1*tw2i - cd1*tw1i;
++
++			f0[i] = a + be0 + cd0;
++			f1[i] = a + bcde01 + bcde11;
++			f2[i] = a + bcde02 + bcde12;
++			f3[i] = a + bcde02 - bcde12;
++			f4[i] = a + bcde01 - bcde11;
++		}
++	}
++	template<bool inverse>
++	void finalPass5(Sample *f0r, Sample *f0i) {
++		auto *f1r = f0r + innerSize;
++		auto *f1i = f0i + innerSize;
++		auto *f2r = f0r + innerSize*2;
++		auto *f2i = f0i + innerSize*2;
++		auto *f3r = f0r + innerSize*3;
++		auto *f3i = f0i + innerSize*3;
++		auto *f4r = f0r + innerSize*4;
++		auto *f4i = f0i + innerSize*4;
++		
++		const Sample tw1r = 0.30901699437494745;
++		const Sample tw1i = -0.9510565162951535*(inverse ? -1 : 1);
++		const Sample tw2r = -0.8090169943749473;
++		const Sample tw2i = -0.5877852522924732*(inverse ? -1 : 1);
++		for (size_t i = 0; i < innerSize; ++i) {
++			Sample ar = f0r[i], ai = f0i[i], br = f1r[i], bi = f1i[i], cr = f2r[i], ci = f2i[i], dr = f3r[i], di = f3i[i], er = f4r[i], ei = f4i[i];
++
++			Sample be0r = br + er, be0i = bi + ei;
++			Sample be1r = ei - bi, be1i = br - er;
++			Sample cd0r = cr + dr, cd0i = ci + di;
++			Sample cd1r = di - ci, cd1i = cr - dr;
++
++			Sample bcde01r = be0r*tw1r + cd0r*tw2r, bcde01i = be0i*tw1r + cd0i*tw2r;
++			Sample bcde02r = be0r*tw2r + cd0r*tw1r, bcde02i = be0i*tw2r + cd0i*tw1r;
++			Sample bcde11r = be1r*tw1i + cd1r*tw2i, bcde11i = be1i*tw1i + cd1i*tw2i;
++			Sample bcde12r = be1r*tw2i - cd1r*tw1i, bcde12i = be1i*tw2i - cd1i*tw1i;
++
++			f0r[i] = ar + be0r + cd0r;
++			f0i[i] = ai + be0i + cd0i;
++			f1r[i] = ar + bcde01r + bcde11r;
++			f1i[i] = ai + bcde01i + bcde11i;
++			f2r[i] = ar + bcde02r + bcde12r;
++			f2i[i] = ai + bcde02i + bcde12i;
++			f3r[i] = ar + bcde02r - bcde12r;
++			f3i[i] = ai + bcde02i - bcde12i;
++			f4r[i] = ar + bcde01r - bcde11r;
++			f4i[i] = ai + bcde01i - bcde11i;
++		}
++	}
++
++	template<bool inverse>
++	void finalPassN(Complex *f0) {
++		for (size_t i = 0; i < innerSize; ++i) {
++			Complex *offsetFreq = f0 + i;
++			Complex sum = 0;
++			for (size_t i2 = 0; i2 < outerSize; ++i2) {
++				sum += (dftTmp[i2] = offsetFreq[i2*innerSize]);
++			}
++			offsetFreq[0] = sum;
++			
++			for (size_t f = 1; f < outerSize; ++f) {
++				Complex sum = dftTmp[0];
++
++				for (size_t i2 = 1; i2 < outerSize; ++i2) {
++					size_t twistIndex = (i2*f)%outerSize;
++					Complex twist = inverse ? std::conj(dftTwists[twistIndex]) : dftTwists[twistIndex];
++					sum += Complex{
++						dftTmp[i2].real()*twist.real() - dftTmp[i2].imag()*twist.imag(),
++						dftTmp[i2].imag()*twist.real() + dftTmp[i2].real()*twist.imag()
++					};
++				}
++
++				offsetFreq[f*innerSize] = sum;
++			}
++		}
++	}
++	template<bool inverse>
++	void finalPassN(Sample *f0r, Sample *f0i) {
++		Sample *tmpR = (Sample *)dftTmp.data(), *tmpI = tmpR + outerSize;
++		
++		for (size_t i = 0; i < innerSize; ++i) {
++			Sample *offsetR = f0r + i;
++			Sample *offsetI = f0i + i;
++			Sample sumR = 0, sumI = 0;
++			for (size_t i2 = 0; i2 < outerSize; ++i2) {
++				sumR += (tmpR[i2] = offsetR[i2*innerSize]);
++				sumI += (tmpI[i2] = offsetI[i2*innerSize]);
++			}
++			offsetR[0] = sumR;
++			offsetI[0] = sumI;
++			
++			for (size_t f = 1; f < outerSize; ++f) {
++				Sample sumR = *tmpR, sumI = *tmpI;
++
++				for (size_t i2 = 1; i2 < outerSize; ++i2) {
++					size_t twistIndex = (i2*f)%outerSize;
++					Complex twist = inverse ? std::conj(dftTwists[twistIndex]) : dftTwists[twistIndex];
++					sumR += tmpR[i2]*twist.real() - tmpI[i2]*twist.imag();
++					sumI += tmpI[i2]*twist.real() + tmpR[i2]*twist.imag();
++				}
++
++				offsetR[f*innerSize] = sumR;
++				offsetI[f*innerSize] = sumI;
++			}
++		}
++	}
++};
++
++template<typename Sample, bool splitComputation=false>
++using FFT = SplitFFT<Sample, splitComputation>;
++
++// Wraps a complex FFT into a real one
++template<typename Sample, class ComplexFFT=Pow2FFT<Sample>>
++struct SimpleRealFFT {
++	using Complex = std::complex<Sample>;
++	
++	static constexpr bool prefersSplit = ComplexFFT::prefersSplit;
++
++	SimpleRealFFT(size_t size=0) {
++		resize(size);
++	}
++	
++	void resize(size_t size) {
++		complexFft.resize(size);
++		tmpTime.resize(size);
++		tmpFreq.resize(size);
++	}
++	
++	void fft(const Sample *time, Complex *freq) {
++		for (size_t i = 0; i < tmpTime.size(); ++i) {
++			tmpTime[i] = time[i];
++		}
++		complexFft.fft(tmpTime.data(), tmpFreq.data());
++		for (size_t i = 0; i < tmpFreq.size()/2; ++i) {
++			freq[i] = tmpFreq[i];
++		}
++		freq[0] = {
++			tmpFreq[0].real(),
++			tmpFreq[tmpFreq.size()/2].real()
++		};
++	}
++	void fft(const Sample *inR, Sample *outR, Sample *outI) {
++		Sample *tmpFreqR = (Sample *)tmpFreq.data(), *tmpFreqI = tmpFreqR + tmpFreq.size();
++		for (size_t i = 0; i < tmpTime.size()/2; ++i) {
++			tmpTime[i] = 0;
++		}
++		complexFft.fft(inR, (const Sample *)tmpTime.data(), tmpFreqR, tmpFreqI);
++		for (size_t i = 0; i < tmpTime.size()/2; ++i) {
++			outR[i] = tmpFreqR[i];
++			outI[i] = tmpFreqI[i];
++		}
++		outI[0] = tmpFreqR[tmpFreq.size()/2];
++	}
++
++	void ifft(const Complex *freq, Sample *time) {
++		tmpFreq[0] = freq[0].real();
++		tmpFreq[tmpFreq.size()/2] = freq[0].imag();
++		for (size_t i = 1; i < tmpFreq.size()/2; ++i) {
++			tmpFreq[i] = freq[i];
++			tmpFreq[tmpFreq.size() - i] = std::conj(freq[i]);
++		}
++		complexFft.ifft(tmpFreq.data(), tmpTime.data());
++		for (size_t i = 0; i < tmpTime.size(); ++i) {
++			time[i] = tmpTime[i].real();
++		}
++	}
++	void ifft(const Sample *inR, const Sample *inI, Sample *outR) {
++		Sample *tmpFreqR = (Sample *)tmpFreq.data(), *tmpFreqI = tmpFreqR + tmpFreq.size();
++		tmpFreqR[0] = inR[0];
++		tmpFreqR[tmpFreq.size()/2] = inI[0];
++		tmpFreqI[0] = 0;
++		tmpFreqI[tmpFreq.size()/2] = 0;
++		for (size_t i = 1; i < tmpFreq.size()/2; ++i) {
++			tmpFreqR[i] = inR[i];
++			tmpFreqI[i] = inI[i];
++			tmpFreqR[tmpFreq.size() - i] = inR[i];
++			tmpFreqI[tmpFreq.size() - i] = -inI[i];
++		}
++		complexFft.ifft(tmpFreqR, tmpFreqI, outR, (Sample *)tmpTime.data());
++	}
++
++private:
++	ComplexFFT complexFft;
++	std::vector<Complex> tmpTime, tmpFreq;
++};
++
++/// A default power-of-2 FFT, specialised with platform-specific fast implementations where available
++template<typename Sample>
++struct Pow2RealFFT : public SimpleRealFFT<Sample> {
++	static constexpr bool prefersSplit = SimpleRealFFT<Sample>::prefersSplit;
++	
++	using SimpleRealFFT<Sample>::SimpleRealFFT;
++
++	// Prevent copying, since it might be a problem for specialisations
++	Pow2RealFFT(const Pow2RealFFT &other) = delete;
++	// Pass move-constructor through, just to be explicit about it
++	Pow2RealFFT(Pow2RealFFT &&other) : SimpleRealFFT<Sample>(std::move(other)) {}
++};
++
++/// A Real FFT which can handle multiples of 3 and 5, and can be computed in chunks
++template<typename Sample, bool splitComputation=false, bool halfBinShift=false>
++struct RealFFT {
++	using Complex = std::complex<Sample>;
++	static constexpr bool prefersSplit = SplitFFT<Sample, splitComputation>::prefersSplit;
++
++	static size_t fastSizeAbove(size_t size) {
++		return ComplexFFT::fastSizeAbove((size + 1)/2)*2;
++	}
++	
++	RealFFT(size_t size=0) {
++		resize(size);
++	}
++	
++	void resize(size_t size) {
++		size_t hSize = size/2;
++		complexFft.resize(hSize);
++		tmpFreq.resize(hSize);
++		tmpTime.resize(hSize);
++		
++		twiddles.resize(hSize/2 + 1);
++		
++		if (!halfBinShift) {
++			for (size_t i = 0; i < twiddles.size(); ++i) {
++				Sample rotPhase = i*(-2*M_PI/size) - M_PI/2; // bake rotation by (-i) into twiddles
++				twiddles[i] = std::polar(Sample(1), rotPhase);
++			}
++		} else {
++			for (size_t i = 0; i < twiddles.size(); ++i) {
++				Sample rotPhase = (i + 0.5)*(-2*M_PI/size) - M_PI/2;
++				twiddles[i] = std::polar(Sample(1), rotPhase);
++			}
++	
++			halfBinTwists.resize(hSize);
++			for (size_t i = 0; i < hSize; ++i) {
++				Sample twistPhase = -2*M_PI*i/size;
++				halfBinTwists[i] = std::polar(Sample(1), twistPhase);
++			}
++		}
++	}
++	
++	size_t size() const {
++		return complexFft.size()*2;
++	}
++	size_t steps() const {
++		return complexFft.steps() + (splitComputation ? 3 : 2);
++	}
++	
++	void fft(const Sample *time, Complex *freq) {
++		for (size_t s = 0; s < steps(); ++s) {
++			fft(s, time, freq);
++		}
++	}
++	void fft(size_t step, const Sample *time, Complex *freq) {
++		if (complexPrefersSplit) {
++			size_t hSize = complexFft.size();
++			Sample *tmpTimeR = (Sample *)tmpTime.data(), *tmpTimeI = tmpTimeR + hSize;
++			Sample *tmpFreqR = (Sample *)tmpFreq.data(), *tmpFreqI = tmpFreqR + hSize;
++			if (step-- == 0) {
++				size_t hSize = complexFft.size();
++				if (halfBinShift) {
++					for (size_t i = 0; i < hSize; ++i) {
++						Sample tr = time[2*i], ti = time[2*i + 1];
++						Complex twist = halfBinTwists[i];
++						tmpTimeR[i] = tr*twist.real() - ti*twist.imag();
++						tmpTimeI[i] = ti*twist.real() + tr*twist.imag();
++					}
++				} else {
++					for (size_t i = 0; i < hSize; ++i) {
++						tmpTimeR[i] = time[2*i];
++						tmpTimeI[i] = time[2*i + 1];
++					}
++				}
++			} else if (step < complexFft.steps()) {
++				complexFft.fft(step, tmpTimeR, tmpTimeI, tmpFreqR, tmpFreqI);
++			} else {
++				if (!halfBinShift) {
++					Sample bin0r = tmpFreqR[0], bin0i = tmpFreqI[0];
++					freq[0] = {bin0r + bin0i, bin0r - bin0i};
++				}
++
++				size_t startI = halfBinShift ? 0 : 1;
++				size_t endI = hSize/2 + 1;
++				if (splitComputation) { // Do this last twiddle in two halves
++					if (step == complexFft.steps()) {
++						endI = (startI + endI)/2;
++					} else {
++						startI = (startI + endI)/2;
++					}
++				}
++				for (size_t i = startI; i < endI; ++i) {
++					size_t conjI = halfBinShift ? (hSize - 1 - i) : (hSize - i);
++					Complex twiddle = twiddles[i];
++
++					Sample oddR = (tmpFreqR[i] + tmpFreqR[conjI])*Sample(0.5);
++					Sample oddI = (tmpFreqI[i] - tmpFreqI[conjI])*Sample(0.5);
++					Sample evenIR = (tmpFreqR[i] - tmpFreqR[conjI])*Sample(0.5);
++					Sample evenII = (tmpFreqI[i] + tmpFreqI[conjI])*Sample(0.5);
++					Sample evenRotMinusIR = evenIR*twiddle.real() - evenII*twiddle.imag();
++					Sample evenRotMinusII = evenII*twiddle.real() + evenIR*twiddle.imag();
++
++					freq[i] = {oddR + evenRotMinusIR, oddI + evenRotMinusII};
++					freq[conjI] = {oddR - evenRotMinusIR, evenRotMinusII - oddI};
++				}
++			}
++		} else {
++			bool canUseTime = !halfBinShift && !(size_t(time)%alignof(Complex));
++			if (step-- == 0) {
++				size_t hSize = complexFft.size();
++				if (halfBinShift) {
++					for (size_t i = 0; i < hSize; ++i) {
++						Sample tr = time[2*i], ti = time[2*i + 1];
++						Complex twist = halfBinTwists[i];
++						tmpTime[i] = {
++							tr*twist.real() - ti*twist.imag(),
++							ti*twist.real() + tr*twist.imag()
++						};
++					}
++				} else if (!canUseTime) {
++					std::memcpy(static_cast<void *>(tmpTime.data()), static_cast<const void *>(time), sizeof(Complex)*hSize);
++				}
++			} else if (step < complexFft.steps()) {
++				complexFft.fft(step, canUseTime ? (const Complex *)time : tmpTime.data(), tmpFreq.data());
++			} else {
++				if (!halfBinShift) {
++					Complex bin0 = tmpFreq[0];
++					freq[0] = { // pack DC & Nyquist together
++						bin0.real() + bin0.imag(),
++						bin0.real() - bin0.imag()
++					};
++				}
++				
++				size_t hSize = complexFft.size();
++				size_t startI = halfBinShift ? 0 : 1;
++				size_t endI = hSize/2 + 1;
++				if (splitComputation) { // Do this last twiddle in two halves
++					if (step == complexFft.steps()) {
++						endI = (startI + endI)/2;
++					} else {
++						startI = (startI + endI)/2;
++					}
++				}
++				for (size_t i = startI; i < endI; ++i) {
++					size_t conjI = halfBinShift ? (hSize - 1 - i) : (hSize - i);
++					Complex twiddle = twiddles[i];
++
++					Complex odd = (tmpFreq[i] + std::conj(tmpFreq[conjI]))*Sample(0.5);
++					Complex evenI = (tmpFreq[i] - std::conj(tmpFreq[conjI]))*Sample(0.5);
++					Complex evenRotMinusI = { // twiddle includes a factor of -i
++						evenI.real()*twiddle.real() - evenI.imag()*twiddle.imag(),
++						evenI.imag()*twiddle.real() + evenI.real()*twiddle.imag()
++					};
++
++					freq[i] = odd + evenRotMinusI;
++					freq[conjI] = {odd.real() - evenRotMinusI.real(), evenRotMinusI.imag() - odd.imag()};
++				}
++			}
++		}
++	}
++	void fft(const Sample *inR, Sample *outR, Sample *outI) {
++		for (size_t s = 0; s < steps(); ++s) {
++			fft(s, inR, outR, outI);
++		}
++	}
++	void fft(size_t step, const Sample *inR, Sample *outR, Sample *outI) {
++		size_t hSize = complexFft.size();
++		Sample *tmpTimeR = (Sample *)tmpTime.data(), *tmpTimeI = tmpTimeR + hSize;
++		Sample *tmpFreqR = (Sample *)tmpFreq.data(), *tmpFreqI = tmpFreqR + hSize;
++		if (step-- == 0) {
++			size_t hSize = complexFft.size();
++			if (halfBinShift) {
++				for (size_t i = 0; i < hSize; ++i) {
++					Sample tr = inR[2*i], ti = inR[2*i + 1];
++					Complex twist = halfBinTwists[i];
++					tmpTimeR[i] = tr*twist.real() - ti*twist.imag();
++					tmpTimeI[i] = ti*twist.real() + tr*twist.imag();
++				}
++			} else {
++				for (size_t i = 0; i < hSize; ++i) {
++					tmpTimeR[i] = inR[2*i];
++					tmpTimeI[i] = inR[2*i + 1];
++				}
++			}
++		} else if (step < complexFft.steps()) {
++			complexFft.fft(step, tmpTimeR, tmpTimeI, tmpFreqR, tmpFreqI);
++		} else {
++			if (!halfBinShift) {
++				Sample bin0r = tmpFreqR[0], bin0i = tmpFreqI[0];
++				outR[0] = bin0r + bin0i;
++				outI[0] = bin0r - bin0i;
++			}
++
++			size_t startI = halfBinShift ? 0 : 1;
++			size_t endI = hSize/2 + 1;
++			if (splitComputation) { // Do this last twiddle in two halves
++				if (step == complexFft.steps()) {
++					endI = (startI + endI)/2;
++				} else {
++					startI = (startI + endI)/2;
++				}
++			}
++			for (size_t i = startI; i < endI; ++i) {
++				size_t conjI = halfBinShift ? (hSize - 1 - i) : (hSize - i);
++				Complex twiddle = twiddles[i];
++
++				Sample oddR = (tmpFreqR[i] + tmpFreqR[conjI])*Sample(0.5);
++				Sample oddI = (tmpFreqI[i] - tmpFreqI[conjI])*Sample(0.5);
++				Sample evenIR = (tmpFreqR[i] - tmpFreqR[conjI])*Sample(0.5);
++				Sample evenII = (tmpFreqI[i] + tmpFreqI[conjI])*Sample(0.5);
++				Sample evenRotMinusIR = evenIR*twiddle.real() - evenII*twiddle.imag();
++				Sample evenRotMinusII = evenII*twiddle.real() + evenIR*twiddle.imag();
++
++				outR[i] = oddR + evenRotMinusIR;
++				outI[i] = oddI + evenRotMinusII;
++				outR[conjI] = oddR - evenRotMinusIR;
++				outI[conjI] = evenRotMinusII - oddI;
++			}
++		}
++	}
++	
++	void ifft(const Complex *freq, Sample *time) {
++		for (size_t s = 0; s < steps(); ++s) {
++			ifft(s, freq, time);
++		}
++	}
++	void ifft(size_t step, const Complex *freq, Sample *time) {
++		if (complexPrefersSplit) {
++			size_t hSize = complexFft.size();
++			Sample *tmpTimeR = (Sample *)tmpTime.data(), *tmpTimeI = tmpTimeR + hSize;
++			Sample *tmpFreqR = (Sample *)tmpFreq.data(), *tmpFreqI = tmpFreqR + hSize;
++
++			bool splitFirst = splitComputation && (step-- == 0);
++			if (splitFirst || step-- == 0) {
++				Complex bin0 = freq[0];
++				if (!halfBinShift) {
++					tmpFreqR[0] = bin0.real() + bin0.imag();
++					tmpFreqI[0] = bin0.real() - bin0.imag();
++				}
++				size_t startI = halfBinShift ? 0 : 1;
++				size_t endI = hSize/2 + 1;
++				if (splitComputation) { // Do this first twiddle in two halves
++					if (splitFirst) {
++						endI = (startI + endI)/2;
++					} else {
++						startI = (startI + endI)/2;
++					}
++				}
++				for (size_t i = startI; i < endI; ++i) {
++					size_t conjI = halfBinShift ? (hSize - 1 - i) : (hSize - i);
++					Complex twiddle = twiddles[i];
++
++					Complex odd = freq[i] + std::conj(freq[conjI]);
++					Complex evenRotMinusI = freq[i] - std::conj(freq[conjI]);
++					Complex evenI = { // Conjugate twiddle
++						evenRotMinusI.real()*twiddle.real() + evenRotMinusI.imag()*twiddle.imag(),
++						evenRotMinusI.imag()*twiddle.real() - evenRotMinusI.real()*twiddle.imag()
++					};
++
++					tmpFreqR[i] = odd.real() + evenI.real();
++					tmpFreqI[i] = odd.imag() + evenI.imag();
++					tmpFreqR[conjI] = odd.real() - evenI.real();
++					tmpFreqI[conjI] = evenI.imag() - odd.imag();
++				}
++			} else if (step < complexFft.steps()) {
++				complexFft.ifft(step, tmpFreqR, tmpFreqI, tmpTimeR, tmpTimeI);
++			} else {
++				size_t hSize = complexFft.size();
++				if (halfBinShift) {
++					for (size_t i = 0; i < hSize; ++i) {
++						Sample tr = tmpTimeR[i], ti = tmpTimeI[i];
++						Complex twist = halfBinTwists[i];
++						time[2*i] = 	tr*twist.real() + ti*twist.imag();
++						time[2*i + 1] = ti*twist.real() - tr*twist.imag();
++					}
++				} else {
++					for (size_t i = 0; i < hSize; ++i) {
++						time[2*i] = tmpTimeR[i];
++						time[2*i + 1] = tmpTimeI[i];
++					}
++				}
++			}
++		} else {
++			bool canUseTime = !halfBinShift && !(size_t(time)%alignof(Complex));
++			bool splitFirst = splitComputation && (step-- == 0);
++			if (splitFirst || step-- == 0) {
++				Complex bin0 = freq[0];
++				if (!halfBinShift) {
++					tmpFreq[0] = {
++						bin0.real() + bin0.imag(),
++						bin0.real() - bin0.imag()
++					};
++				}
++				size_t hSize = complexFft.size();
++				size_t startI = halfBinShift ? 0 : 1;
++				size_t endI = hSize/2 + 1;
++				if (splitComputation) { // Do this first twiddle in two halves
++					if (splitFirst) {
++						endI = (startI + endI)/2;
++					} else {
++						startI = (startI + endI)/2;
++					}
++				}
++				for (size_t i = startI; i < endI; ++i) {
++					size_t conjI = halfBinShift ? (hSize - 1 - i) : (hSize - i);
++					Complex twiddle = twiddles[i];
++
++					Complex odd = freq[i] + std::conj(freq[conjI]);
++					Complex evenRotMinusI = freq[i] - std::conj(freq[conjI]);
++					Complex evenI = { // Conjugate twiddle
++						evenRotMinusI.real()*twiddle.real() + evenRotMinusI.imag()*twiddle.imag(),
++						evenRotMinusI.imag()*twiddle.real() - evenRotMinusI.real()*twiddle.imag()
++					};
++
++					tmpFreq[i] = odd + evenI;
++					tmpFreq[conjI] = {odd.real() - evenI.real(), evenI.imag() - odd.imag()};
++				}
++			} else if (step < complexFft.steps()) {
++				// Can't just use time as (Complex *), since it might not be aligned properly
++				complexFft.ifft(step, tmpFreq.data(), canUseTime ? (Complex *)time : tmpTime.data());
++			} else {
++				size_t hSize = complexFft.size();
++				if (halfBinShift) {
++					for (size_t i = 0; i < hSize; ++i) {
++						Complex t = tmpTime[i];
++						Complex twist = halfBinTwists[i];
++						time[2*i] = 	t.real()*twist.real() + t.imag()*twist.imag();
++						time[2*i + 1] = t.imag()*twist.real() - t.real()*twist.imag();
++					}
++				} else if (!canUseTime) {
++					std::memcpy(static_cast<void *>(time), static_cast<const void *>(tmpTime.data()), sizeof(Complex)*hSize);
++				}
++			}
++		}
++	}
++	void ifft(const Sample *inR, const Sample *inI, Sample *outR) {
++		for (size_t s = 0; s < steps(); ++s) {
++			ifft(s, inR, inI, outR);
++		}
++	}
++	void ifft(size_t step, const Sample *inR, const Sample *inI, Sample *outR) {
++		size_t hSize = complexFft.size();
++		Sample *tmpTimeR = (Sample *)tmpTime.data(), *tmpTimeI = tmpTimeR + hSize;
++		Sample *tmpFreqR = (Sample *)tmpFreq.data(), *tmpFreqI = tmpFreqR + hSize;
++
++		bool splitFirst = splitComputation && (step-- == 0);
++		if (splitFirst || step-- == 0) {
++			Sample bin0r = inR[0], bin0i = inI[0];
++			if (!halfBinShift) {
++				tmpFreqR[0] = bin0r + bin0i;
++				tmpFreqI[0] = bin0r - bin0i;
++			}
++			size_t startI = halfBinShift ? 0 : 1;
++			size_t endI = hSize/2 + 1;
++			if (splitComputation) { // Do this first twiddle in two halves
++				if (splitFirst) {
++					endI = (startI + endI)/2;
++				} else {
++					startI = (startI + endI)/2;
++				}
++			}
++			for (size_t i = startI; i < endI; ++i) {
++				size_t conjI = halfBinShift ? (hSize - 1 - i) : (hSize - i);
++				Complex twiddle = twiddles[i];
++				Sample fir = inR[i], fii = inI[i];
++				Sample fcir = inR[conjI], fcii = inI[conjI];
++
++				Complex odd = {fir + fcir, fii - fcii};
++				Complex evenRotMinusI = {fir - fcir, fii + fcii};
++				Complex evenI = { // Conjugate twiddle
++					evenRotMinusI.real()*twiddle.real() + evenRotMinusI.imag()*twiddle.imag(),
++					evenRotMinusI.imag()*twiddle.real() - evenRotMinusI.real()*twiddle.imag()
++				};
++
++				tmpFreqR[i] = odd.real() + evenI.real();
++				tmpFreqI[i] = odd.imag() + evenI.imag();
++				tmpFreqR[conjI] = odd.real() - evenI.real();
++				tmpFreqI[conjI] = evenI.imag() - odd.imag();
++			}
++		} else if (step < complexFft.steps()) {
++			// Can't just use time as (Complex *), since it might not be aligned properly
++			complexFft.ifft(step, tmpFreqR, tmpFreqI, tmpTimeR, tmpTimeI);
++		} else {
++			if (halfBinShift) {
++				for (size_t i = 0; i < hSize; ++i) {
++					Sample tr = tmpTimeR[i], ti = tmpTimeI[i];
++					Complex twist = halfBinTwists[i];
++					outR[2*i] = 	tr*twist.real() + ti*twist.imag();
++					outR[2*i + 1] = ti*twist.real() - tr*twist.imag();
++				}
++			} else {
++				for (size_t i = 0; i < hSize; ++i) {
++					outR[2*i] = tmpTimeR[i];
++					outR[2*i + 1] = tmpTimeI[i];
++				}
++			}
++		}
++	}
++private:
++	using ComplexFFT = SplitFFT<Sample, splitComputation>;
++	ComplexFFT complexFft;
++
++	static constexpr bool complexPrefersSplit = ComplexFFT::prefersSplit;
++	std::vector<Complex> tmpFreq, tmpTime;
++	std::vector<Complex> twiddles, halfBinTwists;
++};
++
++template<typename Sample, bool splitComputation=false>
++using ModifiedRealFFT = RealFFT<Sample, splitComputation, true>;
++
++}} // namespace
++
++// Override `Pow2FFT` / `Pow2RealFFT` templates with faster implementations
++#if defined(SIGNALSMITH_USE_PFFFT) || defined(SIGNALSMITH_USE_PFFFT_DOUBLE)
++#	if defined(SIGNALSMITH_USE_PFFFT)
++#		include "./platform/fft-pffft.h"
++#	endif
++#	if defined(SIGNALSMITH_USE_PFFFT_DOUBLE)
++#		include "./platform/fft-pffft-double.h"
++#	endif
++#elif defined(SIGNALSMITH_USE_ACCELERATE)
++#	include "./platform/fft-accelerate.h"
++#elif defined(SIGNALSMITH_USE_IPP)
++#	include "./platform/fft-ipp.h"
++#elif defined(SIGNALSMITH_USE_CMSISDSP)
++#	include "./platform/fft-cmsisdsp.h"
++#elif defined(SIGNALSMITH_USE_XSIMD)
++//	This is the same as the basic one
++#	include "./platform/fft-linear.h"
++#endif
++
++#endif // include guard
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/stft.h b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/stft.h
+new file mode 100644
+index 0000000..eaa1aa4
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-linear/stft.h
+@@ -0,0 +1,700 @@
++#ifndef SIGNALSMITH_AUDIO_LINEAR_STFT_H
++#define SIGNALSMITH_AUDIO_LINEAR_STFT_H
++
++#include "./fft.h"
++
++namespace signalsmith { namespace linear {
++
++enum {
++	STFT_SPECTRUM_PACKED=0,
++	STFT_SPECTRUM_MODIFIED=1,
++	STFT_SPECTRUM_UNPACKED=2,
++};
++
++/// A self-normalising STFT, with variable position/window for output blocks
++template<typename Sample, bool splitComputation=false, int spectrumType=STFT_SPECTRUM_PACKED>
++struct DynamicSTFT {
++	static constexpr bool modified = (spectrumType == STFT_SPECTRUM_MODIFIED);
++	static constexpr bool unpacked = (spectrumType == STFT_SPECTRUM_UNPACKED);
++	RealFFT<Sample, splitComputation, modified> fft;
++
++	using Complex = std::complex<Sample>;
++
++	enum class WindowShape {ignore, acg, kaiser};
++	static constexpr WindowShape acg = WindowShape::acg;
++	static constexpr WindowShape kaiser = WindowShape::kaiser;
++	enum class Normalisation {none, synthesis, roundTrip};
++	static constexpr Normalisation normNone = Normalisation::none;
++	static constexpr Normalisation normSynthesis = Normalisation::synthesis;
++	static constexpr Normalisation normRoundTrip = Normalisation::roundTrip;
++
++	void configure(size_t inChannels, size_t outChannels, size_t blockSamples, size_t extraInputHistory=0, size_t intervalSamples=0, Sample asymmetry=0, size_t fftMinSize=0) {
++		_analysisChannels = inChannels;
++		_synthesisChannels = outChannels;
++		_blockSamples = blockSamples;
++		if (!fftMinSize) fftMinSize = blockSamples;
++		_fftSamples = fft.fastSizeAbove((fftMinSize + 1)/2)*2;
++		fft.resize(_fftSamples);
++		_fftBins = _fftSamples/2 + (spectrumType == STFT_SPECTRUM_UNPACKED);
++		
++		_inputLengthSamples = _blockSamples + extraInputHistory;
++		input.buffer.resize(_inputLengthSamples*_analysisChannels);
++
++		output.buffer.resize(_blockSamples*_synthesisChannels);
++		output.windowProducts.resize(_blockSamples);
++		spectrumBuffer.resize(_fftBins*std::max(_analysisChannels, _synthesisChannels));
++		timeBuffer.resize(std::max(_fftSamples, _blockSamples));
++
++		_analysisWindow.resize(_blockSamples);
++		_synthesisWindow.resize(_blockSamples);
++		setInterval(intervalSamples ? intervalSamples : blockSamples/4, acg, asymmetry);
++
++		reset();
++	}
++	
++	size_t blockSamples() const {
++		return _blockSamples;
++	}
++	size_t fftSamples() const {
++		return _fftSamples;
++	}
++	size_t defaultInterval() const {
++		return _defaultInterval;
++	}
++	size_t bands() const {
++		return _fftBins;
++	}
++	size_t analysisLatency() const {
++		return _blockSamples - _analysisOffset;
++	}
++	size_t synthesisLatency() const {
++		return _synthesisOffset;
++	}
++	size_t latency() const {
++		return synthesisLatency() + analysisLatency();
++	}
++	Sample binToFreq(Sample b) const {
++		return (modified ? b + Sample(0.5) : b)/_fftSamples;
++	}
++	Sample freqToBin(Sample f) const {
++		return modified ? f*_fftSamples - Sample(0.5) : f*_fftSamples;
++	}
++
++	void reset(Sample productWeight=1) {
++		input.pos = _blockSamples;
++		output.pos = 0;
++		for (auto &v : input.buffer) v = 0;
++		for (auto &v : output.buffer) v = 0;
++		for (auto &v : spectrumBuffer) v = 0;
++		for (auto &v : output.windowProducts) v = 0;
++		if (norm != normNone) {
++			addWindowProduct();
++			for (int i = int(_blockSamples) - int(_defaultInterval) - 1; i >= 0; --i) {
++				output.windowProducts[i] += output.windowProducts[i + _defaultInterval];
++			}
++		}
++		for (auto &v : output.windowProducts) v = v*productWeight + almostZero;
++		moveOutput(_defaultInterval); // ready for first block immediately
++	}
++
++	void writeInput(size_t channel, size_t offset, size_t length, const Sample *inputArray) {
++		Sample *buffer = input.buffer.data() + channel*_inputLengthSamples;
++
++		size_t offsetPos = (input.pos + offset)%_inputLengthSamples;
++		size_t inputWrapIndex = _inputLengthSamples - offsetPos;
++		size_t chunk1 = std::min(length, inputWrapIndex);
++		for (size_t i = 0; i < chunk1; ++i) {
++			size_t i2 = offsetPos + i;
++			buffer[i2] = inputArray[i];
++		}
++		for (size_t i = chunk1; i < length; ++i) {
++			size_t i2 = i + offsetPos -_inputLengthSamples;
++			buffer[i2] = inputArray[i];
++		}
++	}
++	void writeInput(size_t channel, size_t length, const Sample *inputArray) {
++		writeInput(channel, 0, length, inputArray);
++	}
++	void moveInput(size_t samples, bool clearInput=false) {
++		if (clearInput) {
++			size_t inputWrapIndex = _inputLengthSamples - input.pos;
++			size_t chunk1 = std::min(samples, inputWrapIndex);
++			for (size_t c = 0; c < _analysisChannels; ++c) {
++				Sample *buffer = input.buffer.data() + c*_inputLengthSamples;
++				for (size_t i = 0; i < chunk1; ++i) {
++					size_t i2 = input.pos + i;
++					buffer[i2] = 0;
++				}
++				for (size_t i = chunk1; i < samples; ++i) {
++					size_t i2 = i + input.pos - _inputLengthSamples;
++					buffer[i2] = 0;
++				}
++			}
++		}
++
++		input.pos = (input.pos + samples)%_inputLengthSamples;
++		_samplesSinceAnalysis += samples;
++	}
++	size_t samplesSinceAnalysis() const {
++		return _samplesSinceAnalysis;
++	}
++
++	/// When no more synthesis is expected, let output taper away to 0 based on windowing.  Otherwise, the output will be scaled as if there's just a very long block interval, which can exaggerate artefacts and numerical errors.  You still can't read more than `blockSamples()` into the future.
++	void finishOutput(Sample strength=1, size_t offset=0) {
++		Sample maxWindowProduct = 0;
++		
++		size_t chunk1 = std::max(offset, std::min(_blockSamples, _blockSamples - output.pos));
++		
++		for (size_t i = offset; i < chunk1; ++i) {
++			size_t i2 = output.pos + i;
++			Sample &wp = output.windowProducts[i2];
++			maxWindowProduct = std::max(wp, maxWindowProduct);
++			wp += (maxWindowProduct - wp)*strength;
++		}
++		for (size_t i = chunk1; i < _blockSamples; ++i) {
++			size_t i2 = i + output.pos - _blockSamples;
++			Sample &wp = output.windowProducts[i2];
++			maxWindowProduct = std::max(wp, maxWindowProduct);
++			wp += (maxWindowProduct - wp)*strength;
++		}
++	}
++
++	void readOutput(size_t channel, size_t offset, size_t length, Sample *outputArray) {
++		Sample *buffer = output.buffer.data() + channel*_blockSamples;
++		size_t offsetPos = (output.pos + offset)%_blockSamples;
++		size_t outputWrapIndex = _blockSamples - offsetPos;
++		size_t chunk1 = std::min(length, outputWrapIndex);
++		for (size_t i = 0; i < chunk1; ++i) {
++			size_t i2 = offsetPos + i;
++			outputArray[i] = buffer[i2]/output.windowProducts[i2];
++		}
++		for (size_t i = chunk1; i < length; ++i) {
++			size_t i2 = i + offsetPos - _blockSamples;
++			outputArray[i] = buffer[i2]/output.windowProducts[i2];
++		}
++	}
++	void readOutput(size_t channel, size_t length, Sample *outputArray) {
++		return readOutput(channel, 0, length, outputArray);
++	}
++	void addOutput(size_t channel, size_t offset, size_t length, const Sample *newOutputArray) {
++		length = std::min(_blockSamples, length);
++		Sample *buffer = output.buffer.data() + channel*_blockSamples;
++		size_t offsetPos = (output.pos + offset)%_blockSamples;
++		size_t outputWrapIndex = _blockSamples - offsetPos;
++		size_t chunk1 = std::min(length, outputWrapIndex);
++		for (size_t i = 0; i < chunk1; ++i) {
++			size_t i2 = offsetPos + i;
++			buffer[i2] += newOutputArray[i]*output.windowProducts[i2];
++		}
++		for (size_t i = chunk1; i < length; ++i) {
++			size_t i2 = i + offsetPos - _blockSamples;
++			buffer[i2] += newOutputArray[i]*output.windowProducts[i2];
++		}
++	}
++	void addOutput(size_t channel, size_t length, const Sample *newOutputArray) {
++		return addOutput(channel, 0, length, newOutputArray);
++	}
++	void replaceOutput(size_t channel, size_t offset, size_t length, const Sample *newOutputArray) {
++		length = std::min(_blockSamples, length);
++		Sample *buffer = output.buffer.data() + channel*_blockSamples;
++		size_t offsetPos = (output.pos + offset)%_blockSamples;
++		size_t outputWrapIndex = _blockSamples - offsetPos;
++		size_t chunk1 = std::min(length, outputWrapIndex);
++		for (size_t i = 0; i < chunk1; ++i) {
++			size_t i2 = offsetPos + i;
++			buffer[i2] = newOutputArray[i]*output.windowProducts[i2];
++		}
++		for (size_t i = chunk1; i < length; ++i) {
++			size_t i2 = i + offsetPos - _blockSamples;
++			buffer[i2] = newOutputArray[i]*output.windowProducts[i2];
++		}
++	}
++	void replaceOutput(size_t channel, size_t length, const Sample *newOutputArray) {
++		return replaceOutput(channel, 0, length, newOutputArray);
++	}
++	void moveOutput(size_t samples) {
++		if (samples == 1) { // avoid all the loops/chunks if we can
++			for (size_t c = 0; c < _synthesisChannels; ++c) {
++				output.buffer[output.pos + c*_blockSamples] = 0;
++			}
++			output.windowProducts[output.pos] = almostZero;
++			if (++output.pos >= _blockSamples) output.pos = 0;
++			return;
++		}
++		// Zero the output buffer as we cross it
++		size_t outputWrapIndex = _blockSamples - output.pos;
++		size_t chunk1 = std::min(samples, outputWrapIndex);
++		for (size_t c = 0; c < _synthesisChannels; ++c) {
++			Sample *buffer = output.buffer.data() + c*_blockSamples;
++			for (size_t i = 0; i < chunk1; ++i) {
++				size_t i2 = output.pos + i;
++				buffer[i2] = 0;
++			}
++			for (size_t i = chunk1; i < samples; ++i) {
++				size_t i2 = i + output.pos - _blockSamples;
++				buffer[i2] = 0;
++			}
++		}
++		for (size_t i = 0; i < chunk1; ++i) {
++			size_t i2 = output.pos + i;
++			output.windowProducts[i2] = almostZero;
++		}
++		for (size_t i = chunk1; i < samples; ++i) {
++			size_t i2 = i + output.pos - _blockSamples;
++			output.windowProducts[i2] = almostZero;
++		}
++		output.pos = (output.pos + samples)%_blockSamples;
++		_samplesSinceSynthesis += samples;
++	}
++	size_t samplesSinceSynthesis() const {
++		return _samplesSinceSynthesis;
++	}
++	
++	Complex * spectrum(size_t channel) {
++		return spectrumBuffer.data() + channel*_fftBins;
++	}
++	const Complex * spectrum(size_t channel) const {
++		return spectrumBuffer.data() + channel*_fftBins;
++	}
++
++	Sample * analysisWindow() {
++		return _analysisWindow.data();
++	}
++	const Sample * analysisWindow() const {
++		return _analysisWindow.data();
++	}
++	// Sets the centre index of the window
++	void analysisOffset(size_t offset) {
++		_analysisOffset = offset;
++	}
++	size_t analysisOffset() const {
++		return _analysisOffset;
++	}
++	Sample * synthesisWindow() {
++		return _synthesisWindow.data();
++	}
++	const Sample * synthesisWindow() const {
++		return _synthesisWindow.data();
++	}
++	// Sets the centre index of the window
++	void synthesisOffset(size_t offset) {
++		_synthesisOffset = offset;
++	}
++	size_t synthesisOffset() const {
++		return _synthesisOffset;
++	}
++	
++	void setInterval(size_t defaultInterval, WindowShape windowShape=WindowShape::ignore, Sample asymmetry=0) {
++		_defaultInterval = defaultInterval;
++		if (windowShape == WindowShape::ignore) return;
++
++		if (windowShape == acg) {
++			auto window = ApproximateConfinedGaussian::withBandwidth(double(_blockSamples)/defaultInterval);
++			window.fill(_synthesisWindow, _blockSamples, asymmetry, false);
++		} else if (windowShape == kaiser) {
++			auto window = Kaiser::withBandwidth(double(_blockSamples)/defaultInterval, true);
++			window.fill(_synthesisWindow,  _blockSamples, asymmetry, true);
++		}
++
++		_analysisOffset = _synthesisOffset = _blockSamples/2;
++		if (_analysisChannels == 0) {
++			for (auto &v : _analysisWindow) v = 1;
++		} else if (asymmetry == 0) {
++			forcePerfectReconstruction(_synthesisWindow, _blockSamples, _defaultInterval);
++			for (size_t i = 0; i < _blockSamples; ++i) {
++				_analysisWindow[i] = _synthesisWindow[i];
++			}
++		} else {
++			for (size_t i = 0; i < _blockSamples; ++i) {
++				_analysisWindow[i] = _synthesisWindow[_blockSamples - 1 - i];
++			}
++		}
++		// Set offsets to peak's index
++		for (size_t i = 0; i < _blockSamples; ++i) {
++			if (_analysisWindow[i] > _analysisWindow[_analysisOffset]) _analysisOffset = i;
++			if (_synthesisWindow[i] > _synthesisWindow[_synthesisOffset]) _synthesisOffset = i;
++		}
++	}
++	void setNormalisation(Normalisation mode) {
++		norm = mode;
++	}
++	
++	void analyse(size_t samplesInPast=0) {
++		for (size_t s = 0; s < analyseSteps(); ++s) {
++			analyseStep(s, samplesInPast);
++		}
++	}
++	size_t analyseSteps() const {
++		return splitComputation ? _analysisChannels*(fft.steps() + 1) : _analysisChannels;
++	}
++	void analyseStep(size_t step, std::size_t samplesInPast=0) {
++		size_t fftSteps = splitComputation ? fft.steps() : 0;
++		size_t channel = step/(fftSteps + 1);
++		step -= channel*(fftSteps + 1);
++		
++		if (step-- == 0) { // extra step at start of each channel: copy windowed input into buffer
++			size_t offsetPos = (_inputLengthSamples*2 + input.pos - _blockSamples - samplesInPast)%_inputLengthSamples;
++			size_t inputWrapIndex = _inputLengthSamples - offsetPos;
++			size_t chunk1 = std::min(_analysisOffset, inputWrapIndex);
++			size_t chunk2 = std::max(_analysisOffset, std::min(_blockSamples, inputWrapIndex));
++
++			_samplesSinceAnalysis = samplesInPast;
++			size_t bufferSize = timeBuffer.size(); // Use this rather than FFT size to handle undersized-FFT case
++			Sample *buffer = input.buffer.data() + channel*_inputLengthSamples;
++			for (size_t i = 0; i < chunk1; ++i) {
++				Sample w = modified ? -_analysisWindow[i] : _analysisWindow[i];
++				size_t ti = i + (bufferSize - _analysisOffset);
++				size_t bi = offsetPos + i;
++				timeBuffer[ti] = buffer[bi]*w;
++			}
++			for (size_t i = chunk1; i < _analysisOffset; ++i) {
++				Sample w = modified ? -_analysisWindow[i] : _analysisWindow[i];
++				size_t ti = i + (bufferSize - _analysisOffset);
++				size_t bi = i + offsetPos - _inputLengthSamples;
++				timeBuffer[ti] = buffer[bi]*w;
++			}
++			for (size_t i = _analysisOffset; i < chunk2; ++i) {
++				Sample w = _analysisWindow[i];
++				size_t ti = i - _analysisOffset;
++				size_t bi = offsetPos + i;
++				timeBuffer[ti] = buffer[bi]*w;
++			}
++			for (size_t i = chunk2; i < _blockSamples; ++i) {
++				Sample w = _analysisWindow[i];
++				size_t ti = i - _analysisOffset;
++				size_t bi = i + offsetPos - _inputLengthSamples;
++				timeBuffer[ti] = buffer[bi]*w;
++			}
++			if (_fftSamples >= _blockSamples) {
++				for (size_t i = _blockSamples - _analysisOffset; i < _fftSamples - _analysisOffset; ++i) {
++					timeBuffer[i] = 0;
++				}
++			} else { // undersized FFT - move first part of analysis window forwards in the buffer
++				size_t delta = _blockSamples - _fftSamples;
++				for (size_t i = _fftSamples - _analysisOffset; i < _blockSamples - _analysisOffset; ++i) {
++					timeBuffer[i] += timeBuffer[delta + i];
++				}
++				for (size_t i = _blockSamples - _analysisOffset; i < _fftSamples; ++i) {
++					timeBuffer[i] = timeBuffer[delta + i];
++				}
++			}
++			if (hookTimeInput) hookTimeInput(hookContext, channel, timeBuffer.data(), _fftSamples - _analysisOffset, _fftSamples, _blockSamples - _analysisOffset);
++			if (splitComputation) return;
++		}
++		auto *spectrumPtr = spectrum(channel);
++		if (splitComputation) {
++			fft.fft(step, timeBuffer.data(), spectrumPtr);
++			if (unpacked && step == fft.steps() - 1) {
++				spectrumPtr[_fftBins - 1] = spectrumPtr[0].imag();
++				spectrumPtr[0].imag(0);
++			}
++		} else {
++			fft.fft(timeBuffer.data(), spectrum(channel));
++			if (unpacked) {
++				spectrumPtr[_fftBins - 1] = spectrumPtr[0].imag();
++				spectrumPtr[0].imag(0);
++			}
++		}
++	}
++
++	void synthesise() {
++		for (size_t s = 0; s < synthesiseSteps(); ++s) {
++			synthesiseStep(s);
++		}
++	}
++	size_t synthesiseSteps() const {
++		return splitComputation ? (_synthesisChannels*(fft.steps() + 1) + 1) : _synthesisChannels;
++	}
++	void synthesiseStep(size_t step) {
++		if (step == 0) { // Extra first step which adds in the effective gain for a pure analysis-synthesis cycle
++			addWindowProduct();
++			if (splitComputation) return;
++		}
++		if (splitComputation) --step;
++
++		size_t fftSteps = splitComputation ? fft.steps() : 0;
++		size_t channel = step/(fftSteps + 1);
++		step -= channel*(fftSteps + 1);
++
++		auto *spectrumPtr = spectrum(channel);
++		if (unpacked && step == 0) { // re-pack
++			spectrumPtr[0].imag(spectrumPtr[_fftBins - 1].real());
++		}
++
++		if (splitComputation) {
++			if (step < fftSteps) {
++				fft.ifft(step, spectrumPtr, timeBuffer.data());
++				return;
++			}
++		} else {
++			fft.ifft(spectrumPtr, timeBuffer.data());
++		}
++		
++		// extra step after each channel's FFT
++		Sample *buffer = output.buffer.data() + channel*_blockSamples;
++		size_t outputWrapIndex = _blockSamples - output.pos;
++		size_t chunk1 = std::min(_synthesisOffset, outputWrapIndex);
++		size_t chunk2 = std::min(_blockSamples, std::max(_synthesisOffset, outputWrapIndex));
++
++		if (hookTimeOutput) hookTimeOutput(hookContext, channel, timeBuffer.data(), _fftSamples - _synthesisOffset, _fftSamples, _blockSamples - _synthesisOffset);
++
++		// Use the FFT size (rather than `timeBuffer.size()`) to handle the undersized-FFT case
++		for (size_t i = 0; i < chunk1; ++i) {
++			Sample w = modified ? -_synthesisWindow[i] : _synthesisWindow[i];
++			size_t ti = i + (_fftSamples - _synthesisOffset);
++			size_t bi = output.pos + i;
++			buffer[bi] += timeBuffer[ti]*w;
++		}
++		for (size_t i = chunk1; i < _synthesisOffset; ++i) {
++			Sample w = modified ? -_synthesisWindow[i] : _synthesisWindow[i];
++			size_t ti = i + (_fftSamples - _synthesisOffset);
++			size_t bi = i + output.pos - _blockSamples;
++			buffer[bi] += timeBuffer[ti]*w;
++		}
++		for (size_t i = _synthesisOffset; i < chunk2; ++i) {
++			Sample w = _synthesisWindow[i];
++			size_t ti = i - _synthesisOffset;
++			size_t bi = output.pos + i;
++			buffer[bi] += timeBuffer[ti]*w;
++		}
++		for (size_t i = chunk2; i < _blockSamples; ++i) {
++			Sample w = _synthesisWindow[i];
++			size_t ti = i - _synthesisOffset;
++			size_t bi = i + output.pos - _blockSamples;
++			buffer[bi] += timeBuffer[ti]*w;
++		}
++	}
++
++#define COMPAT_SPELLING(name, alt) \
++	template<class ...Args> \
++	auto alt(Args &&...args) -> decltype(name(std::forward<Args>(args)...)) { \
++		return name(std::forward<Args>(args)...); \
++	}
++	COMPAT_SPELLING(analyse, analyze)
++	COMPAT_SPELLING(analyseStep, analyzeStep)
++	COMPAT_SPELLING(analyseSteps, analyzeSteps)
++	COMPAT_SPELLING(synthesise, synthesize)
++	COMPAT_SPELLING(synthesiseStep, synthesizeStep)
++	COMPAT_SPELLING(synthesiseSteps, synthesizeSteps)
++
++	/// Input (only available so we can save/restore the input state)
++	struct Input {
++		void swap(Input &other) {
++			std::swap(pos, other.pos);
++			std::swap(buffer, other.buffer);
++		}
++		
++		Input & operator=(const Input &other) {
++			pos = other.pos;
++			buffer.assign(other.buffer.begin(), other.buffer.end());
++			return *this;
++		}
++	private:
++		friend struct DynamicSTFT;
++		size_t pos = 0;
++		std::vector<Sample> buffer;
++	};
++	Input input;
++	
++	/// Output (only available so we can save/restore the output state)
++	struct Output {
++		void swap(Output &other) {
++			std::swap(pos, other.pos);
++			std::swap(buffer, other.buffer);
++			std::swap(windowProducts, other.windowProducts);
++		}
++
++		Output & operator=(const Output &other) {
++			pos = other.pos;
++			buffer.assign(other.buffer.begin(), other.buffer.end());
++			windowProducts.assign(other.windowProducts.begin(), other.windowProducts.end());
++			return *this;
++		}
++	private:
++		friend struct DynamicSTFT;
++		size_t pos = 0;
++		std::vector<Sample> buffer;
++		std::vector<Sample> windowProducts;
++	};
++	Output output;
++
++protected:
++	void *hookContext = nullptr;
++	
++	/* 0 .... postEnd, ____, preStart .... preEnd  */
++	typedef void (*TimeHook)(void *, size_t channel, Sample *timeBuffer, size_t preStart, size_t preEnd, size_t postEnd);
++	TimeHook hookTimeInput = nullptr;
++	TimeHook hookTimeOutput = nullptr;
++
++private:
++	static constexpr Sample almostZero = 1e-30;
++
++	size_t _analysisChannels, _synthesisChannels, _inputLengthSamples, _blockSamples, _fftSamples, _fftBins;
++	size_t _defaultInterval = 0;
++
++	std::vector<Sample> _analysisWindow, _synthesisWindow;
++	size_t _analysisOffset = 0, _synthesisOffset = 0;
++
++	std::vector<Complex> spectrumBuffer;
++	std::vector<Sample> timeBuffer;
++
++	size_t _samplesSinceSynthesis = 0, _samplesSinceAnalysis = 0;
++	
++	Normalisation norm = normRoundTrip;
++	void addWindowProduct() {
++		_samplesSinceSynthesis = 0;
++
++		int windowShift = int(_synthesisOffset) - int(_analysisOffset);
++		size_t wMin = std::max<ptrdiff_t>(0, windowShift);
++		size_t wMax = std::min<ptrdiff_t>(_blockSamples, int(_blockSamples) + windowShift);
++
++		Sample *windowProduct = output.windowProducts.data();
++		size_t outputWrapIndex = _blockSamples - output.pos;
++		size_t chunk1 = std::min<size_t>(wMax, std::max<size_t>(wMin, outputWrapIndex));
++		Sample scaling = _fftSamples;
++		if (norm == normRoundTrip) {
++			for (size_t i = wMin; i < chunk1; ++i) {
++				Sample wa = _analysisWindow[i - windowShift];
++				Sample ws = _synthesisWindow[i];
++				size_t bi = output.pos + i;
++				windowProduct[bi] += wa*ws*scaling;
++			}
++			for (size_t i = chunk1; i < wMax; ++i) {
++				Sample wa = _analysisWindow[i - windowShift];
++				Sample ws = _synthesisWindow[i];
++				size_t bi = i + output.pos - _blockSamples;
++				windowProduct[bi] += wa*ws*scaling;
++			}
++		} else if (norm == normSynthesis) {
++			for (size_t i = wMin; i < chunk1; ++i) {
++				Sample ws = _synthesisWindow[i];
++				size_t bi = output.pos + i;
++				windowProduct[bi] += ws*scaling;
++			}
++			for (size_t i = chunk1; i < wMax; ++i) {
++				Sample ws = _synthesisWindow[i];
++				size_t bi = i + output.pos - _blockSamples;
++				windowProduct[bi] += ws*scaling;
++			}
++		} else {
++			for (size_t i = wMin; i < chunk1; ++i) {
++				size_t bi = output.pos + i;
++				windowProduct[bi] = scaling;
++			}
++			for (size_t i = chunk1; i < wMax; ++i) {
++				size_t bi = i + output.pos - _blockSamples;
++				windowProduct[bi] = scaling;
++			}
++		}
++	}
++	
++	// Copied from DSP library `windows.h`
++	class Kaiser {
++		inline static double bessel0(double x) {
++			const double significanceLimit = 1e-4;
++			double result = 0;
++			double term = 1;
++			double m = 0;
++			while (term > significanceLimit) {
++				result += term;
++				++m;
++				term *= (x*x)/(4*m*m);
++			}
++
++			return result;
++		}
++		double beta;
++		double invB0;
++		
++		static double heuristicBandwidth(double bandwidth) {
++			return bandwidth + 8/((bandwidth + 3)*(bandwidth + 3)) + 0.25*std::max(3 - bandwidth, 0.0);
++		}
++	public:
++		Kaiser(double beta) : beta(beta), invB0(1/bessel0(beta)) {}
++
++		static Kaiser withBandwidth(double bandwidth, bool heuristicOptimal=false) {
++			return Kaiser(bandwidthToBeta(bandwidth, heuristicOptimal));
++		}
++		static double bandwidthToBeta(double bandwidth, bool heuristicOptimal=false) {
++			if (heuristicOptimal) { // Heuristic based on numerical search
++				bandwidth = heuristicBandwidth(bandwidth);
++			}
++			bandwidth = std::max(bandwidth, 2.0);
++			double alpha = std::sqrt(bandwidth*bandwidth*0.25 - 1);
++			return alpha*M_PI;
++		}
++		
++		template<typename Data>
++		void fill(Data &&data, size_t size, double warp, bool isForSynthesis) const {
++			double invSize = 1.0/size;
++			size_t offsetI = (size&1) ? 1 : (isForSynthesis ? 0 : 2);
++			for (size_t i = 0; i < size; ++i) {
++				double r = (2*i + offsetI)*invSize - 1;
++				r = (r + warp)/(1 + r*warp);
++				double arg = std::sqrt(1 - r*r);
++				data[i] = bessel0(beta*arg)*invB0;
++			}
++			if (warp) {
++				// Warp window vertically as well, to restore some width
++				for (size_t i = 0; i < size; ++i) {
++					data[i] *= std::sqrt((warp + 1)/(1 + warp*(2*data[i] - 1)));
++				}
++			}
++		}
++	};
++
++	class ApproximateConfinedGaussian {
++		double gaussianFactor;
++		
++		double gaussian(double x) const {
++			return std::exp(-x*x*gaussianFactor);
++		}
++	public:
++		static double bandwidthToSigma(double bandwidth) {
++			return 0.3/std::sqrt(bandwidth);
++		}
++		static ApproximateConfinedGaussian withBandwidth(double bandwidth) {
++			return ApproximateConfinedGaussian(bandwidthToSigma(bandwidth));
++		}
++
++		ApproximateConfinedGaussian(double sigma) : gaussianFactor(0.0625/(sigma*sigma)) {}
++	
++		/// Fills an arbitrary container
++		template<typename Data>
++		void fill(Data &&data, size_t size, double warp, bool isForSynthesis) const {
++			double invSize = 1.0/size;
++			double offsetScale = gaussian(1)/(gaussian(3) + gaussian(-1));
++			double norm = 1/(gaussian(0) - 2*offsetScale*(gaussian(2)));
++			size_t offsetI = (size&1) ? 1 : (isForSynthesis ? 0 : 2);
++			for (size_t i = 0; i < size; ++i) {
++				double r = (2*i + offsetI)*invSize - 1;
++				r = (r + warp)/(1 + r*warp);
++				data[i] = norm*(gaussian(r) - offsetScale*(gaussian(r - 2) + gaussian(r + 2)));
++			}
++			if (warp) {
++				// Warp window vertically as well, to restore some width
++				for (size_t i = 0; i < size; ++i) {
++					data[i] *= std::sqrt((warp + 1)/(1 + warp*(2*data[i] - 1)));
++				}
++			}
++		}
++	};
++
++	template<typename Data>
++	void forcePerfectReconstruction(Data &&data, size_t windowLength, size_t interval) {
++		for (size_t i = 0; i < interval; ++i) {
++			double sum2 = 0;
++			for (size_t index = i; index < windowLength; index += interval) {
++				sum2 += data[index]*data[index];
++			}
++			double factor = 1/std::sqrt(sum2);
++			for (size_t index = i; index < windowLength; index += interval) {
++				data[index] *= factor;
++			}
++		}
++	}
++};
++
++}} // namespace
++
++#endif // include guard
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-stretch/LICENSE.txt b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-stretch/LICENSE.txt
+new file mode 100644
+index 0000000..889031e
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-stretch/LICENSE.txt
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd.
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+\ No newline at end of file
+diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-stretch/signalsmith-stretch.h b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-stretch/signalsmith-stretch.h
+new file mode 100644
+index 0000000..d4e7266
+--- /dev/null
++++ b/node_modules/react-native-audio-api/common/cpp/audioapi/libs/signalsmith-stretch/signalsmith-stretch.h
+@@ -0,0 +1,1060 @@
++#ifndef SIGNALSMITH_STRETCH_H
++#define SIGNALSMITH_STRETCH_H
++
++#include "../signalsmith-linear/stft.h" // https://github.com/Signalsmith-Audio/linear
++
++#include <vector>
++#include <array>
++#include <algorithm>
++#include <functional>
++#include <random>
++#include <limits>
++#include <type_traits>
++
++namespace signalsmith { namespace stretch {
++
++namespace _impl {
++	template<bool conjugateSecond=false, typename V>
++	static std::complex<V> mul(const std::complex<V> &a, const std::complex<V> &b) {
++		return conjugateSecond ? std::complex<V>{
++			b.real()*a.real() + b.imag()*a.imag(),
++				b.real()*a.imag() - b.imag()*a.real()
++		} : std::complex<V>{
++			a.real()*b.real() - a.imag()*b.imag(),
++			a.real()*b.imag() + a.imag()*b.real()
++		};
++	}
++	template<typename V>
++	static V norm(const std::complex<V> &a) {
++		V r = a.real(), i = a.imag();
++		return r*r + i*i;
++	}
++}
++
++template<typename Sample=float, class RandomEngine=void>
++struct SignalsmithStretch {
++	static constexpr size_t version[3] = {1, 3, 2};
++
++	SignalsmithStretch() : randomEngine(std::random_device{}()) {}
++	SignalsmithStretch(long seed) : randomEngine(seed) {}
++		
++	// The difference between the internal position (centre of a block) and the input samples you're supplying
++	int inputLatency() const {
++		return int(stft.analysisLatency());
++	}
++	int outputLatency() const {
++		return int(stft.synthesisLatency() + _splitComputation*stft.defaultInterval());
++	}
++	
++	void reset() {
++		stft.reset(0.1);
++		stashedInput = stft.input;
++		stashedOutput = stft.output;
++		
++		prevInputOffset = -1;
++		_channelBands.assign(_channelBands.size(), Band());
++		silenceCounter = 0;
++		didSeek = false;
++		blockProcess = {};
++		freqEstimateWeighted = freqEstimateWeight = 0;
++	}
++
++	// Configures using a default preset
++	void presetDefault(int nChannels, Sample sampleRate, bool splitComputation=false) {
++		configure(nChannels, static_cast<int>(sampleRate*0.12), static_cast<int>(sampleRate*0.03), splitComputation);
++	}
++	void presetCheaper(int nChannels, Sample sampleRate, bool splitComputation=true) {
++		configure(nChannels, static_cast<int>(sampleRate*0.1), static_cast<int>(sampleRate*0.04), splitComputation);
++	}
++
++	// Manual setup
++	void configure(int nChannels, int blockSamples, int intervalSamples, bool splitComputation=false) {
++		_splitComputation = splitComputation;
++		channels = nChannels;
++		stft.configure(channels, channels, blockSamples, intervalSamples + 1);
++		stft.setInterval(intervalSamples, stft.kaiser);
++		stft.reset(Sample(0.1));
++		stashedInput = stft.input;
++		stashedOutput = stft.output;
++
++		bands = int(stft.bands());
++		_channelBands.assign(bands*channels, Band());
++		
++		peaks.reserve(bands/2);
++		energy.resize(bands);
++		smoothedEnergy.resize(bands);
++		outputMap.resize(bands);
++		channelPredictions.resize(channels*bands);
++
++		blockProcess = {};
++		formantMetric.resize(bands + 2);
++
++		tmpProcessBuffer.resize(blockSamples + intervalSamples);
++		tmpPreRollBuffer.resize(outputLatency()*channels);
++	}
++	// For querying the existing config
++	int blockSamples() const {
++		return int(stft.blockSamples());
++	}
++	int intervalSamples() const {
++		return int(stft.defaultInterval());
++	}
++	bool splitComputation() const {
++		return _splitComputation;
++	}
++
++	/// Frequency multiplier, and optional tonality limit (as multiple of sample-rate)
++	void setTransposeFactor(Sample multiplier, Sample tonalityLimit=0) {
++		freqMultiplier = multiplier;
++		if (tonalityLimit > 0) {
++			freqTonalityLimit = tonalityLimit/std::sqrt(multiplier); // compromise between input and output limits
++		} else {
++			freqTonalityLimit = 1;
++		}
++		customFreqMap = nullptr;
++	}
++	void setTransposeSemitones(Sample semitones, Sample tonalityLimit=0) {
++		setTransposeFactor(std::pow(2, semitones/12), tonalityLimit);
++	}
++	// Sets a custom frequency map - should be monotonically increasing
++	void setFreqMap(std::function<Sample(Sample)> inputToOutput) {
++		customFreqMap = inputToOutput;
++	}
++
++	void setFormantFactor(Sample multiplier, bool compensatePitch=false) {
++		formantMultiplier = multiplier;
++		invFormantMultiplier = 1/multiplier;
++		formantCompensation = compensatePitch;
++	}
++	void setFormantSemitones(Sample semitones, bool compensatePitch=false) {
++		setFormantFactor(std::pow(2, semitones/12), compensatePitch);
++	}
++	// Rough guesstimate of the fundamental frequency, used for formant analysis. 0 means attempting to detect the pitch
++	void setFormantBase(Sample baseFreq=0) {
++		formantBaseFreq = baseFreq;
++	}
++	
++	// Provide previous input ("pre-roll") to smoothly change the input location without interrupting the output.  This doesn't do any calculation, just copies intput to a buffer.
++	// You should ideally feed it `seekLength()` frames of input, unless it's directly after a `.reset()` (in which case `.outputSeek()` might be a better choice)
++	template<class Inputs>
++	void seek(Inputs &&inputs, int inputSamples, double playbackRate) {
++		tmpProcessBuffer.resize(0);
++		tmpProcessBuffer.resize(stft.blockSamples() + stft.defaultInterval());
++
++		int startIndex = std::max<int>(0, inputSamples - int(tmpProcessBuffer.size())); // start position in input
++		int padStart = int(tmpProcessBuffer.size() + startIndex) - inputSamples; // start position in tmpProcessBuffer
++
++		Sample totalEnergy = 0;
++		for (int c = 0; c < channels; ++c) {
++			auto &&inputChannel = inputs[c];
++			for (int i = startIndex; i < inputSamples; ++i) {
++				Sample s = inputChannel[i];
++				totalEnergy += s*s;
++				tmpProcessBuffer[i - startIndex + padStart] = s;
++			}
++			
++			stft.writeInput(c, tmpProcessBuffer.size(), tmpProcessBuffer.data());
++		}
++		stft.moveInput(tmpProcessBuffer.size());
++		if (totalEnergy >= noiseFloor) {
++			silenceCounter = 0;
++			silenceFirst = true;
++		}
++		didSeek = true;
++		seekTimeFactor = (playbackRate*stft.defaultInterval() > 1) ? 1/playbackRate : stft.defaultInterval();
++	}
++	int seekLength() const {
++		return int(stft.blockSamples() + stft.defaultInterval());
++	}
++	
++	// Moves the input position *and* pre-calculates some output, so that the next samples returned from `.process()` are aligned to the beginning of the sample.
++	// The time-stretch rate is inferred from `inputLength`, so use `.outputSeekLength()` to get a correct value for that.
++	template<class Inputs>
++	void outputSeek(Inputs &&inputs, int inputLength) {
++		// TODO: add fade-out parameter to avoid clicks, instead of doing a full reset
++		reset();
++		// Assume we've been handed enough surplus input to produce `outputLatency()` samples of pre-roll
++		int surplusInput = std::max<int>(inputLength - inputLatency(), 0);
++		Sample playbackRate = surplusInput/Sample(outputLatency());
++
++		// Move the input position to the start of the sound
++		int seekSamples = inputLength - surplusInput;
++		seek(inputs, seekSamples, playbackRate);
++		
++		tmpPreRollBuffer.resize(outputLatency()*channels);
++		struct BufferOutput {
++			Sample *samples;
++			int length;
++			
++			Sample * operator[](int c) {
++				return samples + c*length;
++			}
++		} preRollOutput{tmpPreRollBuffer.data(), outputLatency()};
++		
++		// Use the surplus input to produce pre-roll output
++		OffsetIO<Inputs> offsetInput{inputs, seekSamples};
++		process(offsetInput, surplusInput, preRollOutput, preRollOutput.length);
++		
++		// put the thing down, flip it and reverse it
++		for (auto &v : tmpPreRollBuffer) v = -v;
++		for (int c = 0; c < channels; ++c) {
++			std::reverse(preRollOutput[c], preRollOutput[c] + preRollOutput.length);
++			stft.addOutput(c, preRollOutput.length, preRollOutput[c]);
++		}
++	}
++	int outputSeekLength(Sample playbackRate) const {
++		return inputLatency() + playbackRate*outputLatency();
++	}
++
++	template<class Inputs, class Outputs>
++	void process(Inputs &&inputs, int inputSamples, Outputs &&outputs, int outputSamples) {
++#ifdef SIGNALSMITH_STRETCH_PROFILE_PROCESS_START
++		SIGNALSMITH_STRETCH_PROFILE_PROCESS_START(inputSamples, outputSamples);
++#endif
++		int prevCopiedInput = 0;
++		auto copyInput = [&](int toIndex){
++
++			int length = std::min<int>(int(stft.blockSamples() + stft.defaultInterval()), toIndex - prevCopiedInput);
++			tmpProcessBuffer.resize(length);
++			int offset = toIndex - length;
++			for (int c = 0; c < channels; ++c) {
++				auto &&inputBuffer = inputs[c];
++				for (int i = 0; i < length; ++i) {
++					tmpProcessBuffer[i] = inputBuffer[i + offset];
++				}
++				stft.writeInput(c, length, tmpProcessBuffer.data());
++			}
++			stft.moveInput(length);
++			prevCopiedInput = toIndex;
++		};
++
++		Sample totalEnergy = 0;
++		for (int c = 0; c < channels; ++c) {
++			auto &&inputChannel = inputs[c];
++			for (int i = 0; i < inputSamples; ++i) {
++				Sample s = inputChannel[i];
++				totalEnergy += s*s;
++			}
++		}
++
++		if (totalEnergy < noiseFloor) {
++			if (silenceCounter >= 2*stft.blockSamples()) {
++				if (silenceFirst) { // first block of silence processing
++					silenceFirst = false;
++					//stft.reset();
++					blockProcess = {};
++					for (auto &b : _channelBands) {
++						b.input = b.prevInput = b.output = 0;
++						b.inputEnergy = 0;
++					}
++				}
++			
++				if (inputSamples > 0) {
++					// copy from the input, wrapping around if needed
++					for (int outputIndex = 0; outputIndex < outputSamples; ++outputIndex) {
++						int inputIndex = outputIndex%inputSamples;
++						for (int c = 0; c < channels; ++c) {
++							outputs[c][outputIndex] = inputs[c][inputIndex];
++						}
++					}
++				} else {
++					for (int c = 0; c < channels; ++c) {
++						auto &&outputChannel = outputs[c];
++						for (int outputIndex = 0; outputIndex < outputSamples; ++outputIndex) {
++							outputChannel[outputIndex] = 0;
++						}
++					}
++				}
++
++				// Store input in history buffer
++				copyInput(inputSamples);
++				return;
++			} else {
++				silenceCounter += inputSamples;
++			}
++		} else {
++			silenceCounter = 0;
++			silenceFirst = true;
++		}
++		
++		for (int outputIndex = 0; outputIndex < outputSamples; ++outputIndex) {
++			bool newBlock = blockProcess.samplesSinceLast >= stft.defaultInterval();
++			if (newBlock) {
++				blockProcess.step = 0;
++				blockProcess.steps = 0; // how many processing steps this block will have
++				blockProcess.samplesSinceLast = 0;
++				
++				// Time to process a spectrum!  Where should it come from in the input?
++				int inputOffset = static_cast<int>(std::round(outputIndex*Sample(inputSamples)/outputSamples));
++				int inputInterval = inputOffset - prevInputOffset;
++				prevInputOffset = inputOffset;
++				
++				copyInput(inputOffset);
++				stashedInput = stft.input; // save the input state, since that's what we'll analyse later
++				if (_splitComputation) {
++					stashedOutput = stft.output; // save the current output, and read from it
++					stft.moveOutput(stft.defaultInterval()); // the actual input jumps forward in time by one interval, ready for the synthesis
++				}
++
++				blockProcess.newSpectrum = didSeek || (inputInterval > 0);
++				blockProcess.mappedFrequencies = customFreqMap || freqMultiplier != 1;
++				if (blockProcess.newSpectrum) {
++					// make sure the previous input is the correct distance in the past (give or take 1 sample)
++					blockProcess.reanalysePrev = didSeek || std::abs(inputInterval - int(stft.defaultInterval())) > 1;
++					if (blockProcess.reanalysePrev) blockProcess.steps += stft.analyseSteps() + 1;
++
++					// analyse a new input
++					blockProcess.steps += stft.analyseSteps() + 1;
++				}
++				
++				blockProcess.processFormants = formantMultiplier != 1 || (formantCompensation && blockProcess.mappedFrequencies);
++
++				blockProcess.timeFactor = didSeek ? seekTimeFactor : stft.defaultInterval()/static_cast<Sample>(std::max(1, inputInterval));
++				didSeek = false;
++
++				updateProcessSpectrumSteps();
++				blockProcess.steps += processSpectrumSteps;
++
++				blockProcess.steps += stft.synthesiseSteps() + 1;
++			}
++			
++			size_t processToStep = newBlock ? blockProcess.steps : 0;
++			if (_splitComputation) {
++				Sample processRatio = Sample(blockProcess.samplesSinceLast + 1)/stft.defaultInterval();
++				processToStep = std::min(blockProcess.steps, static_cast<size_t>((blockProcess.steps + 0.999f)*processRatio));
++			}
++			
++			while (blockProcess.step < processToStep) {
++				size_t step = blockProcess.step++;
++#ifdef SIGNALSMITH_STRETCH_PROFILE_PROCESS_STEP
++				SIGNALSMITH_STRETCH_PROFILE_PROCESS_STEP(step, blockProcess.steps);
++#endif
++				if (blockProcess.newSpectrum) {
++					if (blockProcess.reanalysePrev) {
++						// analyse past input
++						if (step < stft.analyseSteps()) {
++							stashedInput.swap(stft.input);
++							stft.analyseStep(step, stft.defaultInterval());
++							stashedInput.swap(stft.input);
++							continue;
++						}
++						step -= stft.analyseSteps();
++						if (step < 1) {
++							// Copy previous analysis to our band objects
++							for (int c = 0; c < channels; ++c) {
++								auto channelBands = bandsForChannel(c);
++								auto *spectrumBands = stft.spectrum(c);
++								for (int b = 0; b < bands; ++b) {
++									channelBands[b].prevInput = spectrumBands[b];
++								}
++							}
++							continue;
++						}
++						step -= 1;
++					}
++
++					// Analyse latest (stashed) input
++					if (step < stft.analyseSteps()) {
++						stashedInput.swap(stft.input);
++						stft.analyseStep(step);
++						stashedInput.swap(stft.input);
++						continue;
++					}
++					step -= stft.analyseSteps();
++					if (step < 1) {
++						// Copy analysed spectrum into our band objects
++						for (int c = 0; c < channels; ++c) {
++							auto channelBands = bandsForChannel(c);
++							auto *spectrumBands = stft.spectrum(c);
++							for (int b = 0; b < bands; ++b) {
++								channelBands[b].input = spectrumBands[b];
++							}
++						}
++						continue;
++					}
++					step -= 1;
++				}
++
++				if (step < processSpectrumSteps) {
++					processSpectrum(step);
++					continue;
++				}
++				step -= processSpectrumSteps;
++
++				if (step < 1) {
++					// Copy band objects into spectrum
++					for (int c = 0; c < channels; ++c) {
++						auto channelBands = bandsForChannel(c);
++						auto *spectrumBands = stft.spectrum(c);
++						for (int b = 0; b < bands; ++b) {
++							spectrumBands[b] = channelBands[b].output;
++						}
++					}
++					continue;
++				}
++				step -= 1;
++				
++				if (step < stft.synthesiseSteps()) {
++					stft.synthesiseStep(step);
++					continue;
++				}
++			}
++#ifdef SIGNALSMITH_STRETCH_PROFILE_PROCESS_ENDSTEP
++			SIGNALSMITH_STRETCH_PROFILE_PROCESS_ENDSTEP();
++#endif
++
++			++blockProcess.samplesSinceLast;
++			if (_splitComputation) stashedOutput.swap(stft.output);
++			for (int c = 0; c < channels; ++c) {
++				auto &&outputChannel = outputs[c];
++				Sample v = 0;
++				stft.readOutput(c, 1, &v);
++				outputChannel[outputIndex] = v;
++			}
++			stft.moveOutput(1);
++			if (_splitComputation) stashedOutput.swap(stft.output);
++		}
++		
++		copyInput(inputSamples);
++		prevInputOffset -= inputSamples;
++#ifdef SIGNALSMITH_STRETCH_PROFILE_PROCESS_END
++		SIGNALSMITH_STRETCH_PROFILE_PROCESS_END();
++#endif
++	}
++
++	// Read the remaining output, providing no further input.  If `outputSamples` is more than one interval, it will compute additional blocks assuming a zero-valued input
++	template<class Outputs>
++	void flush(Outputs &&outputs, int outputSamples, Sample playbackRate=0) {
++		struct Zeros {
++			struct Channel {
++				Sample operator[](int) {
++					return 0;
++				}
++			};
++			Channel operator[](int) {
++				return {};
++			}
++		} zeros;
++		// If we're asked for more than an interval of extra output, then zero-pad the input
++		int outputBlock = std::max<int>(0, outputSamples - stft.defaultInterval());
++		if (outputBlock > 0) process(zeros, outputBlock*playbackRate, outputs, outputBlock);
++
++		int tailSamples = outputSamples - outputBlock; // at most one interval
++		tmpProcessBuffer.resize(tailSamples);
++		stft.finishOutput(1);
++		for (int c = 0; c < channels; ++c) {
++			stft.readOutput(c, tailSamples, tmpProcessBuffer.data());
++			auto &&outputChannel = outputs[c];
++			for (int i = 0; i < tailSamples; ++i) {
++				outputChannel[outputBlock + i] = tmpProcessBuffer[i];
++			}
++			stft.readOutput(c, tailSamples, tailSamples, tmpProcessBuffer.data());
++			for (int i = 0; i < tailSamples; ++i) {
++				outputChannel[outputBlock + tailSamples - 1 - i] -= tmpProcessBuffer[i];
++			}
++		}
++		stft.reset(0.1f);
++		// Reset the phase-vocoder stuff, so the next block gets a fresh start
++		for (int c = 0; c < channels; ++c) {
++			auto channelBands = bandsForChannel(c);
++			for (int b = 0; b < bands; ++b) {
++				channelBands[b].prevInput = channelBands[b].output = 0;
++			}
++		}
++	}
++
++	// Process a complete audio buffer all in one go
++	template<class Inputs, class Outputs>
++	bool exact(Inputs &&inputs, int inputSamples, Outputs &&outputs, int outputSamples) {
++		Sample playbackRate = inputSamples/Sample(outputSamples);
++		auto seekLength = outputSeekLength(playbackRate);
++		if (inputSamples < seekLength) {
++			// to short for this - zero the output just to be polite
++			for (int c = 0; c < channels; ++c) {
++				auto &&channel = outputs[c];
++				for (int i = 0; i < outputSamples; ++i) {
++					channel[i] = 0;
++				}
++			}
++			return false;
++		}
++
++		outputSeek(inputs, seekLength);
++
++		int outputIndex = outputSamples - seekLength/playbackRate;
++		OffsetIO<Inputs> offsetInput{inputs, seekLength};
++		process(offsetInput, inputSamples - seekLength, outputs, outputIndex);
++		
++		OffsetIO<Outputs> offsetOutput{outputs, outputIndex};
++		flush(offsetOutput, outputSamples - outputIndex, playbackRate);
++		return true;
++	}
++
++private:
++	bool _splitComputation = false;
++	struct {
++		size_t samplesSinceLast = std::numeric_limits<size_t>::max();
++		size_t steps = 0;
++		size_t step = 0;
++		
++		bool newSpectrum = false;
++		bool reanalysePrev = false;
++		bool mappedFrequencies = false;
++		bool processFormants = false;
++		Sample timeFactor;
++	} blockProcess;
++
++	using Complex = std::complex<Sample>;
++	static constexpr Sample noiseFloor{Sample(1e-15)};
++	static constexpr Sample maxCleanStretch{2}; // time-stretch ratio before we start randomising phases
++	size_t silenceCounter = 0;
++	bool silenceFirst = true;
++
++	Sample freqMultiplier = 1, freqTonalityLimit = 0.5;
++	std::function<Sample(Sample)> customFreqMap = nullptr;
++	
++	bool formantCompensation = false; // compensate for pitch/freq change
++	Sample formantMultiplier = 1, invFormantMultiplier = 1;
++
++	using STFT = signalsmith::linear::DynamicSTFT<Sample, false, true>;
++	STFT stft;
++	typename STFT::Input stashedInput;
++	typename STFT::Output stashedOutput;
++	
++	std::vector<Sample> tmpProcessBuffer, tmpPreRollBuffer;
++
++	int channels = 0, bands = 0;
++	int prevInputOffset = -1;
++	bool didSeek = false;
++	Sample seekTimeFactor = 1;
++
++	Sample bandToFreq(Sample b) const {
++		return stft.binToFreq(b);
++	}
++	Sample freqToBand(Sample f) const {
++		return stft.freqToBin(f);
++	}
++	
++	struct Band {
++		Complex input, prevInput{0};
++		Complex output{0};
++		Sample inputEnergy;
++	};
++	std::vector<Band> _channelBands;
++	Band * bandsForChannel(int channel) {
++		return _channelBands.data() + channel*bands;
++	}
++	template<Complex Band::*member>
++	Complex getBand(int channel, int index) {
++		if (index < 0 || index >= bands) return 0;
++		return _channelBands[index + channel*bands].*member;
++	}
++	template<Complex Band::*member>
++	Complex getFractional(int channel, int lowIndex, Sample fractional) {
++		Complex low = getBand<member>(channel, lowIndex);
++		Complex high = getBand<member>(channel, lowIndex + 1);
++		return low + (high - low)*fractional;
++	}
++	template<Complex Band::*member>
++	Complex getFractional(int channel, Sample inputIndex) {
++		int lowIndex = static_cast<int>(std::floor(inputIndex));
++		Sample fracIndex = inputIndex - lowIndex;
++		return getFractional<member>(channel, lowIndex, fracIndex);
++	}
++	template<Sample Band::*member>
++	Sample getBand(int channel, int index) {
++		if (index < 0 || index >= bands) return 0;
++		return _channelBands[index + channel*bands].*member;
++	}
++	template<Sample Band::*member>
++	Sample getFractional(int channel, int lowIndex, Sample fractional) {
++		Sample low = getBand<member>(channel, lowIndex);
++		Sample high = getBand<member>(channel, lowIndex + 1);
++		return low + (high - low)*fractional;
++	}
++	template<Sample Band::*member>
++	Sample getFractional(int channel, Sample inputIndex) {
++		int lowIndex = std::floor(inputIndex);
++		Sample fracIndex = inputIndex - lowIndex;
++		return getFractional<member>(channel, lowIndex, fracIndex);
++	}
++
++	struct Peak {
++		Sample input, output;
++	};
++	std::vector<Peak> peaks;
++	std::vector<Sample> energy, smoothedEnergy;
++	struct PitchMapPoint {
++		Sample inputBin, freqGrad;
++	};
++	std::vector<PitchMapPoint> outputMap;
++	
++	struct Prediction {
++		Sample energy = 0;
++		Complex input;
++
++		Complex makeOutput(Complex phase) {
++			Sample phaseNorm = _impl::norm(phase);
++			if (phaseNorm <= noiseFloor) {
++				phase = input; // prediction is too weak, fall back to the input
++				phaseNorm = _impl::norm(input) + noiseFloor;
++			}
++			return phase*std::sqrt(energy/phaseNorm);
++		}
++	};
++	std::vector<Prediction> channelPredictions;
++	Prediction * predictionsForChannel(int c) {
++		return channelPredictions.data() + c*bands;
++	}
++
++	// If RandomEngine=void, use std::default_random_engine;
++	using RandomEngineImpl = typename std::conditional<
++		std::is_void<RandomEngine>::value,
++		std::default_random_engine,
++		RandomEngine
++	>::type;
++	RandomEngineImpl randomEngine;
++
++	size_t processSpectrumSteps = 0;
++	static constexpr size_t splitMainPrediction = 8; // it's just heavy, since we're blending up to 4 different phase predictions
++	void updateProcessSpectrumSteps() {
++		processSpectrumSteps = 0;
++		if (blockProcess.newSpectrum) processSpectrumSteps += channels;
++		if (blockProcess.mappedFrequencies) {
++			processSpectrumSteps += smoothEnergySteps;
++			processSpectrumSteps += 1; // findPeaks
++		}
++		processSpectrumSteps += 1; // updating the output map
++		processSpectrumSteps += channels; // preliminary phase-vocoder prediction
++		processSpectrumSteps += splitMainPrediction;
++		if (blockProcess.newSpectrum) processSpectrumSteps += 1; // .input -> .prevInput
++		if (blockProcess.processFormants) processSpectrumSteps += 3;
++	}
++	void processSpectrum(size_t step) {
++		Sample timeFactor = blockProcess.timeFactor;
++		
++		Sample smoothingBins = Sample(stft.fftSamples())/stft.defaultInterval();
++		int longVerticalStep = static_cast<int>(std::round(smoothingBins));
++		timeFactor = std::max<Sample>(timeFactor, 1/maxCleanStretch);
++		bool randomTimeFactor = (timeFactor > maxCleanStretch);
++		std::uniform_real_distribution<Sample> timeFactorDist(maxCleanStretch*2*randomTimeFactor - timeFactor, timeFactor);
++
++		if (blockProcess.newSpectrum) {
++			if (step < size_t(channels)) {
++				int channel = int(step);
++				auto bins = bandsForChannel(channel);
++
++				Complex rot = std::polar(Sample(1), bandToFreq(0)*stft.defaultInterval()*Sample(2*M_PI));
++				Sample freqStep = bandToFreq(1) - bandToFreq(0);
++				Complex rotStep = std::polar(Sample(1), freqStep*stft.defaultInterval()*Sample(2*M_PI));
++				 
++				for (int b = 0; b < bands; ++b) {
++					auto &bin = bins[b];
++					bin.output = _impl::mul(bin.output, rot);
++					bin.prevInput = _impl::mul(bin.prevInput, rot);
++					rot = _impl::mul(rot, rotStep);
++				}
++				return;
++			}
++			step -= channels;
++		}
++		if (blockProcess.mappedFrequencies) {
++			if (step < smoothEnergySteps) {
++				smoothEnergy(step, smoothingBins);
++				return;
++			}
++			step -= smoothEnergySteps;
++			if (step-- == 0) {
++				findPeaks();
++				return;
++			}
++		}
++		if (step-- == 0) {
++			if (blockProcess.mappedFrequencies) {
++				updateOutputMap();
++			} else { // we're not pitch-shifting, so no need to find peaks etc.
++				for (int c = 0; c < channels; ++c) {
++					Band *bins = bandsForChannel(c);
++					for (int b = 0; b < bands; ++b) {
++						bins[b].inputEnergy = _impl::norm(bins[b].input);
++					}
++				}
++
++				for (int b = 0; b < bands; ++b) {
++					outputMap[b] = {Sample(b), 1};
++				}
++			}
++			return;
++		}
++		if (blockProcess.processFormants) {
++			if (step < 3) {
++				updateFormants(step);
++				return;
++			}
++			step -= 3;
++		}
++		// Preliminary output prediction from phase-vocoder
++		if (step < size_t(channels)) {
++			int c = int(step);
++			Band *bins = bandsForChannel(c);
++			auto *predictions = predictionsForChannel(c);
++			for (int b = 0; b < bands; ++b) {
++				auto mapPoint = outputMap[b];
++				int lowIndex = static_cast<int>(std::floor(mapPoint.inputBin));
++				Sample fracIndex = mapPoint.inputBin - lowIndex;
++
++				Prediction &prediction = predictions[b];
++				Sample prevEnergy = prediction.energy;
++				prediction.energy = getFractional<&Band::inputEnergy>(c, lowIndex, fracIndex);
++				prediction.energy *= std::max<Sample>(0, mapPoint.freqGrad); // scale the energy according to local stretch factor
++				prediction.input = getFractional<&Band::input>(c, lowIndex, fracIndex);
++
++				auto &outputBin = bins[b];
++				Complex prevInput = getFractional<&Band::prevInput>(c, lowIndex, fracIndex);
++				Complex freqTwist = _impl::mul<true>(prediction.input, prevInput);
++				Complex phase = _impl::mul(outputBin.output, freqTwist);
++				outputBin.output = phase/(std::max(prevEnergy, prediction.energy) + noiseFloor);
++			}
++			return;
++		}
++		step -= channels;
++
++		if (step < splitMainPrediction) {
++			// Re-predict using phase differences between frequencies
++			size_t chunk = step;
++			int startB = int(bands*chunk/splitMainPrediction);
++			int endB = int(bands*(chunk + 1)/splitMainPrediction);
++			for (int b = startB; b < endB; ++b) {
++				// Find maximum-energy channel and calculate that
++				int maxChannel = 0;
++				Sample maxEnergy = predictionsForChannel(0)[b].energy;
++				for (int c = 1; c < channels; ++c) {
++					Sample e = predictionsForChannel(c)[b].energy;
++					if (e > maxEnergy) {
++						maxChannel = c;
++						maxEnergy = e;
++					}
++				}
++
++				auto *predictions = predictionsForChannel(maxChannel);
++				auto &prediction = predictions[b];
++				auto *bins = bandsForChannel(maxChannel);
++				auto &outputBin = bins[b];
++
++				Complex phase = 0;
++				auto mapPoint = outputMap[b];
++
++				// Upwards vertical steps
++				if (b > 0) {
++					Sample binTimeFactor = randomTimeFactor ? timeFactorDist(randomEngine) : timeFactor;
++					Complex downInput = getFractional<&Band::input>(maxChannel, mapPoint.inputBin - binTimeFactor);
++					Complex shortVerticalTwist = _impl::mul<true>(prediction.input, downInput);
++
++					auto &downBin = bins[b - 1];
++					phase += _impl::mul(downBin.output, shortVerticalTwist);
++					
++					if (b >= longVerticalStep) {
++						Complex longDownInput = getFractional<&Band::input>(maxChannel, mapPoint.inputBin - longVerticalStep*binTimeFactor);
++						Complex longVerticalTwist = _impl::mul<true>(prediction.input, longDownInput);
++
++						auto &longDownBin = bins[b - longVerticalStep];
++						phase += _impl::mul(longDownBin.output, longVerticalTwist);
++					}
++				}
++				// Downwards vertical steps
++				if (b < bands - 1) {
++					auto &upPrediction = predictions[b + 1];
++					auto &upMapPoint = outputMap[b + 1];
++
++					Sample binTimeFactor = randomTimeFactor ? timeFactorDist(randomEngine) : timeFactor;
++					Complex downInput = getFractional<&Band::input>(maxChannel, upMapPoint.inputBin - binTimeFactor);
++					Complex shortVerticalTwist = _impl::mul<true>(upPrediction.input, downInput);
++
++					auto &upBin = bins[b + 1];
++					phase += _impl::mul<true>(upBin.output, shortVerticalTwist);
++					
++					if (b < bands - longVerticalStep) {
++						auto &longUpPrediction = predictions[b + longVerticalStep];
++						auto &longUpMapPoint = outputMap[b + longVerticalStep];
++
++						Complex longDownInput = getFractional<&Band::input>(maxChannel, longUpMapPoint.inputBin - longVerticalStep*binTimeFactor);
++						Complex longVerticalTwist = _impl::mul<true>(longUpPrediction.input, longDownInput);
++
++						auto &longUpBin = bins[b + longVerticalStep];
++						phase += _impl::mul<true>(longUpBin.output, longVerticalTwist);
++					}
++				}
++
++				outputBin.output = prediction.makeOutput(phase);
++				
++				// All other bins are locked in phase
++				for (int c = 0; c < channels; ++c) {
++					if (c != maxChannel) {
++						auto &channelBin = bandsForChannel(c)[b];
++						auto &channelPrediction = predictionsForChannel(c)[b];
++						
++						Complex channelTwist = _impl::mul<true>(channelPrediction.input, prediction.input);
++						Complex channelPhase = _impl::mul(outputBin.output, channelTwist);
++						channelBin.output = channelPrediction.makeOutput(channelPhase);
++					}
++				}
++			}
++			return;
++		}
++		step -= splitMainPrediction;
++
++		if (blockProcess.newSpectrum) {
++			if (step-- == 0) {
++				for (auto &bin : _channelBands) {
++					bin.prevInput = bin.input;
++				}
++			}
++		}
++	}
++	
++	// Produces smoothed energy across all channels
++	static constexpr size_t smoothEnergySteps = 3;
++	Sample smoothEnergyState = 0;
++	void smoothEnergy(size_t step, Sample smoothingBins) {
++		Sample smoothingSlew = 1/(1 + smoothingBins*Sample(0.5));
++		if (step-- == 0) {
++			for (auto &e : energy) e = 0;
++			for (int c = 0; c < channels; ++c) {
++				Band *bins = bandsForChannel(c);
++				for (int b = 0; b < bands; ++b) {
++					Sample e = _impl::norm(bins[b].input);
++					bins[b].inputEnergy = e; // Used for interpolating prediction energy
++					energy[b] += e;
++				}
++			}
++			for (int b = 0; b < bands; ++b) {
++				smoothedEnergy[b] = energy[b];
++			}
++			smoothEnergyState = 0;
++			return;
++		}
++
++		// The two other steps are repeated smoothing passes, down and up
++		Sample e = smoothEnergyState;
++		for (int b = bands - 1; b >= 0; --b) {
++			e += (smoothedEnergy[b] - e)*smoothingSlew;
++			smoothedEnergy[b] = e;
++		}
++		for (int b = 0; b < bands; ++b) {
++			e += (smoothedEnergy[b] - e)*smoothingSlew;
++			smoothedEnergy[b] = e;
++		}
++		smoothEnergyState = e;
++	}
++	
++	Sample mapFreq(Sample freq) const {
++		if (customFreqMap) return customFreqMap(freq);
++		if (freq > freqTonalityLimit) {
++			return freq + (freqMultiplier - 1)*freqTonalityLimit;
++		}
++		return freq*freqMultiplier;
++	}
++	
++	// Identifies spectral peaks using energy across all channels
++	void findPeaks() {
++		peaks.resize(0);
++		
++		int start = 0;
++		while (start < bands) {
++			if (energy[start] > smoothedEnergy[start]) {
++				int end = start;
++				Sample bandSum = 0, energySum = 0;
++				while (end < bands && energy[end] > smoothedEnergy[end]) {
++					bandSum += end*energy[end];
++					energySum += energy[end];
++					++end;
++				}
++				Sample avgBand = bandSum/energySum;
++				Sample avgFreq = bandToFreq(avgBand);
++				peaks.emplace_back(Peak{avgBand, freqToBand(mapFreq(avgFreq))});
++
++				start = end;
++			}
++			++start;
++		}
++	}
++	
++	void updateOutputMap() {
++		if (peaks.empty()) {
++			for (int b = 0; b < bands; ++b) {
++				outputMap[b] = {Sample(b), 1};
++			}
++			return;
++		}
++		Sample bottomOffset = peaks[0].input - peaks[0].output;
++		for (int b = 0; b < std::min(bands, static_cast<int>(std::ceil(peaks[0].output))); ++b) {
++			outputMap[b] = {b + bottomOffset, 1};
++		}
++		// Interpolate between points
++		for (size_t p = 1; p < peaks.size(); ++p) {
++			const Peak &prev = peaks[p - 1], &next = peaks[p];
++			Sample rangeScale = 1/(next.output - prev.output);
++			Sample outOffset = prev.input - prev.output;
++			Sample outScale = next.input - next.output - prev.input + prev.output;
++			Sample gradScale = outScale*rangeScale;
++			int startBin = std::max(0, static_cast<int>(std::ceil(prev.output)));
++			int endBin = std::min(bands, static_cast<int>(std::ceil(next.output)));
++			for (int b = startBin; b < endBin; ++b) {
++				Sample r = (b - prev.output)*rangeScale;
++				Sample h = r*r*(3 - 2*r);
++				Sample outB = b + outOffset + h*outScale;
++				
++				Sample gradH = 6*r*(1 - r);
++				Sample gradB = 1 + gradH*gradScale;
++				
++				outputMap[b] = {outB, gradB};
++			}
++		}
++		Sample topOffset = peaks.back().input - peaks.back().output;
++		for (int b = std::max(0, static_cast<int>(peaks.back().output)); b < bands; ++b) {
++			outputMap[b] = {b + topOffset, 1};
++		}
++	}
++
++	// If we mapped formants the same way as mapFreq(), this would be the inverse
++	Sample invMapFormant(Sample freq) const {
++		if (freq*invFormantMultiplier > freqTonalityLimit) {
++			return freq + (1 - formantMultiplier)*freqTonalityLimit;
++		}
++		return freq*invFormantMultiplier;
++	}
++
++	Sample freqEstimateWeighted = 0;
++	Sample freqEstimateWeight = 0;
++	Sample estimateFrequency() {
++		// 3 highest peaks in the input
++		std::array<int, 3> peakIndices{0, 0, 0};
++		for (int b = 1; b < bands - 1; ++b) {
++			Sample e = formantMetric[b];
++			// local maxima only
++			if (e < formantMetric[b - 1] || e <= formantMetric[b + 1]) continue;
++			
++			if (e > formantMetric[peakIndices[0]]) {
++				if (e > formantMetric[peakIndices[1]]) {
++					if (e > formantMetric[peakIndices[2]]) {
++						peakIndices = {peakIndices[1], peakIndices[2], b};
++					} else {
++						peakIndices = {peakIndices[1], b, peakIndices[2]};
++					}
++				} else {
++					peakIndices[0] = b;
++				}
++			}
++		}
++		
++		// VERY rough pitch estimation
++		int peakEstimate = peakIndices[2];
++		if (formantMetric[peakIndices[1]] > formantMetric[peakIndices[2]]*0.1) {
++			int diff = std::abs(peakEstimate - peakIndices[1]);
++			if (diff > peakEstimate/8 && diff < peakEstimate*7/8) peakEstimate = peakEstimate%diff;
++			if (formantMetric[peakIndices[0]] > formantMetric[peakIndices[2]]*0.01) {
++				diff = std::abs(peakEstimate - peakIndices[0]);
++				if (diff > peakEstimate/8 && diff < peakEstimate*7/8) peakEstimate = peakEstimate%diff;
++			}
++		}
++		Sample weight = formantMetric[peakIndices[2]];
++		// Smooth it out a bit
++		freqEstimateWeighted += (peakEstimate*weight - freqEstimateWeighted)*Sample(0.25);
++		freqEstimateWeight += (weight - freqEstimateWeight)*Sample(0.25);
++		
++		return freqEstimateWeighted/(freqEstimateWeight + Sample(1e-30));
++	}
++	
++	Sample freqEstimate;
++	
++	std::vector<Sample> formantMetric;
++	Sample formantBaseFreq = 0;
++	void updateFormants(size_t step) {
++		if (step-- == 0) {
++			for (auto &e : formantMetric) e = 0;
++			for (int c = 0; c < channels; ++c) {
++				Band *bins = bandsForChannel(c);
++				for (int b = 0; b < bands; ++b) {
++					formantMetric[b] += bins[b].inputEnergy;
++				}
++			}
++
++			freqEstimate = freqToBand(formantBaseFreq);
++			if (formantBaseFreq <= 0) freqEstimate = estimateFrequency();
++		} else if (step-- == 0) {
++			Sample decay = 1 - 1/(freqEstimate*Sample(0.5) + 1);
++			Sample e = 0;
++			for (size_t repeat = 0; repeat < 2; ++repeat) {
++				for (int b = bands - 1; b >= 0; --b) {
++					e = std::max(formantMetric[b], e*decay);
++					formantMetric[b] = e;
++				}
++				for (int b = 0; b < bands; ++b) {
++					e = std::max(formantMetric[b], e*decay);
++					formantMetric[b] = e;
++				}
++			}
++			decay = 1/decay;
++			for (size_t repeat = 0; repeat < 2; ++repeat) {
++				for (int b = bands - 1; b >= 0; --b) {
++					e = std::min(formantMetric[b], e*decay);
++					formantMetric[b] = e;
++				}
++				for (int b = 0; b < bands; ++b) {
++					e = std::min(formantMetric[b], e*decay);
++					formantMetric[b] = e;
++				}
++			}
++		} else {
++			auto getFormant = [&](Sample band) -> Sample {
++				if (band < 0) return 0;
++				band = std::min(band, static_cast<Sample>(bands));
++				int floorBand = std::floor(band);
++				Sample fracBand = band - floorBand;
++				Sample low = formantMetric[floorBand], high = formantMetric[floorBand + 1];
++				return low + (high - low)*fracBand;
++			};
++
++			for (int b = 0; b < bands; ++b) {
++				Sample inputF = bandToFreq(static_cast<Sample>(b));
++				Sample outputF = formantCompensation ? mapFreq(inputF) : inputF;
++				outputF = invMapFormant(outputF);
++
++				Sample inputE = formantMetric[b];
++				Sample targetE = getFormant(freqToBand(outputF));
++
++				Sample formantRatio = targetE/(inputE + Sample(1e-30));
++				Sample energyRatio = formantRatio;
++
++				for (int c = 0; c < channels; ++c) {
++					Band *bins = bandsForChannel(c);
++					// This is what's used to decide the output energy, so this affects the output
++					bins[b].inputEnergy *= energyRatio;
++				}
++			}
++		}
++	}
++
++	// Proxy class to avoid copying/allocating anything
++	template<class Io>
++	struct OffsetIO {
++		Io &io;
++		int offset;
++
++		struct Channel {
++			Io &io;
++			int channel;
++			int offset;
++			
++			auto operator[](int i) -> decltype(io[0][0]) {
++				return io[channel][i + offset];
++			}
++		};
++		Channel operator[](int c) {
++			return {io, c, offset};
++		}
++	};
++};
++
++}} // namespace
++#endif // include guard
 diff --git a/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h b/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h
 index d8cc850..b812e19 100644
 --- a/node_modules/react-native-audio-api/common/cpp/audioapi/types/NodeOptions.h

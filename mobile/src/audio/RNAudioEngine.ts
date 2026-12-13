@@ -4,9 +4,10 @@ import {
   blendFilters,
   levelCurves,
   plainCurves,
-  FILTER_OUT_LEVEL,
+  syncNudge,
+  SYNC_SMOOTH,
+  TEMPO_TICK_MS,
   outgoingRate,
-  stretchLead,
   syncedPosition,
   TAIL_REVERB_MIX,
   wallTime,
@@ -49,18 +50,7 @@ const TAIL_REVERB_HIGHPASS_HZ = 300;
 /** The reverb of a gone track rings on this long, then fades (time constant): the room alone rings for 4 s. */
 const TAIL_RING_SEC = 0.6;
 const TAIL_FADE_TAU_SEC = 0.9;
-/** How often the decks' tempos follow the plan during a blend. */
-const TEMPO_TICK_MS = 40;
-/**
- * Keeping the beats together: the follower's rate is off by `error / SYNC_TAU_SEC`,
- * at most SYNC_MAX (inaudible under the other track); the error is smoothed
- * (positions move in steps of an audio buffer) and left alone below SYNC_DEADBAND_SEC.
- * One over SYNC_LOST_SEC isn't drift (a seek that hasn't landed).
- */
-const SYNC_TAU_SEC = 1.5;
-const SYNC_MAX = 0.02;
-const SYNC_SMOOTH = 0.2;
-const SYNC_DEADBAND_SEC = 0.004;
+/** Beats further apart than this aren't drift but a seek that hasn't landed: no correction. */
 const SYNC_LOST_SEC = 0.4;
 
 const playerLog = (line: string) => {
@@ -196,7 +186,7 @@ export class RNAudioEngine implements AudioEngine {
   }
 
   /**
-   * The speed setting on a deck. At 1 decks keep the pitch (WSOLA, needed for
+   * The speed setting on a deck. At 1 decks keep the pitch (time-stretch, needed for
    * AutoMix's tempo changes; passthrough at exactly 1), at other speeds they
    * resample like the web. `stretch`: AutoMix's tempo factor (setting at 1 only).
    */
@@ -734,18 +724,16 @@ export class RNAudioEngine implements AudioEngine {
     if (cur.playbackRate !== 1) cur.setRate(1, true);
     next.setRate(mix.rate, true);
     next.seek(mix.inFrom);
-    const fx = blendFilters(mix.fadeIn, mix.fadeOut, mix.beatmatch, length, swap, mix.clash);
+    const fx = blendFilters(mix.fadeIn, mix.fadeOut, length, swap, mix.clash);
     const plain =
-      mix.fadeOut === 'cut' ? 'cut' : mix.fadeOut === 'overlapLow' || mix.fadeOut === 'overlapHigh' ? 'overlap' : null;
+      mix.fadeOut === 'cut' || mix.fadeOut === 'quick' ? mix.fadeOut : mix.fadeOut === 'overlapLow' || mix.fadeOut === 'overlapHigh' ? 'overlap' : null;
     const curves = plain ? plainCurves(plain, length, swap) : blendCurves(
       length,
       swap,
       16,
       mix.inLevel,
-      mix.beatmatch ? 1 : FILTER_OUT_LEVEL,
       wall(Math.min(mix.bassAt, mix.swapAt)),
       mix.tailLevel,
-      mix.preroll > 0 ? mix.inDelay + mix.preroll : 0,
     );
     // A cut isn't levelled: B hits at full, A's ring is already quiet.
     const { incoming, outgoing } = plain === 'cut' ? curves : levelCurves(curves, fx, {
@@ -813,13 +801,12 @@ export class RNAudioEngine implements AudioEngine {
       // Reverb: A goes into it (before its fader) over the last bar it's
       // heard, then what's in it rings on over B and fades.
       if (mix.reverbLevel > 0 && this.wireTail(when + length)) {
-        const full = mix.beatmatch ? length : swap;
-        const t0 = when + Math.min(wall(mix.reverbFrom), full - 0.1);
+        const t0 = when + Math.min(wall(mix.reverbFrom), length - 0.1);
         const send = cur.tailSend.gain;
         send.cancelScheduledValues(0);
         send.setValueAtTime(0, c1);
         send.setValueAtTime(0, t0);
-        send.linearRampToValueAtTime(mix.reverbLevel, t0 + (when + full - t0) * 0.6);
+        send.linearRampToValueAtTime(mix.reverbLevel, t0 + (when + length - t0) * 0.6);
         send.setValueAtTime(mix.reverbLevel, when + length);
         send.linearRampToValueAtTime(0, when + length + 0.05);
         const wet = this.tailWet.gain;
@@ -835,8 +822,7 @@ export class RNAudioEngine implements AudioEngine {
       this.applyRate(next);
       return null;
     }
-    // Stretched, the next deck's sound trails its position: start it that much earlier.
-    next.play(when + mix.inDelay - stretchLead(mix.rate, swap));
+    next.play(when);
     this.driveTempo(next, cur, when, swap, mix);
     this.armed = { source, when, mix, endsAt: when + length };
     playerLog(
@@ -888,7 +874,8 @@ export class RNAudioEngine implements AudioEngine {
     const set = (deck: Deck, rate: number) => {
       if (Math.abs(deck.playbackRate - rate) > 1e-5) deck.setRate(rate, true);
     };
-    let nudge = 0;
+    let nudge = { total: 0, incoming: 0 };
+    let lastT = 0;
     let measured = 0;
     this.tempo = setInterval(() => {
       if (incoming.state === 'empty' || incoming.state === 'error') {
@@ -911,17 +898,18 @@ export class RNAudioEngine implements AudioEngine {
         const error = syncedPosition(mix.sync, outgoing.position) - incoming.position;
         if (Math.abs(error) < SYNC_LOST_SEC) {
           this.syncError = measured++ ? this.syncError + (error - this.syncError) * SYNC_SMOOTH : error;
-          const wanted = Math.abs(this.syncError) < SYNC_DEADBAND_SEC ? 0 : this.syncError / SYNC_TAU_SEC;
-          nudge = Math.max(-SYNC_MAX, Math.min(SYNC_MAX, wanted));
         }
       }
+      // A late tick may not turn the slide into a step.
+      nudge = syncNudge(nudge, measured ? this.syncError : 0, dropped, Math.min(t - lastT, (2 * TEMPO_TICK_MS) / 1000));
+      lastT = t;
       const rate = outgoingRate(mix, t);
       if (dropped) {
-        set(incoming, mix.meetRate);
-        set(outgoing, rate * (1 - nudge));
+        set(incoming, mix.meetRate * (1 + nudge.incoming));
+        set(outgoing, rate * (1 - (nudge.total - nudge.incoming)));
       } else {
         set(outgoing, rate);
-        set(incoming, rate * mix.rate * (1 + nudge));
+        set(incoming, rate * mix.rate * (1 + nudge.incoming));
       }
     }, TEMPO_TICK_MS);
   }

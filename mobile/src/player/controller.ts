@@ -866,7 +866,7 @@ export function startPlayerController(): () => void {
         `automix ${song._id} → ${next._id}: exit ${plan.exitAt.toFixed(2)}s, ${plan.bars} bars ` +
           `(${plan.key}, out ${plan.fadeOut} / in ${plan.fadeIn}, bass ${plan.bassSwap}, ${plan.dropKind}), next from ${plan.inFrom.toFixed(2)}s, drop ${plan.dropAt.toFixed(2)}s, ` +
           `tempo A ×${plan.outRate.toFixed(4)} B ×${plan.rate.toFixed(4)}` +
-          (plan.beatmatch ? '' : ` — filter blend, no beatmatch (${plan.why})`),
+          (plan.beatmatch ? '' : ` — no beatmatch (${plan.why ?? 'cut'})`),
       );
       applyDuration();
     });
@@ -924,8 +924,6 @@ export function startPlayerController(): () => void {
         ? engine.armAutoMix(mix.source, {
             exitAt: mix.plan.exitAt,
             inFrom: mix.plan.inFrom,
-            inDelay: mix.plan.inDelay,
-            preroll: mix.plan.preroll,
             inLevel: mix.plan.inLevel,
             rate: mix.plan.rate,
             tailRate: mix.plan.tailRate,

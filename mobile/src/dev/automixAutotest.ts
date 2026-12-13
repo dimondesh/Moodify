@@ -11,7 +11,7 @@
  * point, the downbeats meeting (positions of both decks, which follow what is
  * heard), both tempos meeting on the drop, the basses, filters and the
  * reverb moving, gaps in the output, a pause during the blend. The sound itself is for the ear. "automix=up": a pair
- * where the next track is sped up (the stretch lag compensation).
+ * where the next track is sped up.
  *
  * Listening (no checks): "<id>|/|automixdemo" plays the same pair from 10 s
  * before the exit point; "<id>|/|automixdemo=<songA>+<songB>" a chosen pair.
@@ -19,7 +19,7 @@
 import { fetchSongById } from '@moodify/shared/api/music';
 import type { Song } from '@moodify/shared/types';
 import { getAudioEngine } from '@/audio/RNAudioEngine';
-import { pairSeed, planAutoMix, syncedPosition, wallTime, type AutoMixPlan } from '@/player/automix';
+import { pairSeed, planAutoMix, SYNC_MAX, syncedPosition, wallTime, type AutoMixPlan } from '@/player/automix';
 import { getSongMix } from '@/player/mixCache';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -198,10 +198,10 @@ export async function runAutoMixAutotest(runId: string, speedUp = false) {
       JSON.stringify([b1.incoming, b1.outgoing].map((d) => d && [d.mid, d.high, d.highpass, d.lowpass])), { b0, b1, out: plan.fadeOut, in: plan.fadeIn });
     if (plan.rampFrom < plan.swapAt) report('a-bass-out', (b1.outgoing?.bass ?? 0) > 100, b1.outgoing);
 
-    // 7. The drop: B open, both at the tempo they meet at, A without its bass, still heard.
+    // 7. The drop: B open, both at the tempo they meet at (B's beat correction still sliding off), A without its bass, still heard.
     await waitFor(() => engine.clock > swapAt + 0.25, 5000, 20);
     const d1 = engine.debugBlend();
-    report('after-swap', d1.incoming.bass < 20 && d1.incoming.gain > 0.7 && Math.abs(d1.incoming.rate - plan.meetRate) < 1e-4 && d1.outgoing !== null &&
+    report('after-swap', d1.incoming.bass < 20 && d1.incoming.gain > 0.7 && Math.abs(d1.incoming.rate / plan.meetRate - 1) <= SYNC_MAX + 1e-4 && d1.outgoing !== null &&
       d1.outgoing.bass > 100 && d1.outgoing.gain > 0.4 && Math.abs(d1.outgoing.rate - plan.tailRate) < 0.025, { ...d1, tailRate: plan.tailRate });
     report('swap-gaps', gapsNow().gaps.length === 0, gapsNow());
 

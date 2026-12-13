@@ -62,7 +62,7 @@ export default function AutoMixScreen() {
       {plan ? (
         <Text testID="automix-plan" style={styles.plan}>
           {plan.kind === 'automix'
-            ? (plan.beatmatch ? '' : `filter blend, no tempo match (${plan.why}): `) +
+            ? (plan.beatmatch ? '' : `no tempo match (${plan.why ?? 'cut'}): `) +
               `exit ${plan.exitAt.toFixed(1)}s → ${plan.endAt.toFixed(1)}s, ${plan.bars} bars (${plan.key}, out ${plan.fadeOut} / in ${plan.fadeIn}), ` +
               `B from ${plan.inFrom.toFixed(1)}s, drop ${plan.dropAt.toFixed(1)}s (A +${plan.swapAt.toFixed(1)}s), B ×${plan.rate.toFixed(3)} → ×${plan.meetRate.toFixed(3)}, A 1 → ×${plan.tailRate.toFixed(3)}`
             : `no AutoMix: ${plan.reason} (crossfade setting instead)`}
