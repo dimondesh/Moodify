@@ -2,6 +2,7 @@
 import mongoose from "mongoose";
 import { imagesField } from "./schemas/imageVariants.schema.js";
 import { SongMix } from "./songMix.model.js";
+import { SongFeatures } from "./songFeatures.model.js";
 
 const songSchema = new mongoose.Schema(
   {
@@ -134,17 +135,20 @@ songSchema.index({ moods: 1 });
 songSchema.index({ title: "text" });
 songSchema.index({ createdAt: -1 });
 
-// Deleting songs drops their AutoMix analysis (best effort: never blocks the delete).
-async function dropSongMix() {
+// Deleting songs drops their AutoMix analysis and audio features v2
+// (best effort: never blocks the delete).
+async function dropSongAnalysis() {
   try {
     const ids = await this.model.find(this.getFilter()).distinct("_id");
-    if (ids.length) await SongMix.deleteMany({ song: { $in: ids } });
+    if (!ids.length) return;
+    await SongMix.deleteMany({ song: { $in: ids } });
+    await SongFeatures.deleteMany({ song: { $in: ids } });
   } catch (err) {
-    console.warn("[SongMix] cleanup failed:", err.message);
+    console.warn("[SongAnalysis] cleanup failed:", err.message);
   }
 }
-songSchema.pre("deleteMany", dropSongMix);
-songSchema.pre("findOneAndDelete", dropSongMix);
+songSchema.pre("deleteMany", dropSongAnalysis);
+songSchema.pre("findOneAndDelete", dropSongAnalysis);
 
 export const Song = mongoose.model("Song", songSchema);
 

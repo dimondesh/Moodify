@@ -166,6 +166,11 @@ const rootByTree = accuracy(
   labelled.map((g) => ({ expected: g.root, predicted: songById.get(g.id).treeNodes.at(-1) ?? null })),
 );
 
+// --- audio v2: written by embedding/train_heads.py, on songs whose artists it did not see ---
+
+const V2_FILE = new URL("phase2/heads-eval.json", DIR);
+const audioV2 = fs.existsSync(V2_FILE) ? JSON.parse(fs.readFileSync(V2_FILE, "utf8")) : null;
+
 // --- mixes ---
 
 const roots = referenceRoots(songs, goldenRoots);
@@ -316,7 +321,16 @@ ${table(
 ${styleTable}
 
 Язык: старые теги его не хранят, baseline нет.
+${audioV2 ? `
+## Аудио v2 (только звук, без треков тех же артистов в обучении)
 
+${table(
+  ["Метрика", "Значение"],
+  Object.entries(audioV2).map(([name, value]) => [name, Number.isInteger(value) ? value : num(value)]),
+)}
+
+Узлы: root/style по набору из ${audioV2.golden} треков (стиль у ${audioV2.styled}). Оси: корреляция Спирмена с разметкой двух LLM, на слух не проверена. Сравнивать root@1 с корнем по дереву у старых тегов выше: жанр по одному аудио не ставится, это вход для fusion (3B).
+` : ""}
 ## Миксы: до → после
 
 ${args.before} → ${args.after}. Перегенерировано ${rebuilt.size}, остальные остались со старым составом.
@@ -350,7 +364,7 @@ fs.writeFileSync(new URL(`${base}.md`, DIR), report);
 fs.writeFileSync(
   new URL(`${base}.json`, DIR),
   JSON.stringify(
-    { confirmed: args.confirmed, tags: tagRows, styles: styleRows, rootByTree, skitRule, mixes: mixRows, novelty, hubs: { tiles: hubs.length, duplicateLabels: hubLabels } },
+    { confirmed: args.confirmed, audioV2, tags: tagRows, styles: styleRows, rootByTree, skitRule, mixes: mixRows, novelty, hubs: { tiles: hubs.length, duplicateLabels: hubLabels } },
     null,
     1,
   ),

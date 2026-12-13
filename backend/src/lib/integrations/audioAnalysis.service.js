@@ -3,6 +3,7 @@ import FormData from "form-data";
 import { createReadStream } from "fs";
 import path from "path";
 import { SongMix } from "../../models/songMix.model.js";
+import { analyzeAndSaveSongFeatures } from "../recommendations/audioFeatures.service.js";
 
 const analyzeAudioFeatures = async (audioFilePath) => {
   try {
@@ -86,6 +87,14 @@ const applyAudioAnalysis = async (song, features) => {
   const { mix, ...audioFeatures } = features;
   song.audioFeatures = audioFeatures;
   await song.save();
+  // Never fails the ingest: backfillAudioV2.js computes what is missing later.
+  if (process.env.RECS_V2 === "1") {
+    try {
+      await analyzeAndSaveSongFeatures(song);
+    } catch (err) {
+      console.warn(`[AudioAnalysis] Features v2 failed for ${song._id}:`, err.message);
+    }
+  }
   if (!mix) return;
   try {
     await saveSongMix(song._id, mix);
