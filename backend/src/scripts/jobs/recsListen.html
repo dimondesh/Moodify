@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Слепое прослушивание</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .source { border-top: 2px solid #8886; padding-top: 20px; margin-top: 32px; }
+  .sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .set { border: 1px solid #8886; border-radius: 8px; padding: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  audio { width: 100%; height: 36px; }
+  .scores label { margin-right: 12px; cursor: pointer; }
+  input[type=text] { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 6px; }
+  #status { position: sticky; top: 0; background: Canvas; padding: 8px 0; z-index: 1; }
+</style>
+<h1>Слепое прослушивание</h1>
+<p>Для каждого исходного трека три пятёрки похожих. Оцени каждую пятёрку от 1 до 5:
+насколько она держит вайб исходного трека (1 — совсем мимо, 5 — готовый микс).
+Порядок пятёрок в каждом блоке свой, названия скрыты. Трек запускается с первой трети, перематывать можно.
+Ответы сохраняются сразу, можно прерваться и вернуться.</p>
+<div id="status"></div>
+<div id="list"></div>
+<script>
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+const player = (url) => {
+  const audio = el("audio", { controls: true, preload: "none", src: url });
+  let started = false;
+  audio.addEventListener("loadedmetadata", () => {
+    if (!started) audio.currentTime = audio.duration / 3;
+    started = true;
+  });
+  return audio;
+};
+// One player at a time.
+document.addEventListener("play", (event) => {
+  document.querySelectorAll("audio").forEach((a) => a !== event.target && a.pause());
+}, true);
+
+const state = {};
+const status = document.getElementById("status");
+const progress = (total) => {
+  const done = Object.values(state).flatMap((r) => r.scores).filter(Boolean).length;
+  status.textContent = `Оценено ${done} из ${total}` + (done === total ? " — готово, напиши в чат." : "");
+};
+const save = async (body, total) => {
+  const res = await fetch("/ratings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => null);
+  if (res?.ok) progress(total);
+  else status.textContent = "Не сохранилось: сервер recsListen.js не отвечает.";
+};
+
+fetch("/data").then((r) => r.json()).then(({ items, ratings }) => {
+  const total = items.reduce((sum, i) => sum + i.sets.length, 0);
+  items.forEach((item, index) => {
+    state[item.id] = ratings[item.id] ?? { scores: item.sets.map(() => null), comment: "" };
+    const sets = item.sets.map((set, s) => el("div", { className: "set" },
+      el("strong", {}, `Пятёрка ${"ABC"[s]}`),
+      ...set.map((track, n) => el("div", { className: "row" }, `${n + 1}`, player(track.url))),
+      el("div", { className: "scores" }, "Оценка: ", ...[1, 2, 3, 4, 5].map((score) =>
+        el("label", {},
+          el("input", {
+            type: "radio", name: `${item.id}-${s}`, checked: state[item.id].scores[s] === score,
+            onchange: () => { state[item.id].scores[s] = score; save({ id: item.id, set: s, score }, total); },
+          }),
+          ` ${score}`))),
+    ));
+    document.getElementById("list").append(el("section", { className: "source" },
+      el("h3", {}, `${index + 1}/${items.length}. ${item.artist} — ${item.title}`),
+      el("div", { className: "row" }, player(item.url)),
+      el("div", { className: "sets" }, ...sets),
+      el("input", {
+        type: "text", placeholder: "Комментарий (необязательно)", value: state[item.id].comment,
+        onchange: (e) => save({ id: item.id, comment: e.target.value }, total),
+      }),
+    ));
+  });
+  progress(total);
+});
+</script>

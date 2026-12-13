@@ -20,7 +20,14 @@ import { ListenHistory } from "../../models/listenHistory.model.js";
 import "../../models/artist.model.js";
 import "../../models/genre.model.js";
 import { MIX_MIN_DURATION_SEC } from "../../lib/playlists/mixSelection.js";
-import { legacyRootOf, parseCsv, readGoldenLabels } from "../../lib/recommendations/goldenSet.js";
+import {
+  legacyRootOf,
+  NO_STYLE,
+  parseCsv,
+  readGoldenLabels,
+} from "../../lib/recommendations/goldenSet.js";
+import { indexNodes, readTaxonomy, songGenreNodes } from "../../lib/recommendations/taxonomy.js";
+import { readTagMapping } from "../../lib/recommendations/tagMapping.js";
 import {
   accuracy,
   knnRoot,
@@ -49,7 +56,13 @@ if (!args.phase || !args.before || !args.after) {
   process.exit(1);
 }
 const read = (name) => fs.readFileSync(new URL(name, DIR), "utf8");
-const golden = readGoldenLabels(parseCsv(read("golden.csv")));
+const taxonomy = readTaxonomy();
+const nodes = indexNodes(taxonomy.nodes);
+const { genreTargets } = readTagMapping(taxonomy);
+const goldenRows = parseCsv(read("golden.csv"));
+const golden = readGoldenLabels(goldenRows, nodes);
+// draftGoldenStyles.js marks the rows to look at; a person clears the mark.
+const uncheckedStyles = goldenRows.filter((r) => r.styleCheck === "check").length;
 const snapshots = { before: JSON.parse(read(args.before)), after: JSON.parse(read(args.after)) };
 
 await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
@@ -72,6 +85,8 @@ const songs = docs.map((d) => ({
   artistIds: d.artist.map((a) => String(a._id)),
   duration: d.duration,
   legacyRoot: legacyRootOf(d.genres.map((g) => g.name)),
+  // Old tags through the tag mapping: what Song.genreNodes holds until phase 3.
+  treeNodes: songGenreNodes(d.genres.map((g) => g.name), genreTargets, nodes),
   vector: d.audioFeatures?.embedding?.length ? normalize(d.audioFeatures.embedding) : null,
 }));
 const songById = new Map(songs.map((s) => [s.id, s]));
@@ -128,6 +143,27 @@ const skitRule = precisionRecall(
     expected: g.isSkit,
     predicted: songById.get(g.id).duration < MIX_MIN_DURATION_SEC,
   })),
+);
+
+// --- styles: the same, one level down ---
+
+const treeStyle = (s) => (s.treeNodes.length > 1 ? s.treeNodes[0] : NO_STYLE);
+const styleByTags = new Map(songs.map((s) => [s.id, treeStyle(s)]));
+const STYLE_PREDICTORS = {
+  "Старые теги → дерево": (s) => styleByTags.get(s.id),
+  "MusiCNN, 10 соседей": (s) => (s.vector ? knnRoot(s, withVector, styleByTags) : null),
+};
+const styled = labelled.filter((g) => g.style);
+const styleRows = Object.entries(STYLE_PREDICTORS).map(([name, predict]) => {
+  const pairs = styled.map((g) => ({ expected: g.style, predicted: predict(songById.get(g.id)) }));
+  return {
+    name,
+    all: accuracy(pairs),
+    withStyle: accuracy(pairs.filter((p) => p.expected !== NO_STYLE)),
+  };
+});
+const rootByTree = accuracy(
+  labelled.map((g) => ({ expected: g.root, predicted: songById.get(g.id).treeNodes.at(-1) ?? null })),
 );
 
 // --- mixes ---
@@ -240,6 +276,17 @@ const mixTable = table(
 );
 
 const date = new Date().toLocaleDateString("sv");
+const styleTable = styled.length
+  ? table(
+      ["Источник стиля", "style@1, все", "style@1, где стиль есть"],
+      styleRows.map((r) => [r.name, num(r.all.value), num(r.withStyle.value)]),
+    ) +
+    `\n\nТреков со стилем-меткой: ${styled.length}, из них стиль из дерева у ${styleRows[0].withStyle.n}, остальные «${NO_STYLE}».` +
+    (uncheckedStyles
+      ? `\n\n**Стили — ЧЕРНОВИК Gemini: ${uncheckedStyles} строк с пометкой check ещё не проверены, цифры предварительные.**`
+      : "")
+  : "Стилей в golden.csv нет.";
+
 const report = `# recsEval: фаза ${args.phase} (${date})
 
 Золотой набор: ${labelled.length} треков, корень известен у ${goldenRoots.size} (без корня ${unknown}). Статус: **${status}**.
@@ -248,7 +295,7 @@ ${golden.length - labelled.length ? `\nНет в каталоге: ${golden.leng
 
 ${tagTable}
 
-«Набор»: набор выровнен по жанрам, редкие корни весят больше. «Каталог»: с поправкой на размер корней в каталоге. У старых тегов нет корней latin и soundtrack, там всегда промах. Соседи MusiCNN: без треков того же артиста.
+«Набор»: набор выровнен по жанрам, редкие корни весят больше. «Каталог»: с поправкой на размер корней в каталоге. У старых тегов нет корней latin, afrobeats и soundtrack, там всегда промах. Соседи MusiCNN: без треков того же артиста.
 
 ${table(
   ["Корень", "Треков", ...tagRows.map((r) => r.name)],
@@ -262,7 +309,13 @@ ${table(
 )}
 
 Скиты: тега нет. Правило «короче ${MIX_MIN_DURATION_SEC} с»: precision ${num(skitRule.precision)}, recall ${num(skitRule.recall)} (скитов в наборе ${skitRule.positives}). Короткие треки в наборе взяты с избытком, на каталог эти цифры не переносятся.
-Стиль и язык: старые теги их отдельно не хранят, baseline нет.
+Корень по дереву (старые теги → tag-mapping.csv): root@1 на наборе ${num(rootByTree.value)}.
+
+## Стили
+
+${styleTable}
+
+Язык: старые теги его не хранят, baseline нет.
 
 ## Миксы: до → после
 
@@ -297,9 +350,9 @@ fs.writeFileSync(new URL(`${base}.md`, DIR), report);
 fs.writeFileSync(
   new URL(`${base}.json`, DIR),
   JSON.stringify(
-    { confirmed: args.confirmed, tags: tagRows, skitRule, mixes: mixRows, novelty, hubs: { tiles: hubs.length, duplicateLabels: hubLabels } },
+    { confirmed: args.confirmed, tags: tagRows, styles: styleRows, rootByTree, skitRule, mixes: mixRows, novelty, hubs: { tiles: hubs.length, duplicateLabels: hubLabels } },
     null,
     1,
   ),
 );
-console.log(`${tagTable}\n\n${mixTable}\n\ndocs/recs-eval/${base}.md (golden set: ${args.confirmed ? "confirmed" : "draft"})`);
+console.log(`${tagTable}\n\n${styleTable}\n\n${mixTable}\n\ndocs/recs-eval/${base}.md (golden set: ${args.confirmed ? "confirmed" : "draft"})`);

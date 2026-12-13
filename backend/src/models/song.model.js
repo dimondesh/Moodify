@@ -84,6 +84,12 @@ const songSchema = new mongoose.Schema(
         ref: "Mood",
       },
     ],
+    // GenreNode slugs, most specific first: [style, root] or [root].
+    // Until phase 3 retags the catalog they are derived from the old `genres`.
+    genreNodes: {
+      type: [String],
+      default: undefined,
+    },
     // Audio features from analysis service
     audioFeatures: {
       bpm: {

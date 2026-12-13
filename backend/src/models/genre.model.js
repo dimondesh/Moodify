@@ -11,6 +11,9 @@ const genreSchema = new mongoose.Schema({
     trim: true,
   },
   localizedNames: localizedNamesSchema,
+  // Where this old tag goes in the v2 tree: a GenreNode slug or a MoodContext slug.
+  taxonomyNode: String,
+  taxonomyContext: String,
   // Усреднённый вектор (центроид) на основе треков этой категории
   embedding: {
     type: [Number],

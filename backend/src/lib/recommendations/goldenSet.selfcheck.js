@@ -57,4 +57,12 @@ assert.deepEqual(readGoldenLabels([label(" Pop ", "YES"), label("unknown", "")])
 assert.throws(() => readGoldenLabels([label("hiphop", "no")]), /unknown root/);
 assert.throws(() => readGoldenLabels([label("pop", "maybe")]), /isSkit/);
 
+const tree = new Map([["pop", { parent: null }], ["k-pop", { parent: "pop" }], ["trap", { parent: "hip-hop" }]]);
+const styleOf = (style) => readGoldenLabels([{ ...label("pop", "no"), style }], tree)[0].style;
+assert.equal(styleOf(" K-Pop "), "k-pop");
+assert.equal(styleOf("none"), "none");
+assert.equal(styleOf("unknown"), null);
+assert.equal(styleOf(""), null);
+assert.throws(() => styleOf("trap"), /not a style of pop/);
+
 console.log("goldenSet selfcheck OK");

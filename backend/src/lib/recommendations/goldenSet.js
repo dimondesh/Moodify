@@ -15,14 +15,17 @@ export const ROOTS = [
   "classical",
   "folk-country",
   "latin",
+  "afrobeats",
   "reggae",
   "soundtrack",
 ];
 export const UNKNOWN = "unknown";
+/** A golden label: the root is known and none of its styles fits. */
+export const NO_STYLE = "none";
 
 /**
  * The old AI tagger puts its one core genre first, so genres[0] decides the old root.
- * It has no core genre for Latin and soundtracks: those roots are always a miss for it.
+ * It has no core genre for Latin, Afrobeats and soundtracks: those roots are always a miss for it.
  */
 const ROOT_BY_CORE_GENRE = {
   "Hip-Hop": "hip-hop",
@@ -154,8 +157,11 @@ export const parseCsv = (text) => {
   return rows.map((cells) => Object.fromEntries(columns.map((c, i) => [c, cells[i] ?? ""])));
 };
 
-/** Labels typed by hand: a typo must stop the run, not count as a wrong tag. */
-export const readGoldenLabels = (rows) =>
+/**
+ * Labels typed by hand: a typo must stop the run, not count as a wrong tag.
+ * @param {Map<string, {parent: string | null}>} [nodes] the genre tree; without it styles aren't read
+ */
+export const readGoldenLabels = (rows, nodes) =>
   rows.map((row, index) => {
     const root = row.root.trim().toLowerCase();
     const isSkit = row.isSkit.trim().toLowerCase();
@@ -166,7 +172,13 @@ export const readGoldenLabels = (rows) =>
     if (!["yes", "no", ""].includes(isSkit)) {
       throw new Error(`${where}: isSkit is "${row.isSkit}", expected yes or no`);
     }
+    const style = (row.style ?? "").trim().toLowerCase();
+    const styled = style && style !== UNKNOWN;
+    if (nodes && styled && style !== NO_STYLE && nodes.get(style)?.parent !== root) {
+      throw new Error(`${where}: "${row.style}" is not a style of ${root}, use one of its styles, ${NO_STYLE} or ${UNKNOWN}`);
+    }
     return {
+      ...(nodes && { style: styled ? style : null }),
       id: row.id.trim(),
       root: root && root !== UNKNOWN ? root : null,
       isSkit: isSkit ? isSkit === "yes" : null,
