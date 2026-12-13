@@ -18,7 +18,7 @@ const loadTranslation = (lang) => {
 
   const filePath = path.join(
     repoRoot,
-    "frontend/src/lib/locales",
+    "packages/shared/src/locales",
     lang,
     "translation.json",
   );
