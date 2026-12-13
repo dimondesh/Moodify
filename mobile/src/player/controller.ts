@@ -39,7 +39,12 @@
  * far apart, album context, speed ≠ 1, repeat one…) → the crossfade setting.
  */
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
-import { createListenTracker } from '@moodify/shared/lib/listenTracker';
+import {
+  createListenTracker,
+  createPlayTracker,
+  type PlayEvent,
+} from '@moodify/shared/lib/listenTracker';
+import { sendPlayEvent } from '@moodify/shared/api/music';
 import { peekNextSong, peekPreviousSong, peekUpcoming } from '@moodify/shared/player/peekNextSong';
 import type { PlaybackContext, PlayerStore } from '@moodify/shared/player/playerStore';
 import type { Song } from '@moodify/shared/types';
@@ -160,6 +165,7 @@ export function startPlayerController(): () => void {
   let lastPos = 0;
   let lastProgressAt = Date.now();
   let listenTracker = createListenTracker();
+  const playTracker = createPlayTracker();
   /** Song id whose successor was already prepared/preloaded. */
   let preparedFor: string | null = null;
   /** Song id whose "previous" song data was already requested. */
@@ -596,6 +602,7 @@ export function startPlayerController(): () => void {
     const s = get();
     const songIdBefore = s.currentSong?._id;
     log(`track end (repeat=${s.repeatMode})`);
+    reportPlay(playTracker.end());
     if (s.repeatMode === 'one') {
       endHandled = false;
       // The song stays the same: prepare the next loop's copy again.
@@ -648,9 +655,24 @@ export function startPlayerController(): () => void {
       });
   };
 
+  const reportPlay = (event: PlayEvent | null) => {
+    const user = useAuthStore.getState().user;
+    if (!event || !user || user.isAnonymous || isOffline()) return;
+    sendPlayEvent(event);
+  };
+
   const maybeRecordListen = () => {
     const s = get();
     if (!s.currentSong) return;
+    reportPlay(
+      playTracker.update({
+        songId: s.currentSong._id,
+        position: s.currentTime,
+        isPlaying: s.isPlaying,
+        seekVersion: s.seekVersion,
+        context: s.currentPlaybackContext,
+      }),
+    );
     recordListen(
       listenTracker,
       { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
@@ -689,6 +711,7 @@ export function startPlayerController(): () => void {
       fadeSec,
       from: { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
     };
+    playTracker.auto(songId);
     // The reconciler takes the pending transition on the song change; if
     // playNext lands elsewhere (or nowhere), it is dropped.
     void s.playNext().finally(() => {
@@ -886,6 +909,7 @@ export function startPlayerController(): () => void {
       kind: 'automix',
       from: { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
     };
+    playTracker.auto(mix.songId);
     void s.playNext().finally(() => {
       if (pendingTransition?.songId === mix.nextId) pendingTransition = null;
     });

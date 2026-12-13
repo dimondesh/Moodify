@@ -10,7 +10,12 @@ import { registerAudioBridge } from "@/lib/audioBridge";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { axiosInstance } from "@/lib/axios";
 import { invalidateListenHistory } from "@/lib/invalidateQueries";
-import { createListenTracker } from "@moodify/shared/lib/listenTracker";
+import {
+  createListenTracker,
+  createPlayTracker,
+  type PlayEvent,
+} from "@moodify/shared/lib/listenTracker";
+import { sendPlayEvent } from "@moodify/shared/api/music";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { notifyNetworkFailure } from "@/lib/connectivity";
 import { OFFLINE_MEDIA_CACHE } from "@/lib/offlineCacheNames";
@@ -125,6 +130,7 @@ const AudioPlayer = () => {
 
   const loadGenRef = useRef(0);
   const listenTrackerRef = useRef(createListenTracker());
+  const playTrackerRef = useRef(createPlayTracker());
   const fallbackTriggeredRef = useRef(false);
   const lastPlaybackTimeRef = useRef(0);
   const lastPlaybackProgressAtRef = useRef(Date.now());
@@ -154,12 +160,20 @@ const AudioPlayer = () => {
   const { isOffline } = useOfflineStore();
   const { user } = useAuthStore();
 
+  const reportPlay = useCallback((event: PlayEvent | null) => {
+    const user = useAuthStore.getState().user;
+    if (!event || !user || user.isAnonymous) return;
+    if (useOfflineStore.getState().isOffline) return;
+    sendPlayEvent(event);
+  }, []);
+
   const handleTrackEnd = useCallback((audio: HTMLAudioElement) => {
     if (fallbackTriggeredRef.current) return;
     fallbackTriggeredRef.current = true;
 
     const state = usePlayerStore.getState();
     const songIdBefore = state.currentSong?._id;
+    reportPlay(playTrackerRef.current.end());
 
     if (state.repeatMode === "one") {
       fallbackTriggeredRef.current = false;
@@ -176,7 +190,7 @@ const AudioPlayer = () => {
         fallbackTriggeredRef.current = false;
       }
     });
-  }, []);
+  }, [reportPlay]);
 
   // Gesture unlock bridge — call unlockAudioElement() sync in store before awaits
   useEffect(() => {
@@ -826,6 +840,15 @@ const AudioPlayer = () => {
   // Listen recording
   useEffect(() => {
     if (!songId) return;
+    reportPlay(
+      playTrackerRef.current.update({
+        songId,
+        position: currentTime,
+        isPlaying,
+        seekVersion,
+        context: currentPlaybackContext,
+      }),
+    );
     const tracker = listenTrackerRef.current;
     const record = tracker.update({
       songId,
@@ -862,6 +885,7 @@ const AudioPlayer = () => {
     user,
     isOffline,
     currentPlaybackContext,
+    reportPlay,
   ]);
 
   return (

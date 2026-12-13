@@ -6,6 +6,7 @@ import { LikedSong } from "../../models/likedSong.model.js";
 import { FollowedArtist } from "../../models/followedArtist.model.js";
 import { RecentSearch } from "../../models/recentSearch.model.js";
 import { ListenHistory } from "../../models/listenHistory.model.js";
+import { PlayEvent } from "../../models/playEvent.model.js";
 import { RecentActivity } from "../../models/recentActivity.model.js";
 import { HomeFeed } from "../../models/homeFeed.model.js";
 import { FollowedUser } from "../../models/followedUser.model.js";
@@ -58,6 +59,7 @@ export async function deleteUserAccount(userId) {
     FollowedArtist.deleteMany({ user: userId }),
     RecentSearch.deleteMany({ user: userId }),
     ListenHistory.deleteMany({ user: userId }),
+    PlayEvent.deleteMany({ user: userId }),
     RecentActivity.deleteMany({ userId }),
     HomeFeed.deleteMany({ userId }),
     FollowedUser.deleteMany({

@@ -3,7 +3,7 @@
  * Run: node packages/shared/src/lib/listenTracker.selfcheck.mjs
  */
 import assert from "node:assert/strict";
-import { createListenTracker } from "./listenTracker.ts";
+import { createListenTracker, createPlayTracker } from "./listenTracker.ts";
 
 function player({ duration = 200, rate = 1 } = {}) {
   let time = 0;
@@ -107,5 +107,91 @@ p.state.songId = "b";
 p.state.position = 0;
 p.wait(0);
 assert.equal(p.play(29), 0, "a new song starts from zero");
+
+// Play events: real played time and who changed the song.
+function events() {
+  let time = 0;
+  const tracker = createPlayTracker(() => time);
+  const state = { songId: "a", position: 0, isPlaying: true, seekVersion: 0, context: null };
+  const out = [];
+  const feed = () => {
+    const event = tracker.update({ ...state });
+    if (event) out.push(event);
+  };
+  feed();
+  return {
+    tracker,
+    state,
+    out,
+    play(seconds) {
+      for (let i = 0; i < seconds * 2; i++) {
+        time += 500;
+        state.position += 0.5;
+        feed();
+      }
+    },
+    seek(position) {
+      state.position = position;
+      state.seekVersion += 1;
+      feed();
+    },
+    change(songId, context = null) {
+      Object.assign(state, { songId, position: 0, context });
+      feed();
+    },
+    end() {
+      const event = tracker.end();
+      if (event) out.push(event);
+    },
+  };
+}
+
+let e = events();
+e.play(10);
+e.change("b");
+assert.deepEqual(e.out, [{ songId: "a", listenedSec: 10, manual: true, context: null }]);
+
+e = events();
+e.play(5);
+e.seek(190);
+e.play(5);
+e.change("b");
+assert.equal(e.out[0].listenedSec, 10, "seeking is not listening");
+assert.equal(e.out[0].manual, true);
+
+e = events();
+e.seek(180);
+e.play(20);
+e.end();
+e.state.position += 0.3;
+e.tracker.update({ ...e.state });
+e.change("b");
+assert.equal(e.out.length, 1, "a track end reports once");
+assert.equal(e.out[0].manual, false);
+
+e = events();
+e.play(10);
+e.tracker.auto("a");
+e.change("b");
+assert.equal(e.out[0].manual, false, "a mix transition is not the user");
+e.play(10);
+e.change("c");
+assert.equal(e.out[1].manual, true, "the mark does not carry over");
+
+e = events();
+e.play(20);
+e.end();
+e.seek(0);
+e.play(20);
+e.end();
+assert.deepEqual(e.out.map((x) => x.listenedSec), [20, 20], "repeat one: two plays");
+
+e = events();
+e.change("b", { type: "album", entityId: "x" });
+assert.equal(e.out.length, 0, "a song that never played gives nothing");
+e.play(3);
+e.state.context = { type: "playlist", entityId: "y" };
+e.change("c");
+assert.deepEqual(e.out[0].context, { type: "album", entityId: "x" }, "context it started in");
 
 console.log("listenTracker ok");

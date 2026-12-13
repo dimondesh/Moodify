@@ -6,6 +6,7 @@ import {
   getMadeForYouSongs,
   getTrendingSongs,
   recordListen,
+  recordPlayEvent,
   getQuickPicks,
   getSongById,
   getSongLyrics,
@@ -26,6 +27,7 @@ router.get("/:id/mix", getSongMix);
 router.get("/:id/instrumental", protectRoute, getSongInstrumental);
 router.post("/:id/instrumental", protectRoute, requestSongInstrumental);
 router.post("/:id/listen", protectRoute, recordListen);
+router.post("/:id/play-event", protectRoute, recordPlayEvent);
 router.get("/:id/radio", attachUserIfPresent, getRecommendedSongs);
 router.get("/history", protectRoute, getListenHistory);
 router.get("/:id", getSongById);

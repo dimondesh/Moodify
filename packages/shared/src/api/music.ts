@@ -1,6 +1,7 @@
 import { getApiPlatform, http, isOffline } from "./platform";
 import type { Song, Album, Artist } from "../types";
 import type { SmartShuffleRepeatMode } from "../lib/smartShuffleContext";
+import type { PlayEvent } from "../lib/listenTracker";
 
 export async function fetchArtists(): Promise<Artist[]> {
   const { offline, getCurrentUserId } = getApiPlatform();
@@ -315,4 +316,11 @@ export async function fetchEntitySongsForPlay(
     return response.data.album?.songs || [];
   }
   return response.data.songs || [];
+}
+
+/** A finished playthrough, for recommendations. Best effort: no retry. */
+export function sendPlayEvent({ songId, ...body }: PlayEvent): void {
+  http()
+    .post(`/songs/${songId}/play-event`, body)
+    .catch((e) => console.warn("Failed to record play event", e));
 }

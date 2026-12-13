@@ -9,6 +9,7 @@ import {
   coercePlaybackEntityId,
 } from "../models/listenHistory.model.js";
 import { User } from "../models/user.model.js";
+import { PlayEvent, buildPlayEvent } from "../models/playEvent.model.js";
 import { getVibeMatchTracks } from "../lib/recommendations/recommendation.service.js";
 import {
   getRecentActivityEntities,
@@ -277,6 +278,27 @@ export const recordListen = async (req, res, next) => {
     res
       .status(200)
       .json({ success: true, message: "Listen recorded successfully." });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const recordPlayEvent = async (req, res, next) => {
+  try {
+    const { id: songId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(songId)) {
+      return res.status(400).json({ message: "Invalid song ID." });
+    }
+    const user = await User.findById(req.user.id).select("isAnonymous");
+    if (user?.isAnonymous) return res.status(204).end();
+
+    const song = await Song.findById(songId).select("duration");
+    if (!song) return res.status(404).json({ message: "Song not found." });
+
+    const event = buildPlayEvent(req.user.id, song, req.body);
+    if (!event) return res.status(400).json({ message: "Invalid play event." });
+    await PlayEvent.create(event);
+    res.status(204).end();
   } catch (error) {
     next(error);
   }
