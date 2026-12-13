@@ -1,0 +1,305 @@
+#!/usr/bin/env node
+/**
+ * Read-only: measures tags, audio vectors, mixes and hubs against docs/recs-eval/golden.csv.
+ * Writes docs/recs-eval/<date>-phase<n>.md (and .json with the same numbers), prints a short table.
+ *
+ *   cd backend && node src/scripts/jobs/recsEval.js --phase=0 \
+ *     --before=2026-12-13-mixes-before.json --after=2026-12-13-mixes-after.json [--confirmed]
+ *
+ * --before / --after are snapshotMixes.js files in docs/recs-eval. --confirmed: a person has
+ * checked golden.csv; without it the report says the numbers are a draft.
+ */
+import "dotenv/config";
+import fs from "node:fs";
+import { parseArgs } from "node:util";
+import mongoose from "mongoose";
+import { Song } from "../../models/song.model.js";
+import { Hub } from "../../models/hub.model.js";
+import { LikedSong } from "../../models/likedSong.model.js";
+import { ListenHistory } from "../../models/listenHistory.model.js";
+import "../../models/artist.model.js";
+import "../../models/genre.model.js";
+import { MIX_MIN_DURATION_SEC } from "../../lib/playlists/mixSelection.js";
+import { legacyRootOf, parseCsv, readGoldenLabels } from "../../lib/recommendations/goldenSet.js";
+import {
+  accuracy,
+  knnRoot,
+  mean,
+  mixMetrics,
+  normalize,
+  precisionRecall,
+  referenceRoots,
+  summarizeMixes,
+} from "../../lib/recommendations/evalMetrics.js";
+
+const DIR = new URL("../../../../docs/recs-eval/", import.meta.url);
+const MIX_TYPES = ["PERSONAL_MIX", "GENRE_MIX", "MOOD_MIX"];
+const WORST_MIXES = 15;
+
+const { values: args } = parseArgs({
+  options: {
+    phase: { type: "string" },
+    before: { type: "string" },
+    after: { type: "string" },
+    confirmed: { type: "boolean", default: false },
+  },
+});
+if (!args.phase || !args.before || !args.after) {
+  console.error("Usage: recsEval.js --phase=<n> --before=<snapshot.json> --after=<snapshot.json> [--confirmed]");
+  process.exit(1);
+}
+const read = (name) => fs.readFileSync(new URL(name, DIR), "utf8");
+const golden = readGoldenLabels(parseCsv(read("golden.csv")));
+const snapshots = { before: JSON.parse(read(args.before)), after: JSON.parse(read(args.after)) };
+
+await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
+const docs = await Song.find()
+  .select("title artist duration genres audioFeatures.embedding")
+  .populate("artist", "name")
+  .populate("genres", "name")
+  .lean();
+const hubs = await Hub.find().select("name localizedNames").lean();
+const userIds = [...new Set(snapshots.after.mixes.map((m) => m.madeFor).filter(Boolean))];
+const likes = await LikedSong.find({ user: { $in: userIds } }).select("user song likedAt").lean();
+const listens = await ListenHistory.find({ user: { $in: userIds } })
+  .select("user song listenedAt")
+  .lean();
+await mongoose.disconnect();
+
+const songs = docs.map((d) => ({
+  id: String(d._id),
+  name: `${d.artist.map((a) => a.name).join(", ")} — ${d.title}`,
+  artistIds: d.artist.map((a) => String(a._id)),
+  duration: d.duration,
+  legacyRoot: legacyRootOf(d.genres.map((g) => g.name)),
+  vector: d.audioFeatures?.embedding?.length ? normalize(d.audioFeatures.embedding) : null,
+}));
+const songById = new Map(songs.map((s) => [s.id, s]));
+const withVector = songs.filter((s) => s.vector);
+
+// --- tags and vectors on the golden set ---
+
+const labelled = golden.filter((g) => songById.has(g.id));
+const goldenRoots = new Map(labelled.filter((g) => g.root).map((g) => [g.id, g.root]));
+// Judged against the hand labels, so these must not contain them.
+const unaidedRoots = referenceRoots(songs);
+
+const countBy = (items, key) => {
+  const counts = new Map();
+  for (const item of items) counts.set(key(item), (counts.get(key(item)) || 0) + 1);
+  return counts;
+};
+const catalogSizes = countBy(songs, (s) => s.legacyRoot);
+const goldenSizes = countBy(
+  labelled.filter((g) => g.root),
+  (g) => songById.get(g.id).legacyRoot,
+);
+
+const PREDICTORS = {
+  "Старые теги": (s) => s.legacyRoot,
+  "Старые теги + большинство артиста": (s) => unaidedRoots.get(s.id),
+  "MusiCNN, 10 соседей": (s) =>
+    s.vector ? knnRoot(s, withVector, unaidedRoots) : null,
+};
+const tagRows = Object.entries(PREDICTORS).map(([name, predict]) => {
+  const pairs = labelled.map((g) => {
+    const song = songById.get(g.id);
+    return {
+      expected: g.root,
+      predicted: g.root ? predict(song) : null,
+      weight: catalogSizes.get(song.legacyRoot) / (goldenSizes.get(song.legacyRoot) || 1),
+    };
+  });
+  return {
+    name,
+    golden: accuracy(pairs.map(({ weight: _weight, ...p }) => p)),
+    catalog: accuracy(pairs),
+    byRoot: Object.fromEntries(
+      [...new Set(goldenRoots.values())].map((root) => [
+        root,
+        accuracy(pairs.filter((p) => p.expected === root).map(({ weight: _weight, ...p }) => p)),
+      ]),
+    ),
+  };
+});
+
+const skitRule = precisionRecall(
+  labelled.map((g) => ({
+    expected: g.isSkit,
+    predicted: songById.get(g.id).duration < MIX_MIN_DURATION_SEC,
+  })),
+);
+
+// --- mixes ---
+
+const roots = referenceRoots(songs, goldenRoots);
+const goldenSkits = new Map(labelled.map((g) => [g.id, g.isSkit]));
+const isSkit = (s) => goldenSkits.get(s.id) ?? s.duration < MIX_MIN_DURATION_SEC;
+
+const judge = (mix) => ({
+  ...mixMetrics(
+    mix.songs
+      .map((id) => songById.get(id))
+      .filter(Boolean)
+      .map((s) => ({ id: s.id, root: roots.get(s.id), vector: s.vector, isSkit: isSkit(s) })),
+  ),
+  id: mix._id,
+  type: mix.type,
+  name: `${mix.title}${mix.sourceName && mix.type === "PERSONAL_MIX" ? ` (${mix.sourceName})` : ""}`,
+});
+
+// Mixes that were too small to rebuild kept their old songs: they say nothing about the change.
+const songsBefore = new Map(snapshots.before.mixes.map((m) => [m._id, m.songs.join()]));
+const rebuilt = new Set(
+  snapshots.after.mixes
+    .filter((m) => songsBefore.has(m._id) && songsBefore.get(m._id) !== m.songs.join())
+    .map((m) => m._id),
+);
+const judged = {
+  before: snapshots.before.mixes.map(judge),
+  after: snapshots.after.mixes.map(judge),
+};
+const mixRows = [
+  ...MIX_TYPES.map((type) => [type, (m) => m.type === type && rebuilt.has(m.id)]),
+  ["Все перегенерированные", (m) => rebuilt.has(m.id)],
+  ["Все миксы в базе", () => true],
+].map(([name, test]) => ({
+  name,
+  before: summarizeMixes(judged.before.filter(test)),
+  after: summarizeMixes(judged.after.filter(test)),
+}));
+
+const worst = judged.after
+  .filter((m) => rebuilt.has(m.id) && m.outliers.length)
+  .sort((a, b) => b.outlierShare - a.outlierShare || a.coherence - b.coherence)
+  .slice(0, WORST_MIXES);
+
+// --- novelty of the daily mixes: the same users before and after ---
+
+const before = (docsOfUser, dateField, moment) =>
+  docsOfUser.filter((d) => d[dateField] < moment).map((d) => `${d.user}:${d.song}`);
+const noveltyOf = (snapshot, previous) => {
+  const moment = new Date(snapshot.takenAt);
+  const known = new Set([
+    ...before(likes, "likedAt", moment),
+    ...before(listens, "listenedAt", moment),
+  ]);
+  const personalSongs = (mixes) =>
+    mixes
+      .filter((m) => m.type === "PERSONAL_MIX" && rebuilt.has(m._id))
+      .flatMap((m) => m.songs.map((id) => `${m.madeFor}:${id}`));
+  const own = personalSongs(snapshot.mixes);
+  const seen = previous && new Set(personalSongs(previous.mixes));
+  return {
+    unfamiliar: mean(own.map((key) => (known.has(key) ? 0 : 1))),
+    repeated: seen ? mean(own.map((key) => (seen.has(key) ? 1 : 0))) : null,
+  };
+};
+const novelty = {
+  before: noveltyOf(snapshots.before),
+  after: noveltyOf(snapshots.after, snapshots.before),
+};
+
+// --- hubs ---
+
+const hubLabels = Object.fromEntries(
+  ["en", "ru", "uk"].map((lang) => {
+    const counts = countBy(hubs, (h) => (h.localizedNames?.[lang] || h.name).toLowerCase());
+    return [lang, [...counts].filter(([, n]) => n > 1).map(([label, n]) => `${label} ×${n}`)];
+  }),
+);
+
+// --- report ---
+
+const num = (value) => (value == null ? "—" : value.toFixed(2));
+const table = (header, rows) =>
+  [header, header.map(() => "---"), ...rows].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+const change = (row, field) => `${num(row.before[field])} → ${num(row.after[field])}`;
+const songName = (id) => songById.get(id).name.replaceAll("|", "/");
+
+const status = args.confirmed
+  ? "проверен пользователем"
+  : "ЧЕРНОВИК Gemini, пользователь его ещё не проверил: цифры предварительные";
+const unknown = labelled.length - goldenRoots.size;
+
+const tagTable = table(
+  ["Источник корня", "root@1, набор", "root@1, каталог"],
+  tagRows.map((r) => [r.name, num(r.golden.value), num(r.catalog.value)]),
+);
+const mixTable = table(
+  ["Миксы", "Шт.", "Коэрентность", "Доля выбросов", "Чистых (≥ 90%)", "Скиты", "Размер"],
+  mixRows.map((r) => [
+    r.name,
+    r.after.mixes === r.before.mixes ? r.after.mixes : `${r.before.mixes} → ${r.after.mixes}`,
+    change(r, "coherence"),
+    change(r, "outlierShare"),
+    change(r, "cleanShare"),
+    `${r.before.skits} → ${r.after.skits}`,
+    change(r, "meanSize"),
+  ]),
+);
+
+const date = new Date().toLocaleDateString("sv");
+const report = `# recsEval: фаза ${args.phase} (${date})
+
+Золотой набор: ${labelled.length} треков, корень известен у ${goldenRoots.size} (без корня ${unknown}). Статус: **${status}**.
+${golden.length - labelled.length ? `\nНет в каталоге: ${golden.length - labelled.length} треков набора.\n` : ""}
+## Теги
+
+${tagTable}
+
+«Набор»: набор выровнен по жанрам, редкие корни весят больше. «Каталог»: с поправкой на размер корней в каталоге. У старых тегов нет корней latin и soundtrack, там всегда промах. Соседи MusiCNN: без треков того же артиста.
+
+${table(
+  ["Корень", "Треков", ...tagRows.map((r) => r.name)],
+  Object.keys(tagRows[0].byRoot)
+    .sort((a, b) => tagRows[0].byRoot[b].n - tagRows[0].byRoot[a].n)
+    .map((root) => [
+      root,
+      tagRows[0].byRoot[root].n,
+      ...tagRows.map((r) => num(r.byRoot[root].value)),
+    ]),
+)}
+
+Скиты: тега нет. Правило «короче ${MIX_MIN_DURATION_SEC} с»: precision ${num(skitRule.precision)}, recall ${num(skitRule.recall)} (скитов в наборе ${skitRule.positives}). Короткие треки в наборе взяты с избытком, на каталог эти цифры не переносятся.
+Стиль и язык: старые теги их отдельно не хранят, baseline нет.
+
+## Миксы: до → после
+
+${args.before} → ${args.after}. Перегенерировано ${rebuilt.size}, остальные остались со старым составом.
+
+${mixTable}
+
+Корень трека для выбросов: золотая метка, иначе корень ≥ 70% треков артиста (от 5 треков), иначе старый тег. Скит: золотая метка, иначе короче ${MIX_MIN_DURATION_SEC} с. Коэрентность: средний попарный косинус MusiCNN. Миксы «после» фазы 0 подобраны по этому же вектору, поэтому её рост ожидаем и сам по себе ничего не доказывает.
+
+Новизна миксов дня: незнакомых треков ${num(novelty.before.unfamiliar)} → ${num(novelty.after.unfamiliar)}; повторов из прошлого снимка ${num(novelty.after.repeated)}.
+
+### Худшие миксы после
+
+${worst
+  .map(
+    (m) =>
+      `- **${m.name}** (${m.type}, ${m.size} треков, ${m.root}): выбросов ${num(m.outlierShare)}, коэрентность ${num(m.coherence)}. ` +
+      m.outliers.slice(0, 5).map((id) => `${songName(id)} [${roots.get(id)}]`).join("; ") +
+      (m.outliers.length > 5 ? "; …" : ""),
+  )
+  .join("\n")}
+
+## Хабы
+
+Плиток: ${hubs.length}. Одинаковые подписи: ${Object.entries(hubLabels)
+  .map(([lang, labels]) => `${lang} ${labels.length}${labels.length ? ` (${labels.join(", ")})` : ""}`)
+  .join("; ")}.
+`;
+
+const base = `${date}-phase${args.phase}`;
+fs.writeFileSync(new URL(`${base}.md`, DIR), report);
+fs.writeFileSync(
+  new URL(`${base}.json`, DIR),
+  JSON.stringify(
+    { confirmed: args.confirmed, tags: tagRows, skitRule, mixes: mixRows, novelty, hubs: { tiles: hubs.length, duplicateLabels: hubLabels } },
+    null,
+    1,
+  ),
+);
+console.log(`${tagTable}\n\n${mixTable}\n\ndocs/recs-eval/${base}.md (golden set: ${args.confirmed ? "confirmed" : "draft"})`);
