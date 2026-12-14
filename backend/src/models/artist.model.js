@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { imagesField } from "./schemas/imageVariants.schema.js";
+import { genrePriorsField } from "./schemas/genrePrior.schema.js";
 
 const artistSchema = new mongoose.Schema(
   {
@@ -20,6 +21,7 @@ const artistSchema = new mongoose.Schema(
       required: false,
       default: "",
     },
+    genreNodes: genrePriorsField,
     embedding: {
       type: [Number],
       default: null,

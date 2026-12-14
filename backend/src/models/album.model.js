@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { imagesField } from "./schemas/imageVariants.schema.js";
+import { genrePriorsField } from "./schemas/genrePrior.schema.js";
 
 const uploadProgressSchema = new mongoose.Schema(
   {
@@ -45,6 +46,7 @@ const albumSchema = new mongoose.Schema(
       enum: ["Album", "Single", "EP"],
       default: "Album",
     },
+    genreNodes: genrePriorsField,
     embedding: {
       type: [Number],
       default: null,
