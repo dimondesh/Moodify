@@ -7,12 +7,17 @@ Writes /out/heads.v2.json (applied by audioHeads.js, keep the formulas equal) an
 docs/recs-eval/phase2/, heads-eval.json (quality on songs whose artists the heads did not
 see) and heads-parity.json (reference outputs for audioHeads.selfcheck.js).
 Exits with an error if the quality is below the specification (docs/recs/phase-2.md).
+
+With --oof it writes only docs/recs-eval/phase3/audio-oof.jsonl and stops: node, skit and
+instrumental probabilities of every song by an artist of a golden fold, from heads that did not
+see that fold's artists. Phase 3 tunes and scores the tag fusion on it.
 """
 
 from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
 import warnings
 
@@ -131,6 +136,9 @@ def held_out(k):
 zs_raw = np.stack([(raw @ unit(np.array(text["nodes"][s])).T).max(1) for s in slugs], 1)
 zs_mean = zs_raw.mean(0)
 z = (zs_raw - zs_mean) / TEMPERATURE
+# Experiment switch: nodes whose prompts are left out of zero-shot (comma-separated slugs).
+for s in filter(None, os.environ.get("ZS_EXCLUDE", "").split(",")):
+    z[:, ix[s]] = -np.inf
 ZS = np.exp(z - z.max(1, keepdims=True))
 ZS /= ZS.sum(1, keepdims=True)
 
@@ -223,6 +231,43 @@ for name, label in (
     metrics[f"{name} AUC"] = float(roc_auc_score(target, oof))
 
 print(json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in metrics.items()}, indent=1))
+
+if "--oof" in sys.argv:
+    gold_target = {
+        "speech": np.array([golden_csv[ids[n]]["isSkit"] == "yes" for n in gold_all]),
+        "instrumental": np.array([golden_csv[ids[n]]["language"] == "none" for n in gold_all]),
+    }
+    rows = []
+    seen = set()
+    for k in range(10):
+        out = held_out(k)
+        test = np.array([n for n in np.where(out)[0] if n not in seen], int)
+        if not len(test):
+            continue
+        seen.update(test.tolist())
+        p = LR_WEIGHT * lr_probabilities(fit_lr(np.where((y >= 0) & ~out)[0]), test) + (1 - LR_WEIGHT) * ZS[test]
+        train = ~out[gold_all]
+        flag = {
+            name: LogisticRegression(C=C, class_weight="balanced", max_iter=2000)
+            .fit(X[gold_all[train]], target[train])
+            .predict_proba(X[test])[:, 1]
+            for name, target in gold_target.items()
+        }
+        for j, n in enumerate(test):
+            by_root = [(r, float(p[j, rootof == i].sum())) for i, r in enumerate(roots)]
+            top = np.argsort(-p[j])[:10]
+            rows.append({
+                "id": ids[n],
+                "fold": k,
+                "nodes": [{"slug": slugs[t], "p": round(float(p[j, t]), 4)} for t in top],
+                "roots": [{"slug": r, "p": round(v, 4)} for r, v in sorted(by_root, key=lambda e: -e[1]) if v >= 0.02],
+                "speech": round(float(flag["speech"][j]), 4),
+                "instrumental": round(float(flag["instrumental"][j]), 4),
+            })
+    os.makedirs("/docs/recs-eval/phase3", exist_ok=True)
+    with open("/docs/recs-eval/phase3/audio-oof.jsonl", "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+    sys.exit(f"--oof: {len(rows)} songs written, heads not trained")
 bad = [
     f"{name} {metrics[name]:.2f} < {base - MARGIN.get(name, 0.05):.2f}"
     for name, base in BASELINE.items()
