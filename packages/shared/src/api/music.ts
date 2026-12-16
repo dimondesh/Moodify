@@ -192,6 +192,12 @@ export async function fetchSongMix(songId: string): Promise<SongMixAnalysis | nu
   }
 }
 
+/** Several songs' AutoMix analyses in one request (at most 20); songs with none are left out. */
+export async function fetchSongMixes(songIds: string[]): Promise<SongMixAnalysis[]> {
+  const response = await http().get(`/songs/mix`, { params: { ids: songIds.join(",") } });
+  return response.data?.mixes ?? [];
+}
+
 export type InstrumentalStatus = "none" | "pending" | "ready" | "failed";
 
 export interface InstrumentalResponse {

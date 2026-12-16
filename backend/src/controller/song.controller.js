@@ -278,6 +278,44 @@ export const getSongMix = async (req, res, next) => {
   }
 };
 
+/** Most songs one GET /songs/mix?ids= returns (the app asks for a handful). */
+const MAX_MIX_BATCH = 20;
+
+/**
+ * AutoMix analyses of several songs in one request: { mixes: [...] }, same
+ * shape as GET /songs/:id/mix each; songs with no analysis are left out.
+ */
+export const getSongMixes = async (req, res, next) => {
+  try {
+    const ids = [
+      ...new Set(
+        String(req.query.ids ?? "")
+          .split(",")
+          .map((id) => id.trim())
+          .filter((id) => mongoose.Types.ObjectId.isValid(id)),
+      ),
+    ];
+    if (ids.length === 0) return res.status(400).json({ message: "No valid song ids" });
+    if (ids.length > MAX_MIX_BATCH) {
+      return res.status(400).json({ message: `At most ${MAX_MIX_BATCH} ids` });
+    }
+    const [rows, songs] = await Promise.all([
+      SongMix.find({ song: { $in: ids } }).select("song version mix").lean(),
+      Song.find({ _id: { $in: ids } }).select("audioFeatures.camelot").lean(),
+    ]);
+    const camelot = new Map(songs.map((s) => [s._id.toString(), s.audioFeatures?.camelot ?? null]));
+    const mixes = rows
+      .filter((row) => camelot.has(row.song.toString()))
+      .map((row) => {
+        const songId = row.song.toString();
+        return { ...row.mix, songId, version: row.version, camelot: camelot.get(songId) };
+      });
+    res.status(200).json({ mixes });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getSongLyrics = async (req, res, next) => {
   try {
     const { id } = req.params;

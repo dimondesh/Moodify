@@ -10,6 +10,7 @@ import {
   getSongById,
   getSongLyrics,
   getSongMix,
+  getSongMixes,
   getRecommendedSongs,
   getSongInstrumental,
   requestSongInstrumental,
@@ -24,6 +25,7 @@ const router = Router();
 router.get("/", protectRoute, getAllSongs);
 router.get("/featured", protectRoute, getQuickPicks);
 router.get("/trending", getTrendingSongs);
+router.get("/mix", getSongMixes);
 router.get("/:id/lyrics", getSongLyrics);
 router.get("/:id/mix", getSongMix);
 router.get("/:id/instrumental", protectRoute, getSongInstrumental);

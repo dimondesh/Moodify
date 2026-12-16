@@ -133,8 +133,10 @@ export interface PlayerStore {
    * The recommendation autoplay will switch to after `forSongId` (the last
    * song of the queue), fetched ~30 s before its end by prefetchAutoplay.
    * peekNextSong returns it so players can preload it. Not persisted.
+   * `following`: with mix order (mobile AutoMix) also the one after it, with
+   * its data, so the next transition can be planned before the switch.
    */
-  autoplayNext: { forSongId: string; song: Song } | null;
+  autoplayNext: { forSongId: string; song: Song; following?: Song } | null;
   instrumentalMode: boolean;
   isInstrumentalLoading: boolean;
 
@@ -675,6 +677,15 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             const full = await ensureSongData(first, { silent: true });
             if (!full?.audioUrl || get().currentSong?._id !== song._id) return;
             set({ autoplayNext: { forSongId: song._id, song: full } });
+            if (!platform.wantsMixOrder?.()) return;
+            const after = tracks
+              .slice(tracks.indexOf(first) + 1)
+              .find((t) => !queued.has(t._id));
+            if (!after) return;
+            const following = await ensureSongData(after, { silent: true });
+            const now = get().autoplayNext;
+            if (!following?.audioUrl || now?.forSongId !== song._id || now.song._id !== full._id) return;
+            set({ autoplayNext: { ...now, following } });
           })
           .catch(() => {
             // Tried again in a moment, or at the queue end.
@@ -809,8 +820,15 @@ export function createPlayerSlice(platform: PlayerPlatform) {
 
         // Если автоплей уже активен — берем текущую очередь, иначе создаем пустую
         let queueCache = isAlreadyActive ? [...state.queue] : [];
+        // Prefetched with their data (prefetchAutoplay): kept, not asked again.
+        const prefetchedNext = get().autoplayNext;
+        const withData = new Map(
+          [prefetchedNext?.song, prefetchedNext?.following]
+            .filter((t): t is Song => Boolean(t?.audioUrl))
+            .map((t) => [t._id, t]),
+        );
         for (const track of tracks) {
-          queueCache = mergeSongIntoQueueCache(queueCache, track);
+          queueCache = mergeSongIntoQueueCache(queueCache, withData.get(track._id) ?? track);
         }
 
         // ЕСЛИ АВТОПЛЕЙ УЖЕ РАБОТАЕТ: просто дописываем треки в хвост

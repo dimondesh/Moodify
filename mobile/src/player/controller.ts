@@ -760,6 +760,36 @@ export function startPlayerController(): () => void {
 
   /** Song id whose upcoming songs' data was already requested. */
   let upcomingPreparedFor: string | null = null;
+  /** Songs whose AutoMix data (song data + mix analysis) was already asked for. */
+  const mixWarmed = new Set<string>();
+
+  /**
+   * AutoMix: the plan (and the shortened duration) needs the next song's file
+   * URL and both mix analyses. Asked for while the previous track still plays,
+   * for the songs after the next one too, so at the switch the next pair is
+   * planned from memory at once instead of after two requests. Not behind the
+   * preload's buffer gate: these are small. The autoplay recommendation (and
+   * the one after it) is asked for now too, not ~30 s before the end.
+   */
+  const warmAutoMix = (s: PlayerStore) => {
+    if (!automixApplies(s) || isOffline() || !s.currentSong) return;
+    const songs = [s.currentSong, ...peekUpcoming(s, PREPARE_AHEAD)];
+    const next = peekNextSong(s);
+    if (!next) s.prefetchAutoplay();
+    if (next && !songs.some((x) => x._id === next._id)) songs.push(next);
+    const following = s.autoplayNext?.forSongId === s.currentSong._id ? s.autoplayNext.following : undefined;
+    if (following) songs.push(following);
+    for (const song of songs) {
+      if (mixWarmed.has(song._id)) continue;
+      mixWarmed.add(song._id);
+      // Ready: maybePlanAutoMix picks it up at once, not on a later tick.
+      const data = song.audioUrl ? Promise.resolve() : get().prepareSong(song._id);
+      void Promise.all([data, getSongMix(song._id)]).then(
+        () => maybePlanAutoMix(),
+        () => mixWarmed.delete(song._id),
+      );
+    }
+  };
 
   // --- Preload: fetch the next song's data and open it on the standby deck ---
   const maybePreload = (position: number, duration: number) => {
@@ -796,12 +826,7 @@ export function startPlayerController(): () => void {
     }
     const next = peekNextSong(s);
     // Not known yet (the autoplay recommendation): try again on the next tick.
-    // It is fetched ~30 s before the end; AutoMix often leaves the track
-    // earlier than that, so it asks now (once per song).
-    if (!next) {
-      if (automixApplies(s)) s.prefetchAutoplay();
-      return;
-    }
+    if (!next) return;
     preparedFor = song._id;
     log(`preload: next=${next._id}`);
     void (async () => {
@@ -1006,6 +1031,8 @@ export function startPlayerController(): () => void {
       lastProgressAt = now;
     }
     s.setCurrentTime(pos, true);
+    // Not on rapid skipping (as the preload); a track that came in through a blend at once.
+    if (pos >= PRELOAD_AFTER_START_SEC || blendSongId === song._id) warmAutoMix(s);
     maybePreload(pos, duration);
     maybePlanAutoMix();
     maybeGlide(pos);
