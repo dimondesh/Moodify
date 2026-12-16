@@ -1,9 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  ActionSheetIOS,
   ActivityIndicator,
-  Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,12 +13,12 @@ import { useTranslation } from 'react-i18next';
 import { GestureDetector, useNativeGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
 import { Icon, icons, type IconName } from '@/components/Icon';
 import { CoverCarousel } from '@/components/player/CoverCarousel';
 import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
+import { SpeedRuler } from '@/components/player/SpeedRuler';
 import { Slider } from '@/components/Slider';
 import { useHeldValue } from '@/hooks/useHeldValue';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -69,14 +66,6 @@ function ControlButton({
   );
 }
 
-const RATE_PRESETS: PlaybackRatePreset[] = ['slowed', 'normal', 'spedUp'];
-const presetLabelKey: Record<PlaybackRatePreset, string> = {
-  slowed: 'settings.playbackPresetSlowed',
-  normal: 'settings.playbackPresetNormal',
-  spedUp: 'settings.playbackPresetSpedUp',
-  custom: 'settings.playbackPresetCustom',
-};
-
 /** How much of the lyrics card shows under the controls. */
 const LYRICS_PEEK = 64;
 
@@ -98,11 +87,12 @@ export default function PlayerScreen() {
     usePlayerStore.getState();
   const controls = usePlayerControlsState();
   const showSparkles = useShowSparkles();
-  const rate = useAudioSettingsStore(selectPlaybackRate);
   const reverbEnabled = useAudioSettingsStore((s) => s.reverbEnabled);
   // A boolean: dragging the mix must not re-render the whole player.
   const reverbActive = useAudioSettingsStore((s) => s.reverbMix > 0);
-  const [reverbOpen, setReverbOpen] = useState(false);
+  // One panel at a time under the extras row.
+  const [panel, setPanel] = useState<'speed' | 'reverb' | null>(null);
+  const togglePanel = (p: 'speed' | 'reverb') => setPanel(panel === p ? null : p);
   const reducedMotion = useReducedMotion();
   // Plain padding, not SafeAreaView: its insets would shift while dragging.
   const insets = useSafeAreaInsets();
@@ -139,28 +129,6 @@ export default function PlayerScreen() {
     const open =
       source.type === 'playlist' ? openPlaylist : source.type === 'artist' ? openArtist : openAlbum;
     open(source.entityId!, { fromModal: true });
-  };
-
-  const chooseSpeed = () => {
-    const { setPlaybackRateEnabled, setPlaybackRatePreset } = useAudioSettingsStore.getState();
-    const labels = RATE_PRESETS.map((p) => t(presetLabelKey[p]));
-    const apply = (index: number) => {
-      const preset = RATE_PRESETS[index];
-      if (!preset) return;
-      setPlaybackRatePreset(preset);
-      setPlaybackRateEnabled(preset !== 'normal');
-    };
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { title: t('settings.playbackSpeed'), options: [...labels, t('mobile.cancel')], cancelButtonIndex: labels.length },
-        apply,
-      );
-    } else {
-      Alert.alert(t('settings.playbackSpeed'), undefined, [
-        ...labels.map((text, i) => ({ text, onPress: () => apply(i) })),
-        { text: t('mobile.cancel'), style: 'cancel' as const },
-      ]);
-    }
   };
 
   // Everything below the cover takes ~430 pt plus the safe areas: on short
@@ -317,23 +285,15 @@ export default function PlayerScreen() {
                 {t(isInstrumentalLoading ? 'mobile.generating' : 'player.instrumental')}
               </Text>
             </Pressable>
-            <Pressable
-              testID="player-speed"
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.playbackSpeed')}
-              onPress={chooseSpeed}
-              style={({ pressed }) => [styles.chip, rate !== 1 && styles.chipActive, pressed && styles.dimmed]}>
-              <Icon name={icons.speed} size={16} color={colors.foreground} />
-              <Text style={styles.chipText}>{`${Number(rate.toFixed(2))}×`}</Text>
-            </Pressable>
+            <SpeedChip open={panel === 'speed'} onPress={() => togglePanel('speed')} />
             {reverbEnabled ? (
               // Web: the Waves button next to the volume, a mix slider in its menu.
               <Pressable
                 testID="player-reverb"
                 accessibilityRole="button"
                 accessibilityLabel={t('player.reverb')}
-                accessibilityState={{ expanded: reverbOpen }}
-                onPress={() => setReverbOpen(!reverbOpen)}
+                accessibilityState={{ expanded: panel === 'reverb' }}
+                onPress={() => togglePanel('reverb')}
                 style={({ pressed }) => [
                   styles.chip,
                   styles.iconChip,
@@ -351,7 +311,14 @@ export default function PlayerScreen() {
               onPress={() => router.push('/queue')}
             />
           </View>
-          {reverbEnabled ? <ReverbMix open={reverbOpen} /> : null}
+          <Unfold open={panel === 'speed'} height={SPEED_PANEL_HEIGHT}>
+            <SpeedRuler />
+          </Unfold>
+          {reverbEnabled ? (
+            <Unfold open={panel === 'reverb'} height={REVERB_ROW_HEIGHT}>
+              <ReverbMix />
+            </Unfold>
+          ) : null}
           </View>
         </View>
         {hasLyrics ? (
@@ -367,47 +334,72 @@ export default function PlayerScreen() {
   );
 }
 
+/** Its own component: dragging the speed must not re-render the whole player. */
+function SpeedChip({ open, onPress }: { open: boolean; onPress: () => void }) {
+  const { t } = useTranslation();
+  const rate = useAudioSettingsStore(selectPlaybackRate);
+  return (
+    <Pressable
+      testID="player-speed"
+      accessibilityRole="button"
+      accessibilityLabel={t('settings.playbackSpeed')}
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.chip, rate !== 1 && styles.chipActive, pressed && styles.dimmed]}>
+      <Icon name={icons.speed} size={16} color={colors.foreground} />
+      <Text style={[styles.chipText, styles.rateText]}>{`${Number(rate.toFixed(2))}×`}</Text>
+    </Pressable>
+  );
+}
+
 const REVERB_ROW_HEIGHT = 44;
+const SPEED_PANEL_HEIGHT = 88;
 
 /**
- * Web: the mix slider in the Waves button's menu. Unfolds under the extras
- * row (height, fade, slight drop); Reduce Motion makes it instant
- * (ReducedMotionConfig in the root layout).
+ * A panel under the extras row (height, fade, slight drop); Reduce Motion
+ * makes it instant (ReducedMotionConfig in the root layout).
  */
-function ReverbMix({ open }: { open: boolean }) {
-  const { t } = useTranslation();
-  const mix = useAudioSettingsStore((s) => s.reverbMix);
+function Unfold({ open, height, children }: { open: boolean; height: number; children: ReactNode }) {
   const progress = useSharedValue(open ? 1 : 0);
   useEffect(() => {
     progress.set(withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) }));
   }, [open, progress]);
   const style = useAnimatedStyle(() => ({
-    height: progress.value * REVERB_ROW_HEIGHT,
+    height: progress.value * height,
     opacity: progress.value,
     transform: [{ translateY: (progress.value - 1) * 8 }],
   }));
-  const percent = Math.round(mix * 100);
   return (
     <Animated.View
-      style={[styles.reverbClip, style]}
+      style={[styles.clip, style]}
       pointerEvents={open ? 'auto' : 'none'}
       accessibilityElementsHidden={!open}
       importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
-      <View style={styles.reverbRow}>
-        <Text style={styles.reverbLabel}>{t('player.reverb')}</Text>
-        <Slider
-          testID="player-reverb-mix"
-          label={t('player.reverb')}
-          value={percent}
-          min={0}
-          max={100}
-          step={1}
-          onChange={(v) => useAudioSettingsStore.getState().setReverbMix(v / 100)}
-          style={styles.reverbSlider}
-        />
-        <Text style={styles.reverbValue}>{`${percent}%`}</Text>
-      </View>
+      {children}
     </Animated.View>
+  );
+}
+
+/** Web: the mix slider in the Waves button's menu. */
+function ReverbMix() {
+  const { t } = useTranslation();
+  const mix = useAudioSettingsStore((s) => s.reverbMix);
+  const percent = Math.round(mix * 100);
+  return (
+    <View style={styles.reverbRow}>
+      <Text style={styles.reverbLabel}>{t('player.reverb')}</Text>
+      <Slider
+        testID="player-reverb-mix"
+        label={t('player.reverb')}
+        value={percent}
+        min={0}
+        max={100}
+        step={1}
+        onChange={(v) => useAudioSettingsStore.getState().setReverbMix(v / 100)}
+        style={styles.reverbSlider}
+      />
+      <Text style={styles.reverbValue}>{`${percent}%`}</Text>
+    </View>
   );
 }
 
@@ -472,7 +464,7 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.primary },
   iconChip: { width: 36, paddingHorizontal: 0, justifyContent: 'center' },
-  reverbClip: { overflow: 'hidden' },
+  clip: { overflow: 'hidden' },
   reverbRow: {
     height: REVERB_ROW_HEIGHT,
     paddingTop: spacing.sm,
@@ -490,5 +482,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
+  rateText: { fontVariant: ['tabular-nums'] },
   chipText: { ...typography.label, fontSize: 13, color: colors.foreground },
 });
