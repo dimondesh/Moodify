@@ -596,6 +596,15 @@ export function startPlayerController(): () => void {
     refreshNowPlaying();
   };
 
+  /** Repeat one, or repeat all with no other track: the current one plays again. */
+  const loopsCurrent = (s: PlayerStore) => {
+    if (s.repeatMode === 'one') return true;
+    if (s.repeatMode !== 'all' || s.userQueue.length > 0) return false;
+    // By id, not currentSongFromUserQueue: that flag is lost on a restart.
+    const order = s.playbackOrderIds ?? s.queue.map((x) => x._id);
+    return order.length === 1 && order[0] === s.currentSong?._id;
+  };
+
   const handleTrackEnd = () => {
     if (endHandled) return;
     endHandled = true;
@@ -603,7 +612,7 @@ export function startPlayerController(): () => void {
     const songIdBefore = s.currentSong?._id;
     log(`track end (repeat=${s.repeatMode})`);
     reportPlay(playTracker.end());
-    if (s.repeatMode === 'one') {
+    if (loopsCurrent(s)) {
       endHandled = false;
       // The song stays the same: prepare the next loop's copy again.
       preparedFor = null;
@@ -624,10 +633,10 @@ export function startPlayerController(): () => void {
       const after = get();
       if (after.currentSong?._id !== songIdBefore) return;
       endHandled = false;
-      // playNext picked the same song again: the deck has ended, start it.
+      // playNext picked the same song again. reconcileSeek has rewound it
+      // (a second seek here doubled the start), so only play.
       if (after.seekVersion !== seekVersionBefore && after.isPlaying) {
         preparedFor = null;
-        engine.seek(0);
         engine.play();
         refreshNowPlaying();
       }
@@ -811,14 +820,14 @@ export function startPlayerController(): () => void {
     if (position < Math.min(PRELOAD_AFTER_START_SEC, duration / 2)) return;
     // The standby deck is still fading out the previous song.
     if (engine.transitioning) return;
-    // Repeat one: a second copy of the same file, for a gapless loop.
-    if (s.repeatMode === 'one') {
+    // A loop: a second copy of the same file, so it is gapless.
+    if (loopsCurrent(s)) {
       preparedFor = song._id;
       if (loaded.url && loaded.songId === song._id && !engine.preload(sourceFor(loaded.url))) {
         preparedFor = null;
         return;
       }
-      log('preload: repeat one');
+      log('preload: loop');
       return;
     }
     // Small requests, so fast skipping finds the file URLs ready.
@@ -864,10 +873,10 @@ export function startPlayerController(): () => void {
   // --- Gapless: the preloaded next track starts on the audio clock at the end ---
   /**
    * The source that plays after this one, if known now (same rule as
-   * maybePreload): the next song's, or this song's again on repeat one.
+   * maybePreload): the next song's, or this song's again when it loops.
    */
   const nextSource = (s: PlayerStore): string | null => {
-    if (s.repeatMode === 'one') return loaded.url ? sourceFor(loaded.url) : null;
+    if (loopsCurrent(s)) return loaded.url ? sourceFor(loaded.url) : null;
     const next = peekNextSong(s);
     if (!next) return null;
     const stem = s.instrumentalMode ? usableStem(next.instrumentalAudioUrl) : null;

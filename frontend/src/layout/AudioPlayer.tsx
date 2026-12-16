@@ -175,17 +175,26 @@ const AudioPlayer = () => {
     const songIdBefore = state.currentSong?._id;
     reportPlay(playTrackerRef.current.end());
 
-    const restart = () => {
-      audio.currentTime = 0;
+    const play = () => {
       appDrivenRef.current = true;
       void audio.play().finally(() => {
         appDrivenRef.current = false;
       });
     };
 
-    if (state.repeatMode === "one") {
+    // Repeat all on a queue of one restarts right here too, like repeat one.
+    // By id, not currentSongFromUserQueue: that flag is lost on a reload.
+    const order = state.playbackOrderIds ?? state.queue.map((s) => s._id);
+    const onlyTrack =
+      state.repeatMode === "all" &&
+      state.userQueue.length === 0 &&
+      order.length === 1 &&
+      order[0] === songIdBefore;
+
+    if (state.repeatMode === "one" || onlyTrack) {
       fallbackTriggeredRef.current = false;
-      restart();
+      audio.currentTime = 0;
+      play();
       return;
     }
 
@@ -194,8 +203,9 @@ const AudioPlayer = () => {
       const after = usePlayerStore.getState();
       if (after.currentSong?._id !== songIdBefore) return;
       fallbackTriggeredRef.current = false;
-      // playNext picked the same song again: the element has ended, start it.
-      if (after.seekVersion !== seekVersionBefore && after.isPlaying) restart();
+      // playNext picked the same song again. The seek reconciler rewinds it
+      // (a second rewind here doubled the start), so only play.
+      if (after.seekVersion !== seekVersionBefore && after.isPlaying) play();
     });
   }, [reportPlay]);
 

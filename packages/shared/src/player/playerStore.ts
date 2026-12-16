@@ -1702,7 +1702,11 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           platform.unlockAudio();
           // A skip leaves the repeated song: repeat one becomes repeat all.
           if (get().repeatMode === "one") set({ repeatMode: "all" });
-          const state = get();
+          // Repeat all always has something to play: autoplay stays out of it.
+          const state = {
+            ...get(),
+            autoplayEnabled: get().autoplayEnabled && get().repeatMode !== "all",
+          };
           const {
             queue,
             userQueue,
@@ -2024,6 +2028,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             platform.onPlaybackIntent(true);
             set({
               currentSong: fullPrevSong,
+              seekVersion: seekVersionFor(fullPrevSong),
               isPlaying: true,
               playbackPointer: resolvedPtr,
               queue: newQueue,
@@ -2103,6 +2108,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           platform.onPlaybackIntent(true);
           set({
             currentSong: fullPrevSong,
+            seekVersion: seekVersionFor(fullPrevSong),
             currentIndex: prevIndex,
             isPlaying: true,
             shufflePointer: tempShufflePointer,

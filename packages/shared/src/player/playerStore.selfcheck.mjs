@@ -191,7 +191,6 @@ const cur = (store) => store.get().currentSong?._id;
   const store = makeStore({ autoplay: ["r1", "r2"] });
   const s = () => store.get();
   await s().playAlbum(bare(["a"]), 0, { type: "album", entityId: "al" });
-  s().setRepeatMode("all");
   await s().playNext();
   assert.equal(store.calls.fetchAutoplayTracks, 1);
   assert.equal(s().isAutoplayActive, true);
@@ -313,6 +312,8 @@ const cur = (store) => store.get().currentSong?._id;
     const s = () => store.get();
     await s().playAlbum(bare(["a", "b"]), 1);
     assert.equal(peekNextSong(s()), null, "queue end with autoplay on: not preloadable");
+    s().setRepeatMode("all");
+    assert.equal(peekNextSong(s())._id, "a", "repeat all wraps, autoplay or not");
     s().setRepeatMode("one");
     assert.equal(peekNextSong(s()), null, "repeat one: the same track restarts");
   }
@@ -430,6 +431,18 @@ const cur = (store) => store.get().currentSong?._id;
   assert.equal(s().instrumentalMode, false, "no stem: the chain ends");
 }
 
+// Repeat all wraps with autoplay on: no recommendations.
+{
+  const store = makeStore({ autoplay: ["r1"] });
+  const s = () => store.get();
+  await s().playAlbum(bare(["a", "b"]), 1);
+  s().setRepeatMode("all");
+  await s().playNext();
+  assert.equal(cur(store), "a");
+  assert.equal(s().isAutoplayActive, false);
+  assert.equal(store.calls.fetchAutoplayTracks, 0);
+}
+
 // A skip leaves repeat one for repeat all; a restart of the song keeps it.
 {
   const store = makeStore();
@@ -461,6 +474,9 @@ const cur = (store) => store.get().currentSong?._id;
   assert.equal(cur(store), "a");
   assert.equal(s().isPlaying, true);
   assert.equal(s().seekVersion, before + 1);
+  await s().playPrevious();
+  assert.equal(cur(store), "a");
+  assert.equal(s().seekVersion, before + 2);
 }
 
 console.log("ok");

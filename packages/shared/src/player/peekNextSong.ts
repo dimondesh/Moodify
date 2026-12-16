@@ -24,7 +24,7 @@ type PeekState = Pick<
  */
 export function willHandOverToAutoplay(state: PeekState): boolean {
   const { currentSong, queue, repeatMode } = state;
-  if (!currentSong || !state.autoplayEnabled || repeatMode === "one") return false;
+  if (!currentSong || !state.autoplayEnabled || repeatMode !== "off") return false;
   if (state.userQueue.length > 0) return false;
   if (state.playbackOrderIds && state.playbackPointer >= 0) {
     return state.playbackPointer + 1 >= state.playbackOrderIds.length;
@@ -56,11 +56,9 @@ export function peekNextSong(state: PeekState): Song | null {
     return next && next.forSongId === currentSong._id ? next.song : null;
   }
 
-  // At the end, playNext hands over to autoplay when it is on (not preloadable).
-  const autoplayTakesOver = state.autoplayEnabled;
   const wrap = (next: number, length: number): number | null => {
     if (next < length) return next;
-    if (autoplayTakesOver || repeatMode !== "all") return null;
+    if (repeatMode !== "all") return null;
     return 0;
   };
 
