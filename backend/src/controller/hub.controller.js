@@ -111,20 +111,6 @@ const buildArtistSection = async (artistIds = []) => {
   return toSectionPayload(preview, items);
 };
 
-const buildSongSection = async (songIds = []) => {
-  if (!songIds.length) {
-    return toSectionPayload([], []);
-  }
-
-  const rawSongs = await Song.find({ _id: { $in: songIds } })
-    .select(SONG_MINIMAL_SELECT)
-    .populate({ path: "artist", model: "Artist", select: "name images" })
-    .lean();
-  const items = orderByIds(rawSongs, songIds);
-
-  return toSectionPayload(items.slice(0, HUB_SECTION_LIMIT), items);
-};
-
 const buildStyleSections = async (hub) =>
   Promise.all(
     (hub.styleSections ?? []).map(async ({ slug, albumIds }) => ({
@@ -243,8 +229,7 @@ export const getHubById = async (req, res, next) => {
     const content = filtered ? await composeFilteredHub(hub, { style, language }) : hub;
     const styleNames = new Map((hub.styles ?? []).map((s) => [s.slug, s.localizedNames]));
 
-    const [songs, albums, artists, playlists, styleSections] = await Promise.all([
-      buildSongSection(content.songIds),
+    const [albums, artists, playlists, styleSections] = await Promise.all([
       buildAlbumSection(content.albumIds),
       buildArtistSection(content.artistIds),
       buildPlaylistSection(content.playlistIds),
@@ -263,7 +248,6 @@ export const getHubById = async (req, res, next) => {
         languages: content.languages ?? [],
       },
       filters: { style, language },
-      songs,
       albums,
       artists,
       playlists,

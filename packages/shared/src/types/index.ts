@@ -248,7 +248,6 @@ export interface HubDetailResponse {
     languages: HubLanguageChip[];
   };
   filters: HubFilters;
-  songs: HubSectionPayload<Song>;
   /** A shelf per top style; empty once a chip is chosen. */
   styleSections: {
     slug: string;

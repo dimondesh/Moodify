@@ -40,6 +40,7 @@ const countBy = (items, key) => {
 /**
  * Chips of a hub: the styles and languages it can be narrowed to. Which chips exist does not
  * depend on the filters; their counts do (each facet is counted under the other one).
+ * A page shows releases, not tracks: a choice with no album or artist counts as empty.
  * @param {{slug: string, minTracks?: number}[]} styleNodes styles of the root
  */
 export const hubFacets = (catalog, source, styleNodes = [], { style, language } = {}) => {
@@ -48,15 +49,27 @@ export const hubFacets = (catalog, source, styleNodes = [], { style, language } 
   const allLanguages = countBy(all, (s) => s.language);
   const styles = countBy(language ? all.filter((s) => s.language === language) : all, (s) => s.style);
   const languages = countBy(style ? all.filter((s) => s.style === style) : all, (s) => s.language);
+  const shows = (filters) => {
+    const { albumIds, artistIds } = rankHub(catalog, hubPool(catalog, source, filters), { kind: source.kind });
+    return albumIds.length > 0 || artistIds.length > 0;
+  };
   return {
     styles: styleNodes
-      .filter((n) => (allStyles.get(n.slug) || 0) >= (n.minTracks ?? 25))
+      .filter((n) => (allStyles.get(n.slug) || 0) >= (n.minTracks ?? 25) && shows({ style: n.slug }))
       .sort((a, b) => allStyles.get(b.slug) - allStyles.get(a.slug))
-      .map((n) => ({ slug: n.slug, trackCount: styles.get(n.slug) || 0 })),
+      .map(({ slug }) => ({
+        slug,
+        trackCount: shows({ style: slug, language }) ? styles.get(slug) || 0 : 0,
+      })),
     languages: [...allLanguages]
-      .filter(([code, count]) => code !== "other" && count >= MIN_LANGUAGE_TRACKS)
+      .filter(
+        ([code, count]) => code !== "other" && count >= MIN_LANGUAGE_TRACKS && shows({ language: code }),
+      )
       .sort((a, b) => b[1] - a[1])
-      .map(([code]) => ({ code, trackCount: languages.get(code) || 0 })),
+      .map(([code]) => ({
+        code,
+        trackCount: shows({ style, language: code }) ? languages.get(code) || 0 : 0,
+      })),
   };
 };
 

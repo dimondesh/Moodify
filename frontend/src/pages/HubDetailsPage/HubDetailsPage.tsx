@@ -1,21 +1,44 @@
 import { useCallback, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import HubDetailsSkeleton from "@/components/ui/skeletons/HubDetailsSkeleton";
 import HorizontalSection from "../HomePage/HorizontalSection";
 import { useHub } from "@/hooks/queries";
 import { getHubDisplayName } from "@/lib/entitySection";
+import { cn } from "@/lib/utils";
+import HubChips from "./HubChips";
 import type { Album, Artist, Playlist } from "@moodify/shared/types";
 
 const HubDetailsPage = () => {
   const { t, i18n } = useTranslation();
   const { hubId } = useParams<{ hubId: string }>();
   const navigate = useNavigate();
-  const { data, isPending, error } = useHub(hubId);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const style = searchParams.get("style");
+  const language = searchParams.get("language");
+  const { data, isPending, isPlaceholderData, error } = useHub(hubId, {
+    style,
+    language,
+  });
 
   const hub = data?.hub;
   const displayName = hub ? getHubDisplayName(hub, i18n.language) : "";
+
+  // Replace, not push: "back" leaves the hub instead of undoing chips.
+  const setFilter = useCallback(
+    (key: "style" | "language", value: string | null) => {
+      setSearchParams(
+        (params) => {
+          if (value) params.set(key, value);
+          else params.delete(key);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const albumPreviewItems = useMemo(
     () =>
@@ -87,7 +110,7 @@ const HubDetailsPage = () => {
 
   const handleShowAllPlaylists = useCallback(() => {
     navigate("/list", {
-      state: { title: t("hubpage.playlists"), items: playlistAllItems },
+      state: { title: t("hubpage.mixes"), items: playlistAllItems },
     });
   }, [navigate, t, playlistAllItems]);
 
@@ -95,7 +118,7 @@ const HubDetailsPage = () => {
     return <HubDetailsSkeleton />;
   }
 
-  if (error || !hub) {
+  if (error || !data || !hub) {
     return (
       <div className="p-6 text-center text-zinc-400">
         {t("hubpage.notFound")}
@@ -109,6 +132,10 @@ const HubDetailsPage = () => {
   );
   const heroGradient = `linear-gradient(to bottom, ${fade.join(", ")})`;
 
+  // A chip counts tracks, the rows need whole releases: a filter can leave none.
+  const isEmpty =
+    !data.playlists.total && !data.albums.total && !data.artists.total;
+
   return (
     <>
       <Helmet>
@@ -121,13 +148,74 @@ const HubDetailsPage = () => {
           style={{ background: heroGradient }}
         />
         <div className="relative z-10">
-          <div className="px-4 sm:px-6 pt-8 pb-20 sm:pt-12 sm:pb-28">
+          <div className="px-4 sm:px-6 pt-8 pb-12 sm:pt-12 sm:pb-20">
             <h1 className="text-white text-4xl sm:text-6xl font-bold leading-tight">
               {displayName}
             </h1>
           </div>
 
-          <div className="p-4 sm:p-6 space-y-8">
+          <div className="px-4 sm:px-6 space-y-2">
+            <HubChips
+              allLabel={t("hubpage.allStyles")}
+              selected={style}
+              onSelect={(value) => setFilter("style", value)}
+              chips={hub.styles.map((chip) => ({
+                value: chip.slug,
+                label: getHubDisplayName(
+                  { name: chip.slug, localizedNames: chip.localizedNames },
+                  i18n.language,
+                ),
+                disabled: chip.trackCount === 0,
+              }))}
+            />
+            {(language ||
+              hub.languages.filter((l) => l.trackCount > 0).length > 1) && (
+              <HubChips
+                label={t("hubpage.language")}
+                allLabel={t("hubpage.allLanguages")}
+                selected={language}
+                onSelect={(value) => setFilter("language", value)}
+                chips={hub.languages.map((chip) => ({
+                  value: chip.code,
+                  label: t(`hubpage.languages.${chip.code}`, {
+                    defaultValue: chip.code.toUpperCase(),
+                  }),
+                  disabled: chip.trackCount === 0,
+                }))}
+              />
+            )}
+          </div>
+
+          <div
+            // A new filter starts its rows from the left.
+            key={`${data.filters.style}-${data.filters.language}`}
+            className={cn(
+              "p-4 sm:p-6 space-y-8 transition-opacity",
+              isPlaceholderData && "opacity-50",
+            )}
+          >
+            {isEmpty && (
+              <p className="py-12 text-center text-zinc-400">
+                {t("hubpage.empty")}
+              </p>
+            )}
+            {data.styleSections.map((section) => (
+              <HorizontalSection
+                key={section.slug}
+                title={getHubDisplayName(
+                  { name: section.slug, localizedNames: section.localizedNames },
+                  i18n.language,
+                )}
+                items={section.albums.map((album) => ({
+                  ...album,
+                  songs: album.songs ?? [],
+                  itemType: "album" as const,
+                }))}
+                totalCount={section.albums.length}
+                isLoading={false}
+                t={t}
+              />
+            ))}
             <HorizontalSection
               title={t("hubpage.albums")}
               items={albumPreviewItems}
@@ -145,9 +233,9 @@ const HubDetailsPage = () => {
               onShowAll={handleShowAllArtists}
             />
             <HorizontalSection
-              title={t("hubpage.playlists")}
+              title={t("hubpage.mixes")}
               items={playlistPreviewItems}
-              totalCount={data?.playlists?.total}
+              totalCount={data.playlists.total}
               isLoading={false}
               t={t}
               onShowAll={handleShowAllPlaylists}

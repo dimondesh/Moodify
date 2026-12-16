@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import CardGridSkeleton from "@/components/ui/skeletons/CardGridSkeleton";
-import { useHubs } from "@/hooks/queries";
+import { useHubTree, useHubsForUser } from "@/hooks/queries";
+import { useAuthStore } from "@/stores/useAuthStore";
 import { getHubDisplayName } from "@/lib/entitySection";
 import { getImageUrlByKey } from "@/lib/imageUrl";
 import {
@@ -96,9 +97,11 @@ const HubCard = ({ hub }: { hub: Hub }) => {
 
 const HubBrowseGrid = () => {
   const { t } = useTranslation();
-  const { data: hubs = [], isPending } = useHubs();
+  const user = useAuthStore((s) => s.user);
+  const { data: tree, isPending } = useHubTree();
+  const { data: forYouIds = [] } = useHubsForUser(user?.id);
 
-  if (isPending && hubs.length === 0) {
+  if (isPending) {
     return (
       <div>
         <div className="h-8 w-48 bg-zinc-800 rounded mb-4 animate-pulse" />
@@ -107,11 +110,21 @@ const HubBrowseGrid = () => {
     );
   }
 
-  if (hubs.length === 0) {
+  const genres = tree?.genres ?? [];
+  const contexts = tree?.contexts ?? [];
+
+  if (!genres.length && !contexts.length) {
     return (
       <p className="text-zinc-400 text-center py-12">{t("searchpage.noHubs")}</p>
     );
   }
+
+  // Genres of the user's taste lead; the sort keeps the order of the rest.
+  const rank = (hub: Hub) => {
+    const i = forYouIds.indexOf(hub._id);
+    return i === -1 ? forYouIds.length : i;
+  };
+  const hubs = [...genres].sort((a, b) => rank(a) - rank(b)).concat(contexts);
 
   return (
     <div>

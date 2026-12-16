@@ -45,6 +45,16 @@ const facets = hubFacets(catalog, genre, styles, { language: "ru" });
 assert.deepEqual(facets.styles, [{ slug: "trap", trackCount: 0 }, { slug: "drill", trackCount: 12 }]);
 assert.deepEqual(facets.languages, [{ code: "en", trackCount: 31 }, { code: "ru", trackCount: 12 }]);
 
+// Ten German tracks, each lost on an album and an artist that are mostly rock: no chip.
+const buried = Array.from({ length: 10 }, (_, i) => {
+  const shared = { albumId: `b${i}`, artists: [`br${i}`] };
+  return [
+    song(400 + i, { ...shared, language: "de" }),
+    ...[0, 1, 2].map((j) => song(`5${i}${j}`, { ...shared, root: "rock" })),
+  ];
+}).flat();
+assert.deepEqual(hubFacets([...catalog, ...buried], genre).languages.map((l) => l.code), ["en", "ru"]);
+
 const ranked = rankHub(catalog, hubPool(catalog, genre), { limit: 100 });
 assert.equal(ranked.trackCount, 43);
 assert.ok(!ranked.albumIds.includes("mixed"));
