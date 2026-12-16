@@ -4,7 +4,7 @@
  */
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { fetchApiEndpoint, fetchHomeBootstrap } from '@moodify/shared/api/home';
-import { fetchHubById, fetchHubs } from '@moodify/shared/api/hubs';
+import { fetchHubById, fetchHubsForUser, fetchHubTree } from '@moodify/shared/api/hubs';
 import {
   fetchLibrarySummary,
   toggleAlbumInLibrary,
@@ -32,6 +32,7 @@ import {
   removeRecentSearch,
 } from '@moodify/shared/api/search';
 import { queryKeys } from '@moodify/shared/queryKeys';
+import type { HubFilters } from '@moodify/shared/types';
 import { tap } from '@/lib/haptics';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
@@ -72,16 +73,29 @@ export function useArtist(id: string | undefined) {
   });
 }
 
-export function useHubs() {
-  return useQuery({ queryKey: queryKeys.hubs.list, queryFn: fetchHubs, staleTime: 6 * HOUR });
+export function useHubTree() {
+  return useQuery({ queryKey: queryKeys.hubs.tree, queryFn: fetchHubTree, staleTime: 6 * HOUR });
 }
 
-export function useHub(id: string | undefined) {
+/** Ids of genre hubs by the user's taste; keyed by user so accounts don't share them. */
+export function useHubsForUser() {
+  const userId = useAuthStore((s) => s.user?.id);
   return useQuery({
-    queryKey: queryKeys.hubs.detail(id ?? ''),
-    queryFn: () => fetchHubById(id!),
+    queryKey: [...queryKeys.hubs.forYou, userId],
+    queryFn: fetchHubsForUser,
+    enabled: Boolean(userId),
+    staleTime: 6 * HOUR,
+  });
+}
+
+export function useHub(id: string | undefined, filters: HubFilters = {}) {
+  return useQuery({
+    queryKey: queryKeys.hubs.detail(id ?? '', filters),
+    queryFn: () => fetchHubById(id!, filters),
     enabled: Boolean(id),
     staleTime: 6 * HOUR,
+    // Keep the page while a chip loads, but never show another hub's content.
+    placeholderData: (previous) => (previous?.hub._id === id ? previous : undefined),
   });
 }
 

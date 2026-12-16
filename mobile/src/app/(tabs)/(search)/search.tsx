@@ -16,7 +16,8 @@ import { Screen } from '@/components/Screen';
 import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
 import {
-  useHubs,
+  useHubsForUser,
+  useHubTree,
   useRecentSearches,
   useRecentSearchActions,
   useSearchQuery,
@@ -117,20 +118,27 @@ function HubCard({ hub, width }: { hub: Hub; width: number }) {
 function HubGrid() {
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
-  const hubs = useHubs();
+  const tree = useHubTree();
+  const { data: forYouIds = [] } = useHubsForUser();
   const card = Math.floor((width - spacing.lg * 2 - spacing.md) / 2);
-  if (hubs.isPending) return <LoadingState />;
-  if (hubs.isError) {
-    return <MessageState message={t('errors.loadingFailed')} onRetry={() => void hubs.refetch()} />;
+  if (tree.isPending) return <LoadingState />;
+  if (tree.isError) {
+    return <MessageState message={t('errors.loadingFailed')} onRetry={() => void tree.refetch()} />;
   }
-  if (hubs.data.length === 0) return <MessageState message={t('searchpage.noHubs')} />;
+  // Genres of the user's taste lead; the sort keeps the order of the rest.
+  const rank = (hub: Hub) => {
+    const i = forYouIds.indexOf(hub._id);
+    return i === -1 ? forYouIds.length : i;
+  };
+  const hubs = [...tree.data.genres].sort((a, b) => rank(a) - rank(b)).concat(tree.data.contexts);
+  if (hubs.length === 0) return <MessageState message={t('searchpage.noHubs')} />;
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.heading, styles.hubHeading]}>
         {t('searchpage.browseAll')}
       </Text>
       <View style={styles.hubs}>
-        {hubs.data.map((hub) => (
+        {hubs.map((hub) => (
           <HubCard key={hub._id} hub={hub} width={card} />
         ))}
       </View>
