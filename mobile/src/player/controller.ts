@@ -619,8 +619,18 @@ export function startPlayerController(): () => void {
       refreshNowPlaying();
       return;
     }
+    const seekVersionBefore = s.seekVersion;
     void s.playNext().finally(() => {
-      if (get().currentSong?._id === songIdBefore) endHandled = false;
+      const after = get();
+      if (after.currentSong?._id !== songIdBefore) return;
+      endHandled = false;
+      // playNext picked the same song again: the deck has ended, start it.
+      if (after.seekVersion !== seekVersionBefore && after.isPlaying) {
+        preparedFor = null;
+        engine.seek(0);
+        engine.play();
+        refreshNowPlaying();
+      }
     });
   };
 

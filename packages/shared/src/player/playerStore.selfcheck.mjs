@@ -449,4 +449,18 @@ const cur = (store) => store.get().currentSong?._id;
   assert.equal(cur(store), "b");
 }
 
+// A queue of one with repeat all: the song stays, so seekVersion marks the restart.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a"]), 0);
+  s().setRepeatMode("all");
+  const before = s().seekVersion;
+  await s().playNext();
+  assert.equal(cur(store), "a");
+  assert.equal(s().isPlaying, true);
+  assert.equal(s().seekVersion, before + 1);
+}
+
 console.log("ok");

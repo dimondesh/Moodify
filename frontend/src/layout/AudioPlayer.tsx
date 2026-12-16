@@ -175,20 +175,27 @@ const AudioPlayer = () => {
     const songIdBefore = state.currentSong?._id;
     reportPlay(playTrackerRef.current.end());
 
-    if (state.repeatMode === "one") {
-      fallbackTriggeredRef.current = false;
+    const restart = () => {
       audio.currentTime = 0;
       appDrivenRef.current = true;
       void audio.play().finally(() => {
         appDrivenRef.current = false;
       });
+    };
+
+    if (state.repeatMode === "one") {
+      fallbackTriggeredRef.current = false;
+      restart();
       return;
     }
 
+    const seekVersionBefore = state.seekVersion;
     void state.playNext().finally(() => {
-      if (usePlayerStore.getState().currentSong?._id === songIdBefore) {
-        fallbackTriggeredRef.current = false;
-      }
+      const after = usePlayerStore.getState();
+      if (after.currentSong?._id !== songIdBefore) return;
+      fallbackTriggeredRef.current = false;
+      // playNext picked the same song again: the element has ended, start it.
+      if (after.seekVersion !== seekVersionBefore && after.isPlaying) restart();
     });
   }, [reportPlay]);
 

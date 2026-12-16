@@ -344,6 +344,12 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         }
       };
 
+      // Skipping onto the current song (a queue of one with repeat all) changes
+      // neither the song nor isPlaying: bumping seekVersion tells the player to
+      // start it over.
+      const seekVersionFor = (next: Song) =>
+        get().seekVersion + (get().currentSong?._id === next._id ? 1 : 0);
+
       const enrichSongWithAlbumTitleIfNeeded = async (song: Song) => {
         if (song.albumTitle || !song.albumId) return;
         try {
@@ -1723,6 +1729,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             platform.onPlaybackIntent(true);
             set({
               currentSong: fullNextSong,
+              seekVersion: seekVersionFor(fullNextSong),
               isPlaying: true,
               userQueue: remainingUserQueue,
               currentTime: 0,
@@ -1805,6 +1812,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             platform.onPlaybackIntent(true);
             set({
               currentSong: fullNextSong,
+              seekVersion: seekVersionFor(fullNextSong),
               isPlaying: true,
               playbackPointer: resolvedPtr,
               queue: newQueue,
@@ -1920,6 +1928,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
           platform.onPlaybackIntent(true);
           set({
             currentSong: fullNextSong,
+            seekVersion: seekVersionFor(fullNextSong),
             currentIndex: nextIndex,
             isPlaying: true,
             shuffleHistory: tempShuffleHistory,
