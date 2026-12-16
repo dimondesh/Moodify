@@ -1,4 +1,5 @@
 node_modules/
+.obsidian/
 **/__pycache__/
 *.pyc
 .DS_Store
