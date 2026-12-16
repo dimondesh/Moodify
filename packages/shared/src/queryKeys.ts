@@ -18,7 +18,12 @@ export const queryKeys = {
   },
   hubs: {
     list: ["hubs", "list"] as const,
-    detail: (id: string) => ["hubs", id] as const,
+    tree: ["hubs", "tree"] as const,
+    forYou: ["hubs", "forYou"] as const,
+    detail: (id: string, filters?: { style?: string | null; language?: string | null }) =>
+      filters?.style || filters?.language
+        ? (["hubs", id, filters.style ?? null, filters.language ?? null] as const)
+        : (["hubs", id] as const),
   },
   library: {
     summary: ["library", "summary"] as const,

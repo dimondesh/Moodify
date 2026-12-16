@@ -195,6 +195,8 @@ export interface HubPreviewCover {
 
 export interface Hub {
   _id: string;
+  /** Genre node or mood context; absent on hubs generated before v2. */
+  slug?: string;
   name: string;
   localizedNames?: { en?: string; ru?: string; uk?: string };
   categoryType: "Genre" | "Mood";
@@ -208,8 +210,51 @@ export interface HubSectionPayload<T> {
   items: T[];
 }
 
+export interface HubStyleChip {
+  slug: string;
+  localizedNames?: Hub["localizedNames"];
+  /** Under the chosen language; may be 0. */
+  trackCount: number;
+}
+
+export interface HubLanguageChip {
+  /** A language code, or "none" for instrumentals (`hubpage.languages.*`). */
+  code: string;
+  /** Under the chosen style; may be 0. */
+  trackCount: number;
+}
+
+export interface HubFilters {
+  style?: string | null;
+  language?: string | null;
+}
+
+export interface HubNode extends Hub {
+  trackCount: number;
+  languages: HubLanguageChip[];
+  /** Genres only. */
+  styles?: HubStyleChip[];
+}
+
+export interface HubTreeResponse {
+  genres: HubNode[];
+  contexts: HubNode[];
+}
+
 export interface HubDetailResponse {
-  hub: Hub;
+  hub: Hub & {
+    trackCount: number;
+    styles: HubStyleChip[];
+    languages: HubLanguageChip[];
+  };
+  filters: HubFilters;
+  songs: HubSectionPayload<Song>;
+  /** A shelf per top style; empty once a chip is chosen. */
+  styleSections: {
+    slug: string;
+    localizedNames?: Hub["localizedNames"];
+    albums: Album[];
+  }[];
   albums: HubSectionPayload<Album>;
   artists: HubSectionPayload<Artist>;
   playlists: HubSectionPayload<Playlist>;

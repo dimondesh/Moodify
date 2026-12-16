@@ -11,7 +11,7 @@ import { generateHomeFeedForUser } from "../lib/home/homeFeedGenerator.service.j
 import { warmTrendingCache } from "../lib/home/trending.service.js";
 import { User } from "../models/user.model.js";
 import { cleanAllTempDirectories } from "../lib/media/tempCleanup.service.js";
-import { runCategoryEmbeddingsAndHubs } from "../lib/recommendations/hubGenerator.service.js";
+import { generateHubs } from "../lib/recommendations/hubGenerator.service.js";
 import { refreshEmbeddingMapsIfNeeded } from "../lib/embeddings/embeddingMap.service.js";
 import { generateMissingTrackEmbeddings } from "../lib/embeddings/missingTrackEmbeddings.service.js";
 
@@ -94,7 +94,7 @@ export async function runGlobalMixesGeneration() {
 }
 
 export async function runHubGeneration() {
-  return runCategoryEmbeddingsAndHubs();
+  return generateHubs();
 }
 
 export async function runHomeFeedGeneration({ userId } = {}) {
@@ -144,7 +144,7 @@ export function registerCronJobs() {
     }),
   );
 
-  // 01:00 — global GENRE_MIX / MOOD_MIX, then category embeddings + hubs
+  // 01:00 — global GENRE_MIX / MOOD_MIX, then hubs
   tasks.push(
     cron.schedule("0 1 * * *", async () => {
       console.log(
@@ -157,7 +157,7 @@ export function registerCronJobs() {
       }
 
       console.log(
-        "CRON JOB: Starting category embeddings and hub generation...",
+        "CRON JOB: Starting hub generation...",
       );
       try {
         const hubCount = await runHubGeneration();

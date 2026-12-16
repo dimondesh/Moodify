@@ -1,54 +1,37 @@
+// Hubs of the genre roots and mood contexts (docs/recs/phase-5.md, 5A): generation, and the
+// same composition on request for a hub narrowed by style or language.
 import crypto from "crypto";
-import { Genre } from "../../models/genre.model.js";
-import { Mood } from "../../models/mood.model.js";
-import { Song } from "../../models/song.model.js";
 import { Album } from "../../models/album.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { Hub } from "../../models/hub.model.js";
-import {
-  EMBEDDING_DIM,
-  VALID_SONG_EMBEDDING,
-  VALID_ENTITY_EMBEDDING,
-} from "../../constants/embedding.js";
-import { cosineSimilarity } from "./recommendation.service.js";
-import {
-  calculateCentroids,
-  getCategoryModel,
-  getCategoryTagField,
-  recomputeCentroidForCategory,
-} from "./categoryEmbedding.service.js";
+import { GenreNode } from "../../models/genreNode.model.js";
+import { MoodContext } from "../../models/moodContext.model.js";
 import {
   HUB_MIN_TRACKS,
   HUB_STORE_LIMIT,
-  HUB_CANDIDATE_POOL,
   HUB_PREVIEW_COUNT,
+  HUB_STYLE_SECTIONS,
 } from "../../constants/hub.js";
-import { mapWithConcurrency } from "../core/asyncUtils.js";
 import redisClient from "../core/redis.js";
+import { loadMixCatalog } from "./mixBuilder.service.js";
+import { hubFacets, hubPool, mixesInLanguage, rankHub } from "./hubBuilder.js";
 
-const HUB_UPSERT_CONCURRENCY = 5;
-
-export {
-  HUB_MIN_TRACKS,
-  HUB_STORE_LIMIT,
-  HUB_CANDIDATE_POOL,
-  HUB_PREVIEW_COUNT,
-};
-
-export const HUBS_CACHE_KEY = "cache:/api/hubs";
-
-const COVER_SELECT = "images imagePublicId coverAccentHex";
-
+/** Every cached hubs response (list, tree, pages with their filters). */
 export const invalidateHubsCache = async () => {
   try {
-    if (redisClient.isOpen) {
-      await redisClient.del(HUBS_CACHE_KEY);
+    if (!redisClient.isOpen) return;
+    for await (const found of redisClient.scanIterator({ MATCH: "cache:/api/hubs*", COUNT: 200 })) {
+      // node-redis 4 yields keys one by one, 5 in batches.
+      const keys = [found].flat();
+      if (keys.length) await redisClient.del(keys);
     }
   } catch (error) {
     console.error("[invalidateHubsCache]:", error);
   }
 };
+
+const COVER_SELECT = "images imagePublicId coverAccentHex";
 
 const HUB_ACCENT_COLORS = [
   "#E13300",
@@ -63,9 +46,6 @@ const HUB_ACCENT_COLORS = [
   "#E91429",
 ];
 
-const hasValidEmbedding = (vec) =>
-  Array.isArray(vec) && vec.length === EMBEDDING_DIM;
-
 const pickAccentColor = (categoryId) => {
   const hash = crypto
     .createHash("md5")
@@ -73,165 +53,6 @@ const pickAccentColor = (categoryId) => {
     .digest();
   const index = hash.readUInt32BE(0) % HUB_ACCENT_COLORS.length;
   return HUB_ACCENT_COLORS[index];
-};
-
-const rankBySimilarity = (hubEmbedding, entities, limit) =>
-  entities
-    .map((entity) => ({
-      _id: entity._id,
-      score: cosineSimilarity(hubEmbedding, entity.embedding),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((item) => item._id);
-
-const getTopAlbumIdsByPlayCount = async (categoryId, tagField, limit) => {
-  const rows = await Song.aggregate([
-    {
-      $match: {
-        [tagField]: categoryId,
-        albumId: { $ne: null },
-        ...VALID_SONG_EMBEDDING,
-      },
-    },
-    {
-      $group: {
-        _id: "$albumId",
-        playCount: { $sum: "$playCount" },
-      },
-    },
-    { $sort: { playCount: -1 } },
-    { $limit: limit },
-  ]);
-
-  return rows.map((row) => row._id);
-};
-
-const getTopArtistIdsByPlayCount = async (categoryId, tagField, limit) => {
-  const rows = await Song.aggregate([
-    {
-      $match: {
-        [tagField]: categoryId,
-        ...VALID_SONG_EMBEDDING,
-      },
-    },
-    { $unwind: "$artist" },
-    {
-      $group: {
-        _id: "$artist",
-        playCount: { $sum: "$playCount" },
-      },
-    },
-    { $sort: { playCount: -1 } },
-    { $limit: limit },
-  ]);
-
-  return rows.map((row) => row._id);
-};
-
-const getSongIdsForCategory = async (categoryId, tagField) => {
-  const songs = await Song.find({
-    [tagField]: categoryId,
-    ...VALID_SONG_EMBEDDING,
-  })
-    .select("_id")
-    .lean();
-
-  return songs.map((song) => song._id);
-};
-
-const findNearestAlbumIds = async (hubEmbedding, categoryId, tagField) => {
-  if (!hasValidEmbedding(hubEmbedding)) return [];
-
-  const albumIds = await getTopAlbumIdsByPlayCount(
-    categoryId,
-    tagField,
-    HUB_CANDIDATE_POOL,
-  );
-  if (!albumIds.length) return [];
-
-  const candidates = await Album.find({
-    _id: { $in: albumIds },
-    ...VALID_ENTITY_EMBEDDING,
-  })
-    .select("_id embedding")
-    .lean();
-
-  return rankBySimilarity(hubEmbedding, candidates, HUB_STORE_LIMIT);
-};
-
-const findNearestArtistIds = async (hubEmbedding, categoryId, tagField) => {
-  if (!hasValidEmbedding(hubEmbedding)) return [];
-
-  const artistIds = await getTopArtistIdsByPlayCount(
-    categoryId,
-    tagField,
-    HUB_CANDIDATE_POOL,
-  );
-  if (!artistIds.length) return [];
-
-  const candidates = await Artist.find({
-    _id: { $in: artistIds },
-    ...VALID_ENTITY_EMBEDDING,
-  })
-    .select("_id embedding")
-    .lean();
-
-  return rankBySimilarity(hubEmbedding, candidates, HUB_STORE_LIMIT);
-};
-
-const findNearestPlaylistIds = async (hubEmbedding, categoryId, tagField) => {
-  if (!hasValidEmbedding(hubEmbedding)) return [];
-
-  const songIds = await getSongIdsForCategory(categoryId, tagField);
-  if (!songIds.length) return [];
-
-  const candidates = await Playlist.find({
-    songs: { $in: songIds },
-    isPublic: true,
-    ...VALID_ENTITY_EMBEDDING,
-  })
-    .select("_id embedding")
-    .lean();
-
-  const pool =
-    candidates.length > HUB_CANDIDATE_POOL
-      ? candidates.slice(0, HUB_CANDIDATE_POOL)
-      : candidates;
-
-  return rankBySimilarity(hubEmbedding, pool, HUB_STORE_LIMIT);
-};
-
-const findEligibleCategories = async (Model, categoryType, tagField) => {
-  const categories = await Model.find({
-    ...VALID_ENTITY_EMBEDDING,
-  })
-    .select("_id name localizedNames embedding")
-    .lean();
-
-  const eligible = await mapWithConcurrency(
-    categories,
-    async (category) => {
-      const trackCount = await Song.countDocuments({
-        [tagField]: category._id,
-        ...VALID_SONG_EMBEDDING,
-      });
-
-      if (trackCount < HUB_MIN_TRACKS) return null;
-
-      return {
-        categoryType,
-        categoryId: category._id,
-        name: category.name,
-        localizedNames: category.localizedNames,
-        embedding: category.embedding,
-        trackCount,
-      };
-    },
-    HUB_UPSERT_CONCURRENCY,
-  );
-
-  return eligible.filter(Boolean);
 };
 
 const toPreviewCover = (entity, entityType) => {
@@ -268,7 +89,7 @@ const buildPreviewCoversFromMaps = (
   return covers.slice(0, HUB_PREVIEW_COUNT);
 };
 
-export const buildPreviewCovers = async (albumIds = [], artistIds = []) => {
+const buildPreviewCovers = async (albumIds = [], artistIds = []) => {
   const albumSlice = albumIds.slice(0, HUB_PREVIEW_COUNT);
   const neededArtists = Math.max(0, HUB_PREVIEW_COUNT - albumSlice.length);
   const artistSlice = artistIds.slice(0, neededArtists);
@@ -346,8 +167,12 @@ export const attachPreviewCoversToHubs = async (hubs) => {
     const {
       albumIds: _albumIds,
       artistIds: _artistIds,
-      embedding: _embedding,
+      songIds: _songIds,
       playlistIds: _playlistIds,
+      styles: _styles,
+      languages: _languages,
+      styleSections: _styleSections,
+      order: _order,
       trackCount: _trackCount,
       categoryId: _categoryId,
       generatedAt: _generatedAt,
@@ -358,121 +183,136 @@ export const attachPreviewCoversToHubs = async (hubs) => {
   });
 };
 
-export const upsertHubForCategory = async (category, generatedAt = new Date()) => {
-  const tagField = getCategoryTagField(category.categoryType);
-  if (!tagField || !hasValidEmbedding(category.embedding)) {
-    return null;
-  }
+const toSource = (hub, context) =>
+  hub.categoryType === "Genre"
+    ? { kind: "genre", slug: hub.slug }
+    : { kind: "context", context };
 
-  const [albumIds, artistIds, playlistIds] = await Promise.all([
-    findNearestAlbumIds(category.embedding, category.categoryId, tagField),
-    findNearestArtistIds(category.embedding, category.categoryId, tagField),
-    findNearestPlaylistIds(category.embedding, category.categoryId, tagField),
-  ]);
-
-  const previewCovers = await buildPreviewCovers(albumIds, artistIds);
-
-  return Hub.findOneAndUpdate(
-    {
-      categoryType: category.categoryType,
-      categoryId: category.categoryId,
-    },
-    {
-      $set: {
-        name: category.name,
-        localizedNames: category.localizedNames,
-        embedding: category.embedding,
-        trackCount: category.trackCount,
-        accentColor: pickAccentColor(category.categoryId),
-        albumIds,
-        artistIds,
-        playlistIds,
-        previewCovers,
-        generatedAt,
-      },
-    },
-    { upsert: true, setDefaultsOnInsert: true, new: true },
-  );
+/** The mixes of a hub: the root's and its styles' (or one style's), or the context's. */
+const findMixes = async (categoryType, ids) => {
+  const mixes = await Playlist.find({
+    owner: null,
+    type: categoryType === "Genre" ? "GENRE_MIX" : "MOOD_MIX",
+    sourceId: { $in: ids },
+  })
+    .select("_id sourceId songs")
+    .lean();
+  const order = ids.map(String);
+  return mixes.sort((a, b) => order.indexOf(String(a.sourceId)) - order.indexOf(String(b.sourceId)));
 };
 
-export const refreshHubForCategory = async (categoryType, categoryId) => {
-  const tagField = getCategoryTagField(categoryType);
-  const Model = getCategoryModel(categoryType);
-  if (!tagField || !Model) return null;
+const styleNodesOf = (slug) => GenreNode.find({ parent: slug }).lean();
 
-  const embedding = await recomputeCentroidForCategory(categoryType, categoryId);
-  const trackCount = await Song.countDocuments({
-    [tagField]: categoryId,
-    ...VALID_SONG_EMBEDDING,
+/**
+ * The contents of a hub under filters, computed now. Unfiltered pages are stored by
+ * generateHubs, this serves the chips.
+ */
+export const composeFilteredHub = async (hub, { style, language }) => {
+  const [catalog, context, styleNodes] = await Promise.all([
+    loadMixCatalog(),
+    hub.categoryType === "Mood" ? MoodContext.findById(hub.categoryId).lean() : null,
+    hub.categoryType === "Genre" ? styleNodesOf(hub.slug) : [],
+  ]);
+  const source = toSource(hub, context);
+  const ranked = rankHub(catalog, hubPool(catalog, source, { style, language }), {
+    limit: HUB_STORE_LIMIT,
+    kind: source.kind,
   });
 
-  if (!embedding || trackCount < HUB_MIN_TRACKS) {
-    await Hub.deleteOne({ categoryType, categoryId });
-    await invalidateHubsCache();
-    return null;
+  const styleIds = styleNodes.map((n) => n._id);
+  const chosen = style ? styleNodes.filter((n) => n.slug === style).map((n) => n._id) : null;
+  let mixes = await findMixes(hub.categoryType, chosen ?? [hub.categoryId, ...styleIds]);
+  if (language) mixes = mixesInLanguage(mixes, catalog, language);
+
+  return {
+    ...ranked,
+    playlistIds: mixes.map((m) => m._id),
+    ...hubFacets(catalog, source, styleNodes, { style, language }),
+  };
+};
+
+/** What generateHubs would store, without writing. */
+export const planHubs = async () => {
+  const [catalog, nodes, contexts] = await Promise.all([
+    loadMixCatalog({ fresh: true }),
+    GenreNode.find().lean(),
+    MoodContext.find().sort({ order: 1 }).lean(),
+  ]);
+
+  const sources = [
+    ...nodes
+      .filter((n) => n.level === 0)
+      .map((node) => ({
+        node,
+        categoryType: "Genre",
+        source: { kind: "genre", slug: node.slug },
+        styleNodes: nodes.filter((n) => n.parent === node.slug),
+      })),
+    ...contexts.map((context) => ({
+      node: context,
+      categoryType: "Mood",
+      source: { kind: "context", context },
+      styleNodes: [],
+    })),
+  ];
+
+  const plans = [];
+  for (const { node, categoryType, source, styleNodes } of sources) {
+    const pool = hubPool(catalog, source);
+    if (pool.length < (node.minTracks ?? HUB_MIN_TRACKS)) continue;
+
+    const ranked = rankHub(catalog, pool, { limit: HUB_STORE_LIMIT, kind: source.kind });
+    const facets = hubFacets(catalog, source, styleNodes);
+    const namesBySlug = new Map(styleNodes.map((n) => [n.slug, n.localizedNames]));
+    const styles = facets.styles.map((s) => ({ ...s, localizedNames: namesBySlug.get(s.slug) }));
+    const mixes = await findMixes(categoryType, [node._id, ...styleNodes.map((n) => n._id)]);
+
+    plans.push({
+      categoryType,
+      categoryId: node._id,
+      slug: node.slug,
+      name: node.localizedNames?.en ?? node.slug,
+      localizedNames: node.localizedNames,
+      order: node.order ?? 0,
+      ...ranked,
+      playlistIds: mixes.map((m) => m._id),
+      styles,
+      languages: facets.languages,
+      styleSections: styles.slice(0, HUB_STYLE_SECTIONS).map(({ slug }) => ({
+        slug,
+        albumIds: rankHub(catalog, hubPool(catalog, source, { style: slug }), {
+          limit: HUB_STORE_LIMIT,
+          kind: source.kind,
+        }).albumIds,
+      })),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
   }
-
-  const category = await Model.findById(categoryId)
-    .select("name localizedNames")
-    .lean();
-  if (!category) return null;
-
-  const hub = await upsertHubForCategory({
-    categoryType,
-    categoryId,
-    name: category.name,
-    localizedNames: category.localizedNames,
-    embedding,
-    trackCount,
-  });
-
-  await invalidateHubsCache();
-  return hub;
+  return plans;
 };
 
 export const generateHubs = async () => {
-  const [genreCategories, moodCategories] = await Promise.all([
-    findEligibleCategories(Genre, "Genre", "genres"),
-    findEligibleCategories(Mood, "Mood", "moods"),
-  ]);
-
-  const eligible = [...genreCategories, ...moodCategories];
-  const eligibleKeys = new Set();
-  const now = new Date();
-
-  await mapWithConcurrency(
-    eligible,
-    async (category) => {
-      const key = `${category.categoryType}:${category.categoryId}`;
-      eligibleKeys.add(key);
-      await upsertHubForCategory(category, now);
-    },
-    HUB_UPSERT_CONCURRENCY,
-  );
-
-  const existingHubs = await Hub.find({})
-    .select("_id categoryType categoryId")
-    .lean();
-  const staleIds = existingHubs
-    .filter(
-      (hub) => !eligibleKeys.has(`${hub.categoryType}:${hub.categoryId}`),
-    )
-    .map((hub) => hub._id);
-
-  if (staleIds.length) {
-    await Hub.deleteMany({ _id: { $in: staleIds } });
+  const plans = await planHubs();
+  // An empty catalog or taxonomy must not wipe the hubs there are.
+  if (!plans.length) {
+    console.warn("[generateHubs] Nothing to build, existing hubs kept");
+    return 0;
   }
 
-  console.log(
-    `[generateHubs] Upserted ${eligible.length} hub(s), removed ${staleIds.length} stale`,
-  );
+  const generatedAt = new Date();
+  const kept = [];
+  for (const plan of plans) {
+    const previewCovers = await buildPreviewCovers(plan.albumIds, plan.artistIds);
+    const hub = await Hub.findOneAndUpdate(
+      { categoryType: plan.categoryType, categoryId: plan.categoryId },
+      { $set: { ...plan, accentColor: pickAccentColor(plan.categoryId), previewCovers, generatedAt } },
+      { upsert: true, setDefaultsOnInsert: true, new: true },
+    );
+    kept.push(hub._id);
+  }
 
+  const { deletedCount } = await Hub.deleteMany({ _id: { $nin: kept } });
+  console.log(`[generateHubs] Upserted ${kept.length} hub(s), removed ${deletedCount} stale`);
   await invalidateHubsCache();
-
-  return eligible.length;
-};
-
-export const runCategoryEmbeddingsAndHubs = async () => {
-  await calculateCentroids();
-  return generateHubs();
+  return kept.length;
 };

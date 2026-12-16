@@ -22,6 +22,10 @@ const previewCoverSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const idList = (ref) => [{ type: mongoose.Schema.Types.ObjectId, ref }];
+
+// One per genre root ("Genre", categoryId is a GenreNode) and per mood context ("Mood",
+// categoryId is a MoodContext). The two type names are what shipped clients know.
 const hubSchema = new mongoose.Schema(
   {
     categoryType: {
@@ -33,16 +37,14 @@ const hubSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       required: true,
     },
+    slug: { type: String, default: null },
     name: {
       type: String,
       required: true,
       trim: true,
     },
     localizedNames: localizedNamesSchema,
-    embedding: {
-      type: [Number],
-      default: null,
-    },
+    order: { type: Number, default: 0 },
     trackCount: {
       type: Number,
       default: 0,
@@ -51,15 +53,15 @@ const hubSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    albumIds: [
-      { type: mongoose.Schema.Types.ObjectId, ref: "Album" },
-    ],
-    artistIds: [
-      { type: mongoose.Schema.Types.ObjectId, ref: "Artist" },
-    ],
-    playlistIds: [
-      { type: mongoose.Schema.Types.ObjectId, ref: "Playlist" },
-    ],
+    songIds: idList("Song"),
+    albumIds: idList("Album"),
+    artistIds: idList("Artist"),
+    playlistIds: idList("Playlist"),
+    // Chips of a genre hub, biggest first.
+    styles: [{ _id: false, slug: String, localizedNames: localizedNamesSchema, trackCount: Number }],
+    languages: [{ _id: false, code: String, trackCount: Number }],
+    // The page without a chosen chip: a shelf of albums for each of the biggest styles.
+    styleSections: [{ _id: false, slug: String, albumIds: idList("Album") }],
     previewCovers: {
       type: [previewCoverSchema],
       default: [],

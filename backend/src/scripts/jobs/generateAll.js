@@ -60,7 +60,7 @@ async function main() {
   }
 
   if (runHubs) {
-    console.log("\n=== Category embeddings + hubs ===");
+    console.log("\n=== Hubs ===");
     const count = await runHubGeneration();
     console.log(`Done: ${count} hub(s)`);
   }
@@ -86,6 +86,8 @@ async function main() {
 
   await mongoose.disconnect();
   console.log("\nFinished.");
+  // Redis stays connected and would keep the process alive.
+  process.exit(0);
 }
 
 main().catch((err) => {

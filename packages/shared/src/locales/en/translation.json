@@ -156,6 +156,13 @@
     "clear": "Clear"
   },
   "hubpage": {
+    "tracks": "Tracks",
+    "mixes": "Mixes",
+    "language": "Language",
+    "allStyles": "All styles",
+    "allLanguages": "All languages",
+    "languages": {"en": "English", "ru": "Russian", "uk": "Ukrainian", "es": "Spanish", "ko": "Korean", "de": "German", "ja": "Japanese", "pt": "Portuguese", "ar": "Arabic", "yo": "Yoruba", "none": "Instrumental"},
+    "rows": {"genres": "Genres", "moods": "Moods and activities", "forYou": "For you"},
     "albums": "Albums",
     "artists": "Artists",
     "playlists": "Playlists",

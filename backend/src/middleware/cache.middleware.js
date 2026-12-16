@@ -28,7 +28,8 @@ export const cacheRoute = (
 
       const originalJson = res.json.bind(res);
       res.json = (data) => {
-        if (!res.locals.skipCache) {
+        // The error handler answers through here too; a cache hit always says 200.
+        if (!res.locals.skipCache && res.statusCode < 300) {
           redisClient.setEx(cacheKey, durationInSeconds, JSON.stringify(data));
         }
         originalJson(data);

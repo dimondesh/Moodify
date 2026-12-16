@@ -53,6 +53,7 @@ export const toCatalogSong = (song, features, mean) => {
     axes: features?.axes ?? {},
     bpm: song.audioFeatures?.bpm ?? null,
     camelot: song.audioFeatures?.camelot ?? null,
+    playCount: song.playCount ?? 0,
   };
 };
 
@@ -63,7 +64,7 @@ const readCatalog = async () => {
   const features = await SongFeatures.find().select("song emb axes").lean();
   const byId = new Map(features.map((f) => [String(f.song), f]));
   const songs = await Song.find({ _id: { $in: features.map((f) => f.song) }, tagsV2: { $exists: true } })
-    .select("title artist albumId duration tagsV2 audioFeatures.bpm audioFeatures.camelot")
+    .select("title artist albumId duration playCount tagsV2 audioFeatures.bpm audioFeatures.camelot")
     .lean();
   return songs.map((s) => toCatalogSong(s, byId.get(String(s._id)), mean)).filter((s) => s.vec);
 };

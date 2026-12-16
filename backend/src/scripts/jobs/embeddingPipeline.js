@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Full embedding pipeline: stats → entity embeddings → centroids + hubs.
+ * Full embedding pipeline: stats → entity embeddings → hubs.
  *
  *   cd backend && npm run pipeline:embeddings
  *   npm run pipeline:embeddings -- --stats-only
@@ -11,7 +11,7 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import { connectRedis } from "../../lib/core/redis.js";
 import { printEmbeddingStats } from "../../lib/recommendations/embeddingStats.service.js";
-import { runCategoryEmbeddingsAndHubs } from "../../lib/recommendations/hubGenerator.service.js";
+import { generateHubs } from "../../lib/recommendations/hubGenerator.service.js";
 import { spawn } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -68,8 +68,8 @@ async function main() {
   }
 
   if (runHubs) {
-    console.log("\n=== Category centroids + hubs ===");
-    const hubCount = await runCategoryEmbeddingsAndHubs();
+    console.log("\n=== Hubs ===");
+    const hubCount = await generateHubs();
     console.log(`Done: ${hubCount} hub(s)`);
     await printEmbeddingStats();
   }
