@@ -35,8 +35,10 @@ export async function runFxAutotest(runId: string, cpu: boolean) {
     return engine.snapshot().position - p0;
   };
   const waveSpread = () => {
-    const data = new Uint8Array(fx.analyser.fftSize);
-    fx.analyser.getByteTimeDomainData(data);
+    // Not fx.analyser: on iOS the native wave is its only reader.
+    const tap = engine.debugOutputTap();
+    const data = new Uint8Array(tap.fftSize);
+    tap.getByteTimeDomainData(data);
     let min = 255;
     let max = 0;
     data.forEach((v) => {
