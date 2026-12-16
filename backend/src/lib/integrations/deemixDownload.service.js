@@ -63,7 +63,17 @@ export const killDeemixJob = (jobId) => {
   return true;
 };
 
-const runDeemix = (downloadUrl, downloadDir, homeDir, jobId) =>
+// A stuck deemix would hold its queue forever. Albums take longer than tracks.
+const TRACK_TIMEOUT_MS = 3 * 60 * 1000;
+const ALBUM_TIMEOUT_MS = 30 * 60 * 1000;
+
+const runDeemix = (
+  downloadUrl,
+  downloadDir,
+  homeDir,
+  jobId,
+  timeoutMs = TRACK_TIMEOUT_MS,
+) =>
   new Promise((resolve, reject) => {
     const deemixBin = resolveDeemixBin();
     const args = ["-p", downloadDir, "-b", DEEMIX_BITRATE(), downloadUrl];
@@ -72,7 +82,15 @@ const runDeemix = (downloadUrl, downloadDir, homeDir, jobId) =>
     const child = spawn(deemixBin, args, {
       env: { ...process.env, HOME: homeDir },
       cwd: homeDir,
+      // No stdin: a prompt fails at once instead of waiting for an answer.
+      stdio: ["ignore", "pipe", "pipe"],
     });
+
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, timeoutMs);
 
     if (jobId) {
       activeDeemixByJobId.set(String(jobId), { child });
@@ -92,6 +110,7 @@ const runDeemix = (downloadUrl, downloadDir, homeDir, jobId) =>
     });
 
     child.on("error", (err) => {
+      clearTimeout(timer);
       if (jobId) activeDeemixByJobId.delete(String(jobId));
       if (err.code === "ENOENT") {
         reject(new DeemixBinaryMissingError(deemixBin, err.message));
@@ -104,6 +123,12 @@ const runDeemix = (downloadUrl, downloadDir, homeDir, jobId) =>
 
     child.on("close", (code, signal) => {
       if (jobId) activeDeemixByJobId.delete(String(jobId));
+      clearTimeout(timer);
+      // Not isCancelled: callers treat a timeout as an ordinary failure.
+      if (timedOut) {
+        reject(new Error(`[Deemix] Timed out after ${timeoutMs / 1000}s.`));
+        return;
+      }
       if (signal) {
         const err = new Error(`Deemix killed (${signal}).`);
         err.isCancelled = true;
@@ -327,7 +352,13 @@ export const downloadAlbumWithDeemix = async (
         `[Deemix] No album: ${primaryArtist} - ${spotifyAlbumData.name}`,
       );
     } else {
-      await runDeemix(deezerAlbumUrl, downloadDir, jobRoot, jobId);
+      await runDeemix(
+        deezerAlbumUrl,
+        downloadDir,
+        jobRoot,
+        jobId,
+        ALBUM_TIMEOUT_MS,
+      );
       ({ trackFilesMap } = await getDownloadedAudioMap(downloadDir));
       missing = missingSpotifyTracks(spotifyTracks, trackFilesMap);
       const done = total - missing.length;
