@@ -26,6 +26,7 @@ export function showNowPlaying(info: NowPlayingInfo) {
     title: info.instrumental ? `${song.title} (${info.instrumentalLabel})` : song.title,
     artist: song.artist?.map((a) => a.name).join(', ') ?? '',
     album: song.albumTitle ?? '',
+    isExplicit: Boolean(song.explicit),
     artwork: pickImageUrl(song.images, IMAGE_SIZES.large),
     duration: info.duration || song.duration,
     elapsedTime: info.position,

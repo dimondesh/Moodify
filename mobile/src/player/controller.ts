@@ -639,7 +639,9 @@ export function startPlayerController(): () => void {
       duration: song.duration || 0,
       isPlaying,
       seekVersion: from.seekVersion,
-      canRecord: Boolean(user && !user.isAnonymous),
+      // Offline the POST fails and would be retried on every tick; the
+      // tracker keeps counting and records once back online (as on the web).
+      canRecord: Boolean(user && !user.isAnonymous && !isOffline()),
     });
     if (!record) return;
     const valid = ctx?.type === 'album' || ctx?.type === 'playlist' || ctx?.type === 'artist';

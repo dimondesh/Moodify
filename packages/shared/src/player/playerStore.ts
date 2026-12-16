@@ -1694,6 +1694,8 @@ export function createPlayerSlice(platform: PlayerPlatform) {
         playNext: () =>
           withSkipLock(async () => {
           platform.unlockAudio();
+          // A skip leaves the repeated song: repeat one becomes repeat all.
+          if (get().repeatMode === "one") set({ repeatMode: "all" });
           const state = get();
           const {
             queue,
@@ -1951,6 +1953,7 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             return;
           }
 
+          if (get().repeatMode === "one") set({ repeatMode: "all" });
           const state = get();
           const {
             currentIndex,

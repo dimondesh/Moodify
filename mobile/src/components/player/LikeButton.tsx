@@ -14,6 +14,7 @@ import { Icon, icons } from '@/components/Icon';
 import { useOwnedPlaylists } from '@/hooks/queries';
 import { useSongLike } from '@/player/hooks';
 import { useSongSheetStore } from '@/stores/useSongSheetStore';
+import { useNetworkStore } from '@/offline/network';
 import { colors } from '@/theme';
 
 /**
@@ -24,6 +25,8 @@ export function LikeButton({ song, size = 26 }: { song: Song; size?: number }) {
   const { t } = useTranslation();
   const { isLiked, isPending, toggle } = useSongLike(song._id);
   const { data: owned = [] } = useOwnedPlaylists();
+  // Liking needs the server (as on the web).
+  const offline = useNetworkStore((s) => s.isOffline);
   const inLibrary =
     isLiked ||
     owned.some((p) => p.type !== 'LIKED_SONGS' && p.songs.some((s) => s._id === song._id));
@@ -62,10 +65,11 @@ export function LikeButton({ song, size = 26 }: { song: Song; size?: number }) {
       testID="like-button"
       accessibilityRole="button"
       accessibilityLabel={t(inLibrary ? 'player.addToPlaylist' : 'player.saveToLibrary')}
-      accessibilityState={{ selected: inLibrary, busy: isPending }}
+      accessibilityState={{ selected: inLibrary, busy: isPending, disabled: offline }}
+      disabled={offline}
       hitSlop={10}
       onPress={press}
-      style={({ pressed }) => ({ opacity: pressed || isPending ? 0.6 : 1 })}>
+      style={({ pressed }) => ({ opacity: pressed || isPending || offline ? 0.5 : 1 })}>
       <Animated.View
         pointerEvents="none"
         style={[styles.ripple, { borderRadius: size / 2 }, rippleStyle]}

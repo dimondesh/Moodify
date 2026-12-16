@@ -430,4 +430,23 @@ const cur = (store) => store.get().currentSong?._id;
   assert.equal(s().instrumentalMode, false, "no stem: the chain ends");
 }
 
+// A skip leaves repeat one for repeat all; a restart of the song keeps it.
+{
+  const store = makeStore();
+  const s = () => store.get();
+  s().setAutoplayEnabled(false);
+  await s().playAlbum(bare(["a", "b"]), 1);
+  s().setRepeatMode("one");
+  s().setCurrentTime(10);
+  await s().playPrevious();
+  assert.equal(s().repeatMode, "one", "previous past 3 s restarts the song");
+  await s().playNext();
+  assert.equal(s().repeatMode, "all");
+  assert.equal(cur(store), "a", "wraps like repeat all");
+  s().setRepeatMode("one");
+  await s().playPrevious();
+  assert.equal(s().repeatMode, "all");
+  assert.equal(cur(store), "b");
+}
+
 console.log("ok");

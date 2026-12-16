@@ -60,11 +60,13 @@ export function TrackCarousel({
   testID: string;
 }) {
   const song = usePlayerStore((s) => s.currentSong);
-  // playNext skips on in repeat-one too; peekNextSong is about the track ending.
+  // A skip turns repeat-one into repeat-all; the peeks are about the track ending.
   const next = usePlayerStore((s) =>
-    peekNextSong(s.repeatMode === 'one' ? { ...s, repeatMode: 'off' } : s),
+    peekNextSong(s.repeatMode === 'one' ? { ...s, repeatMode: 'all' } : s),
   );
-  const prev = usePlayerStore(peekPreviousSong);
+  const prev = usePlayerStore((s) =>
+    peekPreviousSong(s.repeatMode === 'one' ? { ...s, repeatMode: 'all' } : s),
+  );
 
   // `index` is the current slide's place on an endless strip; `from` keeps the
   // slide being left behind unchanged until the slide ends.

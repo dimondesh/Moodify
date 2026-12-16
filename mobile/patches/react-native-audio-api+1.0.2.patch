@@ -4797,3 +4797,81 @@ index d8cc850..b812e19 100644
  };
  
  struct MediaElementAudioSourceOptions : AudioNodeOptions {
+diff --git a/node_modules/react-native-audio-api/ios/audioapi/ios/system/notification/PlaybackNotification.mm b/node_modules/react-native-audio-api/ios/audioapi/ios/system/notification/PlaybackNotification.mm
+index afb66b1..226d86a 100644
+--- a/node_modules/react-native-audio-api/ios/audioapi/ios/system/notification/PlaybackNotification.mm
++++ b/node_modules/react-native-audio-api/ios/audioapi/ios/system/notification/PlaybackNotification.mm
+@@ -75,6 +75,7 @@ @implementation PlaybackNotification {
+   NSTimeInterval _elapsedTime;
+   double _speed;
+   BOOL _isLiveStream;
++  BOOL _isExplicit;
+   BOOL _isPlaying;
+   MPMediaItemArtwork *_artwork;
+ 
+@@ -182,6 +183,7 @@ - (BOOL)hide
+   _elapsedTime = 0;
+   _speed = 1.0;
+   _isLiveStream = NO;
++  _isExplicit = NO;
+   _isPlaying = NO;
+ 
+   MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
+@@ -273,6 +275,9 @@ - (void)updateMetadataFromOptions:(NSDictionary *)options
+   if (options[@"isLiveStream"] != nullptr) {
+     _isLiveStream = [options[@"isLiveStream"] boolValue];
+   }
++  if (options[@"isExplicit"] != nullptr) {
++    _isExplicit = [options[@"isExplicit"] boolValue];
++  }
+   // Sending isEqualToString: to a non-string from JavaScript would raise, not return NO.
+   if ([options[@"state"] isKindOfClass:[NSString class]]) {
+     _isPlaying = [options[@"state"] isEqualToString:@"playing"];
+@@ -316,6 +321,8 @@ - (void)publishNowPlayingInfo
+   // The system advances its scrubber by this rate, so a paused item must report zero.
+   info[MPNowPlayingInfoPropertyPlaybackRate] = @(_isPlaying ? _speed : 0.0);
+   info[MPNowPlayingInfoPropertyIsLiveStream] = @(_isLiveStream);
++  // The "E" badge next to the title.
++  info[MPMediaItemPropertyIsExplicit] = @(_isExplicit);
+ 
+   MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
+   center.nowPlayingInfo = info;
+diff --git a/node_modules/react-native-audio-api/lib/typescript/module/system/notification/types.d.ts b/node_modules/react-native-audio-api/lib/typescript/module/system/notification/types.d.ts
+index 86c8db3..f97fc84 100644
+--- a/node_modules/react-native-audio-api/lib/typescript/module/system/notification/types.d.ts
++++ b/node_modules/react-native-audio-api/lib/typescript/module/system/notification/types.d.ts
+@@ -30,6 +30,8 @@ export interface PlaybackNotificationInfo {
+      * on Android, which has no equivalent system indicator.
+      */
+     isLiveStream?: boolean;
++  /** iOS-only: the "E" badge (`MPMediaItemPropertyIsExplicit`). */
++  isExplicit?: boolean;
+ }
+ export type PlaybackControlName = 'play' | 'pause' | 'stop' | 'nextTrack' | 'previousTrack' | 'skipForward' | 'skipBackward' | 'seekTo';
+ interface PlaybackNotificationEvent {
+diff --git a/node_modules/react-native-audio-api/lib/typescript/commonjs/system/notification/types.d.ts b/node_modules/react-native-audio-api/lib/typescript/commonjs/system/notification/types.d.ts
+index 86c8db3..f97fc84 100644
+--- a/node_modules/react-native-audio-api/lib/typescript/commonjs/system/notification/types.d.ts
++++ b/node_modules/react-native-audio-api/lib/typescript/commonjs/system/notification/types.d.ts
+@@ -30,6 +30,8 @@ export interface PlaybackNotificationInfo {
+      * on Android, which has no equivalent system indicator.
+      */
+     isLiveStream?: boolean;
++  /** iOS-only: the "E" badge (`MPMediaItemPropertyIsExplicit`). */
++  isExplicit?: boolean;
+ }
+ export type PlaybackControlName = 'play' | 'pause' | 'stop' | 'nextTrack' | 'previousTrack' | 'skipForward' | 'skipBackward' | 'seekTo';
+ interface PlaybackNotificationEvent {
+diff --git a/node_modules/react-native-audio-api/src/system/notification/types.ts b/node_modules/react-native-audio-api/src/system/notification/types.ts
+index fc3a98b..d4a0b4d 100644
+--- a/node_modules/react-native-audio-api/src/system/notification/types.ts
++++ b/node_modules/react-native-audio-api/src/system/notification/types.ts
+@@ -45,6 +45,8 @@ export interface PlaybackNotificationInfo {
+    * on Android, which has no equivalent system indicator.
+    */
+   isLiveStream?: boolean;
++  /** iOS-only: the "E" badge (`MPMediaItemPropertyIsExplicit`). */
++  isExplicit?: boolean;
+ }
+ 
+ /// Available playback control actions.
