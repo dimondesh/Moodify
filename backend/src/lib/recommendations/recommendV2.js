@@ -3,6 +3,7 @@
 // Match and Smart Shuffle. Pure; the catalog and seeds are as in mixBuilder.js.
 import {
   buildMix,
+  dislikePenaltyOf,
   dot,
   inCorridor,
   medoidIndex,
@@ -127,7 +128,7 @@ export const rootGroups = (seeds) => {
  * closeness to that root's seeds, best first. The seeds themselves are left out.
  * @returns {{song, relevance: number, root: string}[]}
  */
-export const rankByVibe = (seeds, catalog, { exclude = new Set() } = {}) => {
+export const rankByVibe = (seeds, catalog, { exclude = new Set(), dislikes = null } = {}) => {
   const seedIds = new Set(seeds.map((s) => s.song.id));
   const seedTitles = new Set(seeds.flatMap((s) => titleKeys(s.song)));
   const ranked = [];
@@ -145,7 +146,8 @@ export const rankByVibe = (seeds, catalog, { exclude = new Set() } = {}) => {
     );
     const narrow = hard.filter((s) => inCorridor(s, profile.corridor));
     for (const song of narrow.length >= MIN_CORRIDOR_POOL ? narrow : hard) {
-      ranked.push({ song, relevance: relevanceOf(song, medoid.vec, vecs, profile.styles), root: group.root });
+      const relevance = relevanceOf(song, medoid.vec, vecs, profile.styles) - dislikePenaltyOf(song, dislikes);
+      ranked.push({ song, relevance, root: group.root });
     }
   }
   return ranked.sort((a, b) => b.relevance - a.relevance);
@@ -182,9 +184,10 @@ export const pickByShare = (ranked, groups, { limit, maxPerArtist = MAX_PER_ARTI
  * Discover Weekly: only songs the user does not know, built around each taste cluster (or
  * each root when there is too little history for clusters), as many as the cluster weighs.
  * @param {{song, w}[]} seeds
- * @param {Set<string>} known ids from likes, history and skips
+ * @param {Set<string>} known ids from likes, history and rejections
+ * @param {object} [dislikes] see dislikePenaltyOf
  */
-export const planDiscover = (seeds, catalog, { known, size = MIX_SIZE } = {}) => {
+export const planDiscover = (seeds, catalog, { known, size = MIX_SIZE, dislikes = null } = {}) => {
   const clusters = planClusters(seeds);
   const groups = clusters.length ? clusters : rootGroups(seeds);
   const weightOf = (g) => g.seeds.reduce((sum, s) => sum + s.w, 0);
@@ -195,7 +198,7 @@ export const planDiscover = (seeds, catalog, { known, size = MIX_SIZE } = {}) =>
   for (const group of groups) {
     const part = Math.max(DISCOVER_MIN_PART, Math.round((size * weightOf(group)) / total));
     const free = catalog.filter((s) => !s.artists.some((a) => (perArtist.get(a) || 0) >= MAX_PER_ARTIST));
-    const mix = buildMix(group.seeds, free, { size: part, minSize: 1, exclude: used });
+    const mix = buildMix(group.seeds, free, { size: part, minSize: 1, exclude: used, dislikes });
     if (!mix) continue;
     for (const song of mix.songs.slice(0, size - songs.length)) {
       // The builder counted this cluster only; an artist may be in an earlier one.

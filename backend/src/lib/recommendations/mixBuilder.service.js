@@ -8,9 +8,17 @@ import { ListenHistory } from "../../models/listenHistory.model.js";
 import { LikedSong } from "../../models/likedSong.model.js";
 import { PlayEvent } from "../../models/playEvent.model.js";
 import { Playlist } from "../../models/playlist.model.js";
+import { TrackFeedback } from "../../models/trackFeedback.model.js";
 import { loadHeads } from "./audioFeatures.service.js";
 import { buildMix, MIN_DURATION_SEC } from "./mixBuilder.js";
-import { clusterName, planClusters, seedWeights } from "./tasteClusters.js";
+import {
+  artistPenalties,
+  clusterName,
+  isRejected,
+  negativeStrengths,
+  planClusters,
+  songSignals,
+} from "./tasteClusters.js";
 
 /** Below this rootConfidence a song's root is in doubt (the dispute threshold of phase 3B). */
 export const MIN_ROOT_CONFIDENCE = 0.5;
@@ -19,6 +27,8 @@ export const FAMILIAR_SHARE = { minShare: 0.4, maxShare: 0.7 };
 const CATALOG_TTL_MS = 60 * 60 * 1000;
 const MAX_LISTENS = 3000;
 const EVENTS_DAYS = 180;
+/** Rejected songs compared with every candidate: the strongest this many. */
+const MAX_NEGATIVES = 60;
 
 const unitCentred = (emb, mean) => {
   const v = new Float32Array(emb.length);
@@ -84,18 +94,30 @@ export const loadMixCatalog = async ({ fresh = false } = {}) => {
 export const loadTasteSignals = async (userId) => {
   const user = new mongoose.Types.ObjectId(String(userId));
   const since = new Date(Date.now() - EVENTS_DAYS * 86_400_000);
-  const [listens, likes, events, current] = await Promise.all([
+  const [listens, likes, events, feedback, current] = await Promise.all([
     ListenHistory.find({ user }).sort({ listenedAt: -1 }).limit(MAX_LISTENS).select("song listenedAt").lean(),
     LikedSong.find({ user }).select("song likedAt").lean(),
     PlayEvent.find({ user, playedAt: { $gte: since } })
       .select("song listenedSec durationSec skipped playedAt")
       .lean(),
-    Playlist.find({ madeFor: user, type: "PERSONAL_MIX" }).select("songs").lean(),
+    TrackFeedback.find({ user }).select("song kind playlist createdAt").lean(),
+    Playlist.find({ madeFor: user, type: "PERSONAL_MIX" }).select("songs sourceKey").lean(),
   ]);
+  // "Hide from this mix" keeps the song out of the same mix when it is rebuilt.
+  const keyOf = new Map(current.filter((p) => p.sourceKey).map((p) => [String(p._id), p.sourceKey]));
+  const hiddenByKey = new Map();
+  for (const f of feedback) {
+    const key = f.kind === "hide" && keyOf.get(String(f.playlist));
+    if (!key) continue;
+    if (!hiddenByKey.has(key)) hiddenByKey.set(key, new Set());
+    hiddenByKey.get(key).add(String(f.song));
+  }
   return {
     listens,
     likes,
     events,
+    feedback,
+    hiddenByKey,
     // What the daily mixes hold now, i.e. yesterday's mixes when the cron runs at night.
     yesterday: new Set(current.flatMap((p) => p.songs.map(String))),
   };
@@ -106,17 +128,32 @@ const isSeedable = (song) =>
   song.root && song.confident && song.duration >= MIN_DURATION_SEC && (song.kind == null || song.kind === "song");
 
 /**
- * A user's taste as the builder sees it: songs that may seed, what they already know (likes,
- * history) and what they skipped more than played.
+ * A user's taste as the builder sees it: songs that may seed (weighted down by their artist's
+ * penalty), what they already know (likes, history), what never gets in (rejected) and what
+ * pushes similar songs down (dislikes, for dislikePenaltyOf).
  */
-export const toSeeds = (catalog, weights, signals) => {
+export const toSeeds = (catalog, signals, { now = Date.now() } = {}) => {
   const byId = new Map(catalog.map((s) => [s.id, s]));
+  const perSong = songSignals(signals, now);
+  const artists = artistPenalties(perSong, (id) => byId.get(id)?.artists);
+  const artistFactor = (song) => 1 - Math.max(0, ...song.artists.map((a) => artists.get(a) ?? 0));
+  const seeds = [];
+  for (const [id, s] of perSong) {
+    const song = byId.get(id);
+    const w = (s.pos - s.neg) * (song ? artistFactor(song) : 0);
+    if (w > 0 && isSeedable(song)) seeds.push({ song, w });
+  }
+  const negatives = [...negativeStrengths(perSong)]
+    .filter(([id]) => byId.get(id)?.vec)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_NEGATIVES)
+    .map(([id, w]) => ({ vec: byId.get(id).vec, w }));
   return {
-    seeds: [...weights]
-      .filter(([id, w]) => w > 0 && byId.has(id) && isSeedable(byId.get(id)))
-      .map(([id, w]) => ({ song: byId.get(id), w })),
+    seeds,
     known: new Set([...signals.listens, ...signals.likes].map((x) => String(x.song))),
-    disliked: [...weights].filter(([, w]) => w < 0).map(([id]) => id),
+    disliked: [...perSong].filter(([, s]) => isRejected(s)).map(([id]) => id),
+    hidden: new Set((signals.feedback ?? []).filter((f) => f.kind === "hide").map((f) => String(f.song))),
+    dislikes: { negatives, artists },
   };
 };
 
@@ -125,23 +162,27 @@ export const toSeeds = (catalog, weights, signals) => {
  * @returns {{key: string, node: string, root: string, artistIds: string[], seeds: number, songs: object[], dropped: object}[]}
  */
 export const planDailyMixes = (catalog, signals, { now = Date.now() } = {}) => {
-  const { seeds, known, disliked } = toSeeds(catalog, seedWeights(signals, now), signals);
+  const { seeds, known, disliked, dislikes } = toSeeds(catalog, signals, { now });
   const used = new Set(disliked);
   const keys = new Map();
   const mixes = [];
   for (const cluster of planClusters(seeds)) {
+    // The key is known before the build: the songs hidden from this mix stay out of it.
+    const name = clusterName(cluster.seeds);
+    const n = (keys.get(name.node) || 0) + 1;
+    const key = n === 1 ? name.node : `${name.node}#${n}`;
+    const hidden = signals.hiddenByKey?.get(key);
     const mix = buildMix(cluster.seeds, catalog, {
-      exclude: used,
+      exclude: hidden ? new Set([...used, ...hidden]) : used,
       familiar: { has: (id) => known.has(id), ...FAMILIAR_SHARE },
       recent: signals.yesterday,
+      dislikes,
     });
     if (!mix) continue;
     mix.songs.forEach((s) => used.add(s.id));
-    const name = clusterName(cluster.seeds);
-    const n = (keys.get(name.node) || 0) + 1;
     keys.set(name.node, n);
     mixes.push({
-      key: n === 1 ? name.node : `${name.node}#${n}`,
+      key,
       node: name.node,
       root: cluster.root,
       artistIds: name.artistIds,

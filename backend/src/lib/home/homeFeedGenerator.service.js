@@ -9,7 +9,6 @@ import { SavedAlbum } from "../../models/savedAlbum.model.js";
 import { FollowedArtist } from "../../models/followedArtist.model.js";
 import { GENERATED_PLAYLIST_TYPES } from "../../constants/playlistTypes.js";
 import { loadMixCatalog, loadTasteSignals, toSeeds } from "../recommendations/mixBuilder.service.js";
-import { seedWeights } from "../recommendations/tasteClusters.js";
 import { pickByShare, rankByVibe, rootGroups } from "../recommendations/recommendV2.js";
 
 const QUICK_PICKS_LIMIT = 12;
@@ -36,7 +35,7 @@ const loadTaste = async (userId) => {
     loadTasteSignals(userId),
     FollowedArtist.find({ user: userId }).select("artist").lean(),
   ]);
-  let { seeds, disliked } = toSeeds(catalog, seedWeights(signals), signals);
+  let { seeds, disliked, dislikes } = toSeeds(catalog, signals);
   const followedIds = new Set(followed.map((f) => String(f.artist)));
   if (!seeds.length) {
     seeds = catalog
@@ -45,7 +44,7 @@ const loadTaste = async (userId) => {
   }
   const listened = new Set(signals.listens.map((l) => String(l.song)));
   const recent = signals.listens.slice(0, 80).map((l) => String(l.song));
-  const ranked = rankByVibe(seeds, catalog, { exclude: new Set([...recent, ...disliked]) });
+  const ranked = rankByVibe(seeds, catalog, { exclude: new Set([...recent, ...disliked]), dislikes });
   return { catalog, ranked, groups: rootGroups(seeds), listened, followedIds };
 };
 

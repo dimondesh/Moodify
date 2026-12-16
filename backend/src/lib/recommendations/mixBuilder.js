@@ -150,6 +150,33 @@ export const relevanceOf = (song, medoid, seedVecs, styles) => {
 };
 
 /**
+ * Phase 6B, repulsion: a candidate loses relevance by its similarity to the songs the user
+ * turned against (above REPEL_FROM, where songs stop being merely the same root) and by its
+ * artist's penalty. At full strength a near copy of a rejected song (0.8) loses 0.25, about
+ * the gap between a same-style and a same-root song.
+ */
+const REPEL_FROM = 0.3;
+const REPEL_SCALE = 0.5;
+export const ARTIST_PENALTY = 0.2;
+
+/**
+ * @param {{vec, artists?: string[]}} song
+ * @param {{negatives?: {vec, w: number}[], artists?: Map<string, number>} | null} dislikes
+ *   negatives: songs with their strength 0–1; artists: artist id → penalty 0–1
+ */
+export const dislikePenaltyOf = (song, dislikes) => {
+  if (!dislikes) return 0;
+  let repel = 0;
+  for (const n of dislikes.negatives ?? []) {
+    const p = n.w * (dot(song.vec, n.vec) - REPEL_FROM);
+    if (p > repel) repel = p;
+  }
+  let artist = 0;
+  for (const a of song.artists ?? []) artist = Math.max(artist, dislikes.artists?.get(a) ?? 0);
+  return REPEL_SCALE * repel + ARTIST_PENALTY * artist;
+};
+
+/**
  * Throws out the song least similar to the rest, again and again, until every song's mean
  * similarity to the others is at least `min` or only `floor` songs are left.
  * Returns the songs kept, in the order they came.
@@ -295,6 +322,7 @@ export const orderTransitions = (songs, first = songs[0]) => {
  *   songs get `bonus` (FAMILIAR_BONUS) on their relevance
  * @param {Set<string>} [options.recent] daily mixes only: yesterday's songs, penalised
  * @param {number} [options.recentPenalty]
+ * @param {object} [options.dislikes] see dislikePenaltyOf: pushes down what sounds rejected
  * @returns {{songs: object[], profile: object, medoid: object, dropped: object} | null}
  */
 export const buildMix = (
@@ -309,6 +337,7 @@ export const buildMix = (
     recentPenalty = 0.15,
     coherenceMin = COHERENCE_MIN,
     maxPerArtist = MAX_PER_ARTIST,
+    dislikes = null,
   } = {},
 ) => {
   const usable = seeds.filter((s) => s.song?.vec && s.w > 0);
@@ -329,7 +358,10 @@ export const buildMix = (
   if (pool.length < size * 2) pool = hard;
 
   const scored = pool
-    .map((song) => ({ song, relevance: relevanceOf(song, medoid.vec, seedVecs, profile.styles) }))
+    .map((song) => ({
+      song,
+      relevance: relevanceOf(song, medoid.vec, seedVecs, profile.styles) - dislikePenaltyOf(song, dislikes),
+    }))
     .sort((a, b) => b.relevance - a.relevance);
   // With many seeds every candidate is close to one of them, so the seeds themselves rank
   // anywhere: known songs that passed the filters always reach the coherence pass and MMR.

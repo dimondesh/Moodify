@@ -12,6 +12,20 @@ const PLAY_WEIGHT = 0.5;
 const SKIP_WEIGHT = 0.5;
 /** Plays shorter than this share of the song say nothing (paused, the app closed). */
 const MIN_PLAYED_SHARE = 0.2;
+/**
+ * TrackFeedback (phase 6A). "Dislike" outweighs a fresh like and fades slowly; "hide from this
+ * mix" says little about taste (the song may fit another mix) and fades like a skip.
+ */
+const DISLIKE_WEIGHT = 3;
+const DISLIKE_HALF_LIFE_DAYS = 180;
+const HIDE_WEIGHT = 0.25;
+/**
+ * A song leaves every mix when it is disliked, or when this much negative evidence (two fresh
+ * skips) outweighs the positive. Less only pushes it and songs that sound like it down.
+ */
+export const REJECT_NEGATIVE = 0.75;
+/** An artist is penalised only when at least this many of its songs lean negative. */
+export const ARTIST_MIN_NEGATIVE_SONGS = 2;
 
 /** Clusters need this many seeds to become a mix; at most this many mixes a day. */
 export const MIN_CLUSTER_SEEDS = 8;
@@ -26,28 +40,92 @@ const decay = (ageMs, halfLifeDays) => 0.5 ** (Math.max(0, ageMs) / (halfLifeDay
 const idOf = (value) => String(value?._id ?? value);
 
 /**
- * How much each song tells about the user's taste now.
- * @param {{listens: {song, listenedAt}[], likes: {song, likedAt}[], events: {song, listenedSec, durationSec, skipped, playedAt}[]}} signals
- * @returns {Map<string, number>} song id → weight; negative = skipped more than played
+ * What each song tells about the user's taste now, positive and negative apart; every signal
+ * fades exponentially with its age.
+ * @param {{listens: {song, listenedAt}[], likes: {song, likedAt}[],
+ *   events: {song, listenedSec, durationSec, skipped, playedAt}[],
+ *   feedback?: {song, kind: "dislike"|"hide", createdAt}[]}} signals
+ * @returns {Map<string, {pos: number, neg: number, disliked: boolean}>}
  */
-export const seedWeights = ({ listens = [], likes = [], events = [] }, now = Date.now()) => {
-  const weights = new Map();
-  const add = (song, w) => {
+export const songSignals = ({ listens = [], likes = [], events = [], feedback = [] }, now = Date.now()) => {
+  const out = new Map();
+  const of = (song) => {
     const id = idOf(song);
-    weights.set(id, (weights.get(id) || 0) + w);
+    if (!out.has(id)) out.set(id, { pos: 0, neg: 0, disliked: false });
+    return out.get(id);
   };
-  for (const l of listens) add(l.song, decay(now - new Date(l.listenedAt), LISTEN_HALF_LIFE_DAYS));
-  for (const l of likes) add(l.song, LIKE_WEIGHT * decay(now - new Date(l.likedAt), LIKE_HALF_LIFE_DAYS));
+  const age = (date) => now - new Date(date);
+  for (const l of listens) of(l.song).pos += decay(age(l.listenedAt), LISTEN_HALF_LIFE_DAYS);
+  for (const l of likes) of(l.song).pos += LIKE_WEIGHT * decay(age(l.likedAt), LIKE_HALF_LIFE_DAYS);
   for (const e of events) {
-    const fresh = decay(now - new Date(e.playedAt), LISTEN_HALF_LIFE_DAYS);
+    const fresh = decay(age(e.playedAt), LISTEN_HALF_LIFE_DAYS);
     if (e.skipped) {
-      add(e.song, -SKIP_WEIGHT * fresh);
+      of(e.song).neg += SKIP_WEIGHT * fresh;
       continue;
     }
     const share = e.durationSec > 0 ? Math.min(1, e.listenedSec / e.durationSec) : 0;
-    if (share >= MIN_PLAYED_SHARE) add(e.song, PLAY_WEIGHT * share * fresh);
+    if (share >= MIN_PLAYED_SHARE) of(e.song).pos += PLAY_WEIGHT * share * fresh;
   }
-  return weights;
+  for (const f of feedback) {
+    const entry = of(f.song);
+    if (f.kind === "dislike") {
+      entry.disliked = true;
+      entry.neg += DISLIKE_WEIGHT * decay(age(f.createdAt), DISLIKE_HALF_LIFE_DAYS);
+    } else if (f.kind === "hide") {
+      entry.neg += HIDE_WEIGHT * decay(age(f.createdAt), LISTEN_HALF_LIFE_DAYS);
+    }
+  }
+  return out;
+};
+
+/**
+ * How much each song speaks for the user's taste now: positive minus negative.
+ * @returns {Map<string, number>} song id → weight; negative = more against than for
+ */
+export const seedWeights = (signals, now = Date.now()) =>
+  new Map([...songSignals(signals, now)].map(([id, s]) => [id, s.pos - s.neg]));
+
+/** May the song never get into a mix: disliked, or clearly skipped more than played. */
+export const isRejected = (s) => s.disliked || (s.neg >= REJECT_NEGATIVE && s.neg > s.pos);
+
+/**
+ * Songs the mixes keep away from: each with the strength (0–1] of its net negative weight.
+ * Rejected songs are excluded outright; the rest still push similar songs down.
+ * @returns {Map<string, number>}
+ */
+export const negativeStrengths = (signals) => {
+  const out = new Map();
+  for (const [id, s] of signals) {
+    const net = s.neg - s.pos;
+    if (net > 0) out.set(id, Math.min(1, net));
+  }
+  return out;
+};
+
+/**
+ * How much each artist is out of favour, 0–1: the share of negative evidence among all its
+ * songs' signals, but only once ARTIST_MIN_NEGATIVE_SONGS of its songs lean negative, so one
+ * stray skip or one disliked song never touches the artist.
+ * @param {Map<string, {pos, neg}>} signals songSignals
+ * @param {(id: string) => string[] | undefined} artistsOf
+ * @returns {Map<string, number>}
+ */
+export const artistPenalties = (signals, artistsOf) => {
+  const byArtist = new Map();
+  for (const [id, s] of signals) {
+    for (const artist of artistsOf(id) ?? []) {
+      if (!byArtist.has(artist)) byArtist.set(artist, { pos: 0, neg: 0, negSongs: 0 });
+      const a = byArtist.get(artist);
+      a.pos += s.pos;
+      a.neg += s.neg;
+      if (s.neg > s.pos) a.negSongs += 1;
+    }
+  }
+  const out = new Map();
+  for (const [artist, a] of byArtist) {
+    if (a.negSongs >= ARTIST_MIN_NEGATIVE_SONGS) out.set(artist, a.neg / (a.neg + a.pos));
+  }
+  return out;
 };
 
 /**

@@ -9,7 +9,7 @@ import { LikedSong } from "../../models/likedSong.model.js";
 import { LIKED_PLAYLIST_ID } from "../../constants/playlistTypes.js";
 import { orderForMix } from "./mixOrder.js";
 import { cosineSimilarity } from "./cosineSimilarity.js";
-import { loadMixCatalog } from "./mixBuilder.service.js";
+import { loadMixCatalog, loadTasteSignals, toSeeds } from "./mixBuilder.service.js";
 import { rankByVibe } from "./recommendV2.js";
 import {
   EMBEDDING_DIM,
@@ -147,6 +147,7 @@ export const buildRepeatContext = async ({
   }
 
   const context = {
+    userId,
     validExcludeIds,
     currentArtistIds,
     sessionArtistIds: [...sessionArtistIds],
@@ -270,7 +271,12 @@ const scoreByVibe = async (seedIds, repeatContext) => {
   const wanted = new Set(seedIds.map(String));
   const seeds = catalog.filter((s) => wanted.has(s.id)).map((song) => ({ song, w: 1 }));
   const exclude = new Set(repeatContext.validExcludeIds?.map(String) ?? []);
-  const ranked = rankByVibe(seeds, catalog, { exclude }).slice(0, RANKED_POOL);
+  // A signed-in listener's rejections: never their rejected songs, less of what sounds like them.
+  const taste = repeatContext.userId
+    ? toSeeds(catalog, await loadTasteSignals(repeatContext.userId))
+    : null;
+  taste?.disliked.forEach((id) => exclude.add(id));
+  const ranked = rankByVibe(seeds, catalog, { exclude, dislikes: taste?.dislikes }).slice(0, RANKED_POOL);
   if (!ranked.length) return [];
 
   const relevance = new Map(ranked.map((r) => [r.song.id, r.relevance]));

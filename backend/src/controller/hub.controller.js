@@ -14,7 +14,6 @@ import {
   loadTasteSignals,
   toSeeds,
 } from "../lib/recommendations/mixBuilder.service.js";
-import { seedWeights } from "../lib/recommendations/tasteClusters.js";
 import { rootGroups } from "../lib/recommendations/recommendV2.js";
 import { HUB_SECTION_LIMIT } from "../constants/hub.js";
 
@@ -189,7 +188,7 @@ export const getHubsForUser = async (req, res, next) => {
       loadTasteSignals(req.user.id),
       Hub.find({ categoryType: "Genre" }).select("_id slug").lean(),
     ]);
-    const { seeds } = toSeeds(catalog, seedWeights(signals), signals);
+    const { seeds } = toSeeds(catalog, signals);
     const bySlug = new Map(hubs.map((h) => [h.slug, h._id]));
     const ids = rootGroups(seeds)
       .map((g) => bySlug.get(g.root))

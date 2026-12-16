@@ -34,7 +34,6 @@ import {
   planDailyMixes,
   toSeeds,
 } from "../recommendations/mixBuilder.service.js";
-import { seedWeights } from "../recommendations/tasteClusters.js";
 import { planContextMix, planDiscover, planGenreMix } from "../recommendations/recommendV2.js";
 
 const ON_REPEAT_SONG_COUNT = 30;
@@ -305,8 +304,10 @@ export const generateOnRepeatPlaylistForUser = async (userId) => {
 /** Discover Weekly: unknown songs around the user's taste clusters. */
 const planDiscoverWeekly = async (userId) => {
   const [catalog, signals] = await Promise.all([loadMixCatalog(), loadTasteSignals(userId)]);
-  const { seeds, known, disliked } = toSeeds(catalog, seedWeights(signals), signals);
-  return planDiscover(seeds, catalog, { known: new Set([...known, ...disliked]) }).map((s) => toObjectId(s.id));
+  const { seeds, known, disliked, hidden, dislikes } = toSeeds(catalog, signals);
+  return planDiscover(seeds, catalog, { known: new Set([...known, ...disliked, ...hidden]), dislikes }).map((s) =>
+    toObjectId(s.id),
+  );
 };
 
 export const generateDiscoverWeeklyForUser = async (userId, { dryRun = false } = {}) => {
