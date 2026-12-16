@@ -14,9 +14,10 @@ const MAX_TRIES = 3;
  * @param {(batch: object[]) => string} options.promptFor the answers refer to items by their index `n`
  * @param {Record<string, object>} options.fields schema of one answer, without `n`
  * @param {URL} options.cacheFile
+ * @param {string[]} [options.models] default: both label models; the catalog retag passes only flash
  * @returns {Promise<Record<string, Record<string, object>>>} model → item key → answer
  */
-export const labelWithModels = async ({ items, promptFor, fields, cacheFile, batchSize }) => {
+export const labelWithModels = async ({ items, promptFor, fields, cacheFile, batchSize, models = LABEL_MODELS }) => {
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
   const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, "utf8")) : {};
   const responseSchema = {
@@ -61,6 +62,6 @@ export const labelWithModels = async ({ items, promptFor, fields, cacheFile, bat
     if (left) throw new Error("Some items have no label, run the script again");
   };
 
-  await Promise.all(LABEL_MODELS.map(runModel));
+  await Promise.all(models.map(runModel));
   return cache;
 };

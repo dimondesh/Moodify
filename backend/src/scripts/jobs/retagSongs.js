@@ -11,12 +11,16 @@
  *   cd backend && node src/scripts/jobs/retagSongs.js --estimate   # disputed share, size of the LLM run
  *                 node src/scripts/jobs/retagSongs.js --llm        # paid: golden songs only, cached
  *                 node src/scripts/jobs/retagSongs.js --eval       # report docs/recs-eval/<date>-phase3b.md
+ *
+ * Phase 3C, the catalog (audio from SongFeatures, parameters = DEFAULT_PARAMS, only flash):
+ *                 node src/scripts/jobs/retagSongs.js --catalog-llm   # paid, cached, resumable
+ *                 node src/scripts/jobs/retagSongs.js --retag         # dry run, report <date>-phase3c.md
+ *                 node src/scripts/jobs/retagSongs.js --retag --write # Song.tagsV2 (old genreNodes stay)
  */
 import "dotenv/config";
 import fs from "node:fs";
 import { parseArgs } from "node:util";
 import mongoose from "mongoose";
-import { SchemaType } from "@google/generative-ai";
 import { Artist } from "../../models/artist.model.js";
 import { Album } from "../../models/album.model.js";
 import { Song } from "../../models/song.model.js";
@@ -35,20 +39,27 @@ import {
 } from "../../lib/recommendations/fusion.js";
 import {
   decideFlags,
-  dialogueShare,
-  KINDS,
   LYRICS_THEMES,
-  NO_VOCALS,
   needsFlagsLlm,
   plainLyrics,
   ruleKind,
   ruleLanguage,
 } from "../../lib/recommendations/trackFlags.js";
+import {
+  answerFields,
+  cardOf as cardFrom,
+  flagInputOf,
+  promptFor as buildPrompt,
+  sourcesOf as sourcesFrom,
+  tagsFrom,
+  TAGGING_MODEL,
+} from "../../lib/recommendations/songTags.js";
 
 const DIR = new URL("../../../../docs/recs-eval/", import.meta.url);
 const WORK = new URL("phase3/", DIR);
 const OOF_FILE = new URL("audio-oof.jsonl", WORK);
 const LLM_FILE = new URL("track-llm-cache.json", WORK);
+const CATALOG_LLM_FILE = new URL("catalog-llm-cache.json", WORK);
 const RESULT_FILE = new URL("fusion-golden.json", WORK);
 const BATCH = 20;
 const LYRICS_CHARS = 700;
@@ -56,15 +67,25 @@ const TUNE_FOLDS = new Set([0, 1, 2, 3, 4]);
 /** Thresholds are the lowest that keep at least this precision on the tune folds. */
 const ROOT_PRECISION = 0.92;
 const STYLE_PRECISION = 0.8;
-const LANGUAGES = ["en", "ru", "uk", "es", "pt", "de", "fr", "it", "ko", "ja", "ar", "tr", "pl", "yo", "other", NO_VOCALS];
 
 const { values: args } = parseArgs({
-  options: { estimate: { type: "boolean" }, llm: { type: "boolean" }, eval: { type: "boolean" } },
+  options: {
+    estimate: { type: "boolean" },
+    llm: { type: "boolean" },
+    eval: { type: "boolean" },
+    "catalog-llm": { type: "boolean" },
+    retag: { type: "boolean" },
+    write: { type: "boolean" },
+    theme: { type: "boolean" },
+  },
 });
-if (Object.values(args).filter(Boolean).length !== 1) {
-  console.error("Usage: retagSongs.js --estimate | --llm | --eval");
+const modes = ["estimate", "llm", "eval", "catalog-llm", "retag"].filter((m) => args[m]);
+if (modes.length !== 1 || ((args.write || args.theme) && !args.retag && !args["catalog-llm"]) || (args.write && !args.retag)) {
+  console.error("Usage: retagSongs.js --estimate | --llm | --eval | --catalog-llm | --retag [--write]");
   process.exit(1);
 }
+/** The catalog modes take the audio from SongFeatures; golden modes from the out-of-fold file. */
+const onCatalog = args.estimate || args["catalog-llm"] || args.retag;
 
 const taxonomy = readTaxonomy();
 const bySlug = indexNodes(taxonomy.nodes);
@@ -81,7 +102,7 @@ const songs = await Song.find()
   .select("title artist albumId duration lyrics genreNodes")
   .sort({ _id: 1 })
   .lean();
-const stored = args.estimate
+const stored = onCatalog
   ? await SongFeatures.find().select("song nodes roots speech instrumental").lean()
   : [];
 await mongoose.disconnect();
@@ -104,7 +125,7 @@ const oof = new Map(
     .map((row) => [row.id, row]),
 );
 /** Audio per song id: out-of-fold for the eval, the stored features for the catalog estimate. */
-const audioOf = args.estimate
+const audioOf = onCatalog
   ? new Map(stored.map((f) => [String(f.song), f]))
   : oof;
 
@@ -114,26 +135,23 @@ const artistPrior = (song) =>
 
 const sourcesOf = (song) => {
   const id = String(song._id);
-  const others = (songsOfArtist.get(String(song.artist[0])) ?? [])
+  const otherAudio = (songsOfArtist.get(String(song.artist[0])) ?? [])
     .filter((s) => String(s._id) !== id)
     .map((s) => audioOf.get(String(s._id)))
     .filter(Boolean);
-  return {
-    audio: sourceMasses("probabilities", audioOf.get(id), bySlug),
-    artist: sourceMasses("prior", artistPrior(song), bySlug),
-    album: sourceMasses("prior", albumById.get(String(song.albumId))?.genreNodes, bySlug),
-    artistAudio: sourceMasses("probabilities", meanProbabilities(others), bySlug),
-    oldTags: sourceMasses("labels", song.genreNodes, bySlug),
-  };
+  return sourcesFrom(
+    {
+      audio: audioOf.get(id),
+      artistPrior: artistPrior(song),
+      albumPrior: albumById.get(String(song.albumId))?.genreNodes,
+      otherAudio,
+      oldTags: song.genreNodes,
+    },
+    bySlug,
+  );
 };
 
-const flagInput = (song) => ({
-  title: song.title,
-  duration: song.duration,
-  lyrics: song.lyrics,
-  speech: audioOf.get(String(song._id))?.speech,
-  instrumental: audioOf.get(String(song._id))?.instrumental,
-});
+const flagInput = (song) => flagInputOf(song, audioOf.get(String(song._id)));
 
 // --- the golden songs that can be scored ---
 
@@ -144,50 +162,22 @@ const scored = golden
 
 // --- LLM: arbiter for the genre, plus language, kind and lyrics theme ---
 
-const describe = (list, key) =>
-  (list ?? []).slice(0, 5).map((n) => `${n.slug} ${Math.round(n[key] * 100) / 100}`).join(", ") ||
-  UNKNOWN;
-const nodeLine = (n) => `${n.slug}${n.parent ? ` (of ${n.parent})` : " (root)"}: ${n.scope}`;
+const cardOf = (song, fused, withLyrics = true) =>
+  cardFrom(
+    {
+      song,
+      withLyrics,
+      artistNames: song.artist.map((id) => artistById.get(String(id))?.name).filter(Boolean),
+      albumTitle: albumById.get(String(song.albumId))?.title,
+      artistPrior: artistPrior(song),
+      albumPrior: albumById.get(String(song.albumId))?.genreNodes,
+      audio: audioOf.get(String(song._id)),
+    },
+    fused,
+  );
 
-const cardOf = (song, fused) => {
-  const audio = audioOf.get(String(song._id));
-  const lyrics = plainLyrics(song.lyrics);
-  return {
-    artist: song.artist.map((id) => artistById.get(String(id))?.name).filter(Boolean).join(", "),
-    album: albumById.get(String(song.albumId))?.title ?? null,
-    title: song.title,
-    seconds: Math.round(song.duration),
-    artistPrior: describe(artistPrior(song), "confidence"),
-    albumPrior: describe(albumById.get(String(song.albumId))?.genreNodes, "confidence"),
-    audioNodes: describe(audio?.nodes, "p"),
-    speechLike: audio?.speech != null ? Math.round(audio.speech * 100) / 100 : null,
-    dialogueLines: Math.round(dialogueShare(song.lyrics) * 100) / 100,
-    candidates: fused.candidates,
-    lyrics: lyrics ? lyrics.slice(0, LYRICS_CHARS) : null,
-  };
-};
-
-const promptFor = (batch) => `For each music track answer four things. You can't hear it: use what you actually know about the artist and the release, the hints below and the lyrics excerpt.
-
-1. genre: one of the track's "candidates", the most specific one you are sure of: a style, or its root when no style fits or you only know the root. "${UNKNOWN}" is a good answer when you are not sure. Never guess from how a name or a title sounds.
-   artistPrior / albumPrior are what MusicBrainz and other models say about the artist and album (may be wrong). audioNodes come from a model that heard the track: right about the root ~83% of the time above 0.8, ~29% below 0.4.
-2. language: the language of the vocals; "${NO_VOCALS}" for an instrumental; "other" if not listed. Use the lyrics; without them, what you know of the track.
-3. kind: "song" for a normal track. "skit" for a spoken sketch, dialogue or voice message; "intro", "outro" or "interlude" for a short piece that opens, closes or links an album. A complete song with verses and a hook is a "song" even if its title says intro.
-   speechLike is the audio model's probability of a skit; dialogueLines is the share of lyric lines that start with a dash.
-4. lyricsTheme, from the excerpt: love (romantic love, desire), sad (sadness, loss, loneliness), party (partying, dancing, fun), violence (violence, threats, fights, crime), other, or none when there are no lyrics.
-
-Nodes of the genre tree:
-${taxonomy.nodes.map(nodeLine).join("\n")}
-
-Tracks:
-${batch.map(({ card }, n) => JSON.stringify({ n, ...card })).join("\n")}`;
-
-const fields = {
-  genre: { type: SchemaType.STRING, format: "enum", enum: [...bySlug.keys(), UNKNOWN] },
-  language: { type: SchemaType.STRING, format: "enum", enum: LANGUAGES },
-  kind: { type: SchemaType.STRING, format: "enum", enum: KINDS },
-  lyricsTheme: { type: SchemaType.STRING, format: "enum", enum: LYRICS_THEMES },
-};
+const promptFor = (batch) => buildPrompt(taxonomy, batch);
+const fields = answerFields(bySlug);
 
 const PARAMS_FILE = new URL("fusion-params.json", WORK);
 /** Parameters tuned by the last --eval, else the defaults. */
@@ -511,7 +501,97 @@ const estimate = () => {
   );
 };
 
+// --- catalog retag (3C): only flash, answers cached, nothing is written without --write ---
+
+/** Songs with stored audio features: the only ones that can be tagged. */
+const catalogRows = () =>
+  songs
+    .filter((s) => audioOf.has(String(s._id)))
+    .map((song) => ({ song, sources: sourcesOf(song), flagInput: flagInput(song) }));
+
+/** Without --theme the lyrics theme is not asked (the big part of the cost): only what rules and fusion can't settle. */
+const needsAsking = (r, params) =>
+  fuseGenre(r.sources, bySlug, params).disputed ||
+  (args.theme
+    ? needsFlagsLlm(r.flagInput)
+    : !ruleLanguage(r.flagInput).sure || !ruleKind(r.flagInput).sure);
+/** The excerpt is shown for the theme, to the arbiter of a disputed genre (as in 3B), or when the rules can't tell the language. */
+const showLyrics = (r, params) =>
+  args.theme || !ruleLanguage(r.flagInput).sure || fuseGenre(r.sources, bySlug, params).disputed;
+
+const asking = (rows, params) => rows.filter((r) => needsAsking(r, params));
+
+const catalogLlm = async () => {
+  const params = tunedParams();
+  const items = asking(catalogRows(), params).map((r) => ({
+    key: String(r.song._id),
+    card: cardOf(r.song, fuseGenre(r.sources, bySlug, params), showLyrics(r, params)),
+  }));
+  console.log(`Asking ${TAGGING_MODEL}: ${items.length} songs (cached answers are skipped).`);
+  fs.mkdirSync(WORK, { recursive: true });
+  await labelWithModels({ items, promptFor, fields, cacheFile: CATALOG_LLM_FILE, batchSize: BATCH, models: [TAGGING_MODEL] });
+};
+
+const tally = (values) => {
+  const counts = {};
+  for (const v of values) counts[v ?? "—"] = (counts[v ?? "—"] ?? 0) + 1;
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+};
+
+const retag = async () => {
+  const params = tunedParams();
+  const answers = fs.existsSync(CATALOG_LLM_FILE)
+    ? (JSON.parse(fs.readFileSync(CATALOG_LLM_FILE, "utf8"))[TAGGING_MODEL] ?? {})
+    : {};
+  const rows = catalogRows().map((r) => ({
+    ...r,
+    asked: needsAsking(r, params),
+    tags: tagsFrom({ ...r, answer: answers[String(r.song._id)] ?? null, theme: !!args.theme }, bySlug, params),
+  }));
+  const unanswered = rows.filter((r) => r.asked && !answers[String(r.song._id)]);
+  const withRoot = rows.filter((r) => r.tags.nodes.length);
+  const styled = rows.filter((r) => r.tags.nodes.length > 1);
+  const changedRoot = rows.filter((r) => r.song.genreNodes?.at(-1) !== r.tags.nodes.at(-1));
+  const lines = [
+    `# Фаза 3C: ретег каталога (${new Date().toISOString().slice(0, 10)})`,
+    "",
+    `Треков с признаками: ${rows.length} из ${songs.length}. Спросили LLM (${TAGGING_MODEL}): ${rows.filter((r) => r.asked).length}, ответа нет: ${unanswered.length}.`,
+    `Корень поставлен: ${percent(withRoot.length, rows.length)}, стиль: ${percent(styled.length, rows.length)}. Корень отличается от старых тегов: ${percent(changedRoot.length, rows.length)}.`,
+    `Арбитр: ${tally(rows.map((r) => (r.tags.arbiter ? (r.tags.arbiter === UNKNOWN ? UNKNOWN : "выбрал") : null)))}.`,
+    `Корни: ${tally(rows.map((r) => r.tags.nodes.at(-1)))}.`,
+    `Язык: ${tally(rows.map((r) => r.tags.language))}.`,
+    `Тип: ${tally(rows.map((r) => r.tags.kind))}.`,
+    `Тема текста: ${tally(rows.map((r) => r.tags.lyricsTheme))}.`,
+    "",
+    "## Выборка (20 случайных; старые → новые)",
+    "",
+    ...[...rows]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 20)
+      .map((r) => `- ${artistById.get(String(r.song.artist[0]))?.name} — ${r.song.title}: ${JSON.stringify(r.song.genreNodes ?? [])} → ${JSON.stringify(r.tags.nodes)} (${r.tags.rootConfidence}/${r.tags.styleConfidence}${r.tags.arbiter ? ", арбитр " + r.tags.arbiter : ""}), ${r.tags.language}, ${r.tags.kind}, ${r.tags.lyricsTheme}`),
+    "",
+  ];
+  const report = new URL(`${new Date().toISOString().slice(0, 10)}-phase3c.md`, DIR);
+  fs.writeFileSync(report, lines.join("\n"));
+  console.log(lines.slice(0, 9).join("\n"));
+  console.log(`Report: ${report.pathname}`);
+
+  if (!args.write) return console.log("Dry run: nothing written. --write to save tagsV2.");
+  if (unanswered.length) {
+    return console.error(`${unanswered.length} songs have no LLM answer yet: run --catalog-llm first.`);
+  }
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
+  const result = await Song.bulkWrite(
+    rows.map((r) => ({ updateOne: { filter: { _id: r.song._id }, update: { $set: { tagsV2: r.tags } } } })),
+    { ordered: false },
+  );
+  console.log(`Written tagsV2: ${result.modifiedCount} modified of ${rows.length}.`);
+  await mongoose.disconnect();
+};
+
 if (args.estimate) estimate();
+else if (args["catalog-llm"]) await catalogLlm();
+else if (args.retag) await retag();
 else if (args.llm) {
   fs.mkdirSync(WORK, { recursive: true });
   await labelWithModels({ items: llmItems(), promptFor, fields, cacheFile: LLM_FILE, batchSize: BATCH });

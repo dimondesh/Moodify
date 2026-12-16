@@ -4,6 +4,7 @@ import { createReadStream } from "fs";
 import path from "path";
 import { SongMix } from "../../models/songMix.model.js";
 import { analyzeAndSaveSongFeatures } from "../recommendations/audioFeatures.service.js";
+import { tagSongAndSave } from "../recommendations/songTags.service.js";
 
 const analyzeAudioFeatures = async (audioFilePath) => {
   try {
@@ -91,8 +92,9 @@ const applyAudioAnalysis = async (song, features) => {
   if (process.env.RECS_V2 === "1") {
     try {
       await analyzeAndSaveSongFeatures(song);
+      await tagSongAndSave(song);
     } catch (err) {
-      console.warn(`[AudioAnalysis] Features v2 failed for ${song._id}:`, err.message);
+      console.warn(`[AudioAnalysis] Features/tags v2 failed for ${song._id}:`, err.message);
     }
   }
   if (!mix) return;
