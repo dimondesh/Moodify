@@ -1377,9 +1377,11 @@ export function createPlayerSlice(platform: PlayerPlatform) {
             console.error("Instrumental request failed", error);
             set({ isInstrumentalLoading: false });
             const msg =
-              error?.response?.data?.message ||
-              error?.response?.data?.error ||
-              error?.message;
+              error?.response?.status === 429
+                ? platform.t("player.instrumentalRateLimit")
+                : error?.response?.data?.message ||
+                  error?.response?.data?.error ||
+                  error?.message;
             platform.notifyError(msg || platform.t("player.instrumentalFailed"));
           }
         },

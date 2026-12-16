@@ -49,6 +49,7 @@
     "instrumental": "Инструментал",
     "instrumentalGenerating": "Генерация инструментала…",
     "instrumentalFailed": "Не удалось сгенерировать инструментал",
+    "instrumentalRateLimit": "Слишком много запросов. Попробуйте позже",
     "trackUnavailable": "Трек сейчас недоступен",
     "offlineDownloadOutdated": "Загрузка устарела. Очистите все загрузки в настройках и скачайте заново",
     "reverb": "Реверб",

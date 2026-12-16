@@ -16,6 +16,7 @@ import {
   recordRecentActivity,
 } from "../lib/activity/recentActivity.service.js";
 import { enqueueInstrumentalJob, hasActiveInstrumentalJob } from "../lib/media/instrumentalQueue.service.js";
+import { takeInstrumentalSlot } from "../lib/media/instrumentalRateLimit.js";
 
 const SONG_MINIMAL_SELECT =
   "_id title artist albumId images coverAccentHex duration playCount explicit";
@@ -367,7 +368,24 @@ export const requestSongInstrumental = async (req, res, next) => {
       return res.status(200).json({ status: "pending", instrumentalAudioUrl: null });
     }
 
-    await enqueueInstrumentalJob(id);
+    // Only a new separation costs a slot: ready and in-progress tracks return above.
+    const slot = await takeInstrumentalSlot(req.user.id);
+    if (!slot.allowed) {
+      res.set("Retry-After", String(slot.retryAfterSeconds));
+      return res.status(429).json({
+        code: "RATE_LIMIT",
+        retryAfterSeconds: slot.retryAfterSeconds,
+        message: "Too many instrumental requests, try again later",
+      });
+    }
+
+    try {
+      const { enqueued } = await enqueueInstrumentalJob(id);
+      if (!enqueued) await slot.release();
+    } catch (error) {
+      await slot.release();
+      throw error;
+    }
     return res.status(202).json({ status: "pending", instrumentalAudioUrl: null });
   } catch (error) {
     next(error);
