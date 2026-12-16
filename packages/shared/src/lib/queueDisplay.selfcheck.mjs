@@ -85,6 +85,8 @@ const shuffled = {
     setShuffleHistory: (next) => {
       written = next;
     },
+    getPlaybackOrderIds: () => null,
+    setPlaybackOrderIds: () => assert.fail("no smart shuffle order here"),
   });
   assert.deepEqual(calls, []);
   assert.deepEqual(written, [2, 1, 0, 4, 3]); // c b a e d
@@ -105,6 +107,8 @@ const shuffled = {
     demoteUserQueueToUpcoming: record("demote"),
     getShuffleHistory: () => assert.fail("not used outside shuffle"),
     setShuffleHistory: () => assert.fail("not used outside shuffle"),
+    getPlaybackOrderIds: () => null,
+    setPlaybackOrderIds: () => assert.fail("not used without smart shuffle"),
   };
   applyQueueDragReorder({ ...params, activeId: "d", overId: "b" });
   // Drop-zone id is not a song, so the early guard returns (same as before the
@@ -114,6 +118,31 @@ const shuffled = {
   assert.deepEqual(calls, [
     ["move", 3, 1],
   ]);
+}
+
+// Smart shuffle: upcoming follows playbackOrderIds, so the drag rewrites it.
+{
+  let order = ["c", "a", "e", "b", "d"];
+  const params = { ...shuffled, shuffleHistory: [], playbackOrderIds: order, playbackPointer: 0 };
+  applyQueueDragReorder({
+    activeId: "b",
+    overId: "a",
+    sections: getQueueSections(params),
+    queue,
+    isShuffle: true,
+    moveSongInQueue: () => assert.fail("queue stays"),
+    moveSongInUserQueue: () => assert.fail("user queue stays"),
+    promoteUpcomingToUserQueue: () => assert.fail("no promote"),
+    demoteUserQueueToUpcoming: () => assert.fail("no demote"),
+    getShuffleHistory: () => [],
+    setShuffleHistory: () => assert.fail("shuffle history stays"),
+    getPlaybackOrderIds: () => order,
+    setPlaybackOrderIds: (next) => {
+      order = next;
+    },
+  });
+  assert.deepEqual(order, ["c", "b", "a", "e", "d"]);
+  assert.deepEqual(ids(getQueueSections({ ...params, playbackOrderIds: order }).upcoming), ["b", "a", "e", "d"]);
 }
 
 console.log("ok");

@@ -1,13 +1,14 @@
 import { useMemo, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { applyQueueDragReorder, getQueueSections } from '@moodify/shared/lib/queueDisplay';
 import type { Song } from '@moodify/shared/types';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
-import { DraggableList } from '@/components/player/DraggableList';
+import { DraggableList, useDragAutoscroll } from '@/components/player/DraggableList';
 import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -85,6 +86,7 @@ export default function QueueScreen() {
   const playbackPointer = usePlayerStore((s) => s.playbackPointer);
   const context = usePlayerStore((s) => s.currentPlaybackContext);
   const isShuffle = shuffleMode !== 'off';
+  const { scrollRef, onContentSizeChange, ...autoscroll } = useDragAutoscroll();
 
   const sections = useMemo(
     () =>
@@ -134,6 +136,8 @@ export default function QueueScreen() {
       demoteUserQueueToUpcoming: s.demoteUserQueueToUpcoming,
       getShuffleHistory: () => usePlayerStore.getState().shuffleHistory,
       setShuffleHistory: (next) => usePlayerStore.setState({ shuffleHistory: next }),
+      getPlaybackOrderIds: () => usePlayerStore.getState().playbackOrderIds,
+      setPlaybackOrderIds: (next) => usePlayerStore.setState({ playbackOrderIds: next }),
     });
   };
 
@@ -143,6 +147,7 @@ export default function QueueScreen() {
   const renderDraggable = (list: Song[], testID: string) => (
     <DraggableList
       testID={testID}
+      autoscroll={autoscroll}
       items={list}
       rowHeight={ROW_HEIGHT}
       keyOf={(s) => s._id}
@@ -178,7 +183,10 @@ export default function QueueScreen() {
       {!sections.current ? (
         <Text style={styles.empty}>{t('player.queue.empty')}</Text>
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
+        <Animated.ScrollView
+          ref={scrollRef}
+          onContentSizeChange={onContentSizeChange}
+          contentContainerStyle={styles.content}>
           <Text style={styles.section}>{t('player.queue.nowPlaying')}</Text>
           <QueueRow song={sections.current} isCurrent {...rowLabels} />
 
@@ -202,7 +210,7 @@ export default function QueueScreen() {
               {renderDraggable(sections.upcoming, 'queue-upcoming')}
             </>
           ) : null}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
     </SafeAreaView>
   );
@@ -228,7 +236,14 @@ const styles = StyleSheet.create({
   },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   clear: { ...typography.caption, color: colors.mutedForeground, fontWeight: '600' },
-  row: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  row: {
+    height: ROW_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    // Opaque, so a dragged row doesn't print over the ones it crosses.
+    backgroundColor: colors.card,
+  },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 0 },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { ...typography.body, fontSize: 15, fontWeight: '600', color: colors.foreground },

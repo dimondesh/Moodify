@@ -119,6 +119,9 @@ export function useQueueList() {
         getShuffleHistory: () => usePlayerStore.getState().shuffleHistory,
         setShuffleHistory: (shuffleHistory) =>
           usePlayerStore.setState({ shuffleHistory }),
+        getPlaybackOrderIds: () => usePlayerStore.getState().playbackOrderIds,
+        setPlaybackOrderIds: (playbackOrderIds) =>
+          usePlayerStore.setState({ playbackOrderIds }),
       });
     },
     [

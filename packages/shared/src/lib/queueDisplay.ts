@@ -212,6 +212,9 @@ export function applyQueueDragReorder(params: {
   /** Read at drop time (not from `sections`), then written back reordered. */
   getShuffleHistory: () => number[];
   setShuffleHistory: (shuffleHistory: number[]) => void;
+  /** Smart shuffle: `upcoming` comes from this order, so the drag rewrites it. */
+  getPlaybackOrderIds: () => string[] | null;
+  setPlaybackOrderIds: (playbackOrderIds: string[]) => void;
 }): void {
   const {
     activeId,
@@ -225,6 +228,8 @@ export function applyQueueDragReorder(params: {
     demoteUserQueueToUpcoming,
     getShuffleHistory,
     setShuffleHistory,
+    getPlaybackOrderIds,
+    setPlaybackOrderIds,
   } = params;
 
   if (!overId || activeId === overId) return;
@@ -251,6 +256,19 @@ export function applyQueueDragReorder(params: {
   }
 
   if (activeSection === "upcoming" && overSection === "upcoming") {
+    const order = getPlaybackOrderIds();
+    if (order && order.length > 0) {
+      const oldIndex = order.indexOf(activeId);
+      const newIndex = order.indexOf(overId);
+      if (oldIndex !== -1 && newIndex !== -1) {
+        const next = [...order];
+        next.splice(oldIndex, 1);
+        next.splice(newIndex, 0, activeId);
+        setPlaybackOrderIds(next);
+      }
+      return;
+    }
+
     if (isShuffle) {
       const newShuffleHistory = reorderUpcomingInShuffle(
         queue,
