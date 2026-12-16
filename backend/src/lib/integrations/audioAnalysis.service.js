@@ -89,13 +89,11 @@ const applyAudioAnalysis = async (song, features) => {
   song.audioFeatures = audioFeatures;
   await song.save();
   // Never fails the ingest: backfillAudioV2.js computes what is missing later.
-  if (process.env.RECS_V2 === "1") {
-    try {
-      await analyzeAndSaveSongFeatures(song);
-      await tagSongAndSave(song);
-    } catch (err) {
-      console.warn(`[AudioAnalysis] Features/tags v2 failed for ${song._id}:`, err.message);
-    }
+  try {
+    await analyzeAndSaveSongFeatures(song);
+    await tagSongAndSave(song);
+  } catch (err) {
+    console.warn(`[AudioAnalysis] Features/tags v2 failed for ${song._id}:`, err.message);
   }
   if (!mix) return;
   try {

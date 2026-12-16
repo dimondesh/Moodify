@@ -1,5 +1,5 @@
 // Ingest step of phase 3: tag a new song (genre fusion + arbiter, language, kind, lyrics theme) and
-// store it as Song.tagsV2. Called from applyAudioAnalysis only with RECS_V2=1, after the song's
+// store it as Song.tagsV2. Called from applyAudioAnalysis, after the song's
 // SongFeatures exist. The catalog was tagged by scripts/jobs/retagSongs.js with the same code.
 
 import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";

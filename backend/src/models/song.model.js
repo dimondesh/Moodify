@@ -91,8 +91,8 @@ const songSchema = new mongoose.Schema(
       type: [String],
       default: undefined,
     },
-    // Phase 3 retag (RECS_V2): fused genre, language, kind and lyrics theme, with confidences.
-    // `nodes` is [style, root], [root] or []. Nothing reads it before the RECS_V2 switch (phase 4).
+    // Phase 3 retag: fused genre, language, kind and lyrics theme, with confidences.
+    // `nodes` is [style, root], [root] or []. Mixes and recommendations are built from it.
     tagsV2: {
       type: {
         _id: false,

@@ -23,7 +23,7 @@ import {
   toCsv,
   UNKNOWN,
 } from "../../lib/recommendations/goldenSet.js";
-import { MIX_MIN_DURATION_SEC } from "../../lib/playlists/mixSelection.js";
+import { MIN_DURATION_SEC as MIX_MIN_DURATION_SEC } from "../../lib/recommendations/mixBuilder.js";
 
 const OUT_DIR = new URL("../../../../docs/recs-eval/", import.meta.url);
 const CSV_FILE = new URL("golden.csv", OUT_DIR);

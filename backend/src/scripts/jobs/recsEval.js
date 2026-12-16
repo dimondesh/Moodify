@@ -21,7 +21,7 @@ import { LikedSong } from "../../models/likedSong.model.js";
 import { ListenHistory } from "../../models/listenHistory.model.js";
 import "../../models/artist.model.js";
 import "../../models/genre.model.js";
-import { MIX_MIN_DURATION_SEC } from "../../lib/playlists/mixSelection.js";
+import { MIN_DURATION_SEC as MIX_MIN_DURATION_SEC } from "../../lib/recommendations/mixBuilder.js";
 import {
   legacyRootOf,
   NO_STYLE,

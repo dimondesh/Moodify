@@ -2,29 +2,21 @@ import mongoose from "mongoose";
 import { HomeFeed } from "../../models/homeFeed.model.js";
 import { ListenHistory } from "../../models/listenHistory.model.js";
 import { Playlist } from "../../models/playlist.model.js";
-import { Album } from "../../models/album.model.js";
-import { Artist } from "../../models/artist.model.js";
 import { Song } from "../../models/song.model.js";
-import { User } from "../../models/user.model.js";
+import { GenreNode } from "../../models/genreNode.model.js";
+import { MoodContext } from "../../models/moodContext.model.js";
 import { SavedAlbum } from "../../models/savedAlbum.model.js";
 import { FollowedArtist } from "../../models/followedArtist.model.js";
 import { GENERATED_PLAYLIST_TYPES } from "../../constants/playlistTypes.js";
-import { EMBEDDING_DIM } from "../../constants/embedding.js";
-import {
-  meanPoolEmbeddings,
-  cosineSimilarity,
-} from "../recommendations/recommendation.service.js";
-import { hasValidTasteVector } from "../recommendations/tasteProfile.service.js";
+import { loadMixCatalog, loadTasteSignals, toSeeds } from "../recommendations/mixBuilder.service.js";
+import { seedWeights } from "../recommendations/tasteClusters.js";
+import { pickByShare, rankByVibe, rootGroups } from "../recommendations/recommendV2.js";
 
 const QUICK_PICKS_LIMIT = 12;
-const QUICK_PICKS_LOOKBACK_HOURS = 6;
-const QUICK_PICKS_CANDIDATE_POOL = 150;
 const TOP_MIXES_LIMIT = 12;
 const MIX_HISTORY_LIMIT = 150;
 const ALBUMS_LIMIT = 12;
-const ALBUM_CANDIDATE_POOL = 400;
 const ARTISTS_LIMIT = 12;
-const ARTIST_CANDIDATE_POOL = 400;
 
 const GLOBAL_MIX_TYPES = ["GENRE_MIX", "MOOD_MIX"];
 
@@ -34,262 +26,52 @@ const MADE_FOR_YOU_TYPES = GENERATED_PLAYLIST_TYPES.filter(
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);
 
-const extractValidEmbeddings = (songs) =>
-  songs
-    .map((s) => s.audioFeatures?.embedding)
-    .filter((e) => Array.isArray(e) && e.length === EMBEDDING_DIM);
-
-const hasValidEmbedding = (vec) =>
-  Array.isArray(vec) && vec.length === EMBEDDING_DIM;
-
-const blendVectors = (primary, secondary, primaryWeight = 0.7) => {
-  if (!primary && !secondary) return null;
-  if (!primary) return secondary;
-  if (!secondary) return primary;
-
-  const w1 = primaryWeight;
-  const w2 = 1 - primaryWeight;
-  const blended = new Array(EMBEDDING_DIM).fill(0);
-  for (let i = 0; i < EMBEDDING_DIM; i++) {
-    blended[i] = primary[i] * w1 + secondary[i] * w2;
-  }
-  return meanPoolEmbeddings([blended]);
-};
-
-const buildWeightedSessionVector = (entries) => {
-  if (!entries.length) return null;
-
-  const weighted = [];
-  const maxIndex = entries.length - 1 || 1;
-
-  for (let i = 0; i < entries.length; i++) {
-    const embedding = entries[i].song?.audioFeatures?.embedding;
-    if (!hasValidEmbedding(embedding)) continue;
-
-    const recencyWeight = 1 + (maxIndex - i) / maxIndex;
-    for (let d = 0; d < EMBEDDING_DIM; d++) {
-      const slot = weighted[d] ?? { sum: 0, weight: 0 };
-      slot.sum += embedding[d] * recencyWeight;
-      slot.weight += recencyWeight;
-      weighted[d] = slot;
-    }
-  }
-
-  if (!weighted.length) return null;
-
-  const vec = new Array(EMBEDDING_DIM).fill(0);
-  for (let d = 0; d < EMBEDDING_DIM; d++) {
-    const slot = weighted[d];
-    if (slot?.weight) vec[d] = slot.sum / slot.weight;
-  }
-
-  return meanPoolEmbeddings([vec]);
-};
-
-const countTagFrequency = (entries, field) => {
-  const counts = new Map();
-  for (const entry of entries) {
-    for (const tagId of entry.song?.[field] || []) {
-      const key = tagId.toString();
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-  }
-  return counts;
-};
-
-const getTopTagIds = (counts, limit) =>
-  [...counts.entries()]
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, limit)
-    .map(([id]) => toObjectId(id));
-
-export const computeUserTasteVector = async (userId) => {
-  const user = await User.findById(userId).select("tasteVector").lean();
-  if (hasValidTasteVector(user)) return user.tasteVector;
-
-  const history = await ListenHistory.find({ user: userId })
-    .sort({ listenedAt: -1 })
-    .limit(100)
-    .lean();
-
-  if (!history.length) return null;
-
-  const songs = await Song.find({ _id: { $in: history.map((h) => h.song) } })
-    .select("audioFeatures.embedding")
-    .lean();
-
-  return meanPoolEmbeddings(extractValidEmbeddings(songs));
-};
-
-export const generateQuickPicks = async (userId) => {
-  const ownerId = toObjectId(userId);
-  const lookbackStart = new Date(
-    Date.now() - QUICK_PICKS_LOOKBACK_HOURS * 60 * 60 * 1000,
-  );
-
-  const [recentHistory, profileVector] = await Promise.all([
-    ListenHistory.find({ user: ownerId })
-      .sort({ listenedAt: -1 })
-      .limit(80)
-      .populate({ path: "song", select: "genres moods audioFeatures.embedding artist albumId" })
-      .lean(),
-    computeUserTasteVector(userId),
+/**
+ * The user's taste as the mix builder sees it. A user with nothing played or liked yet speaks
+ * through the artists picked at onboarding.
+ */
+const loadTaste = async (userId) => {
+  const [catalog, signals, followed] = await Promise.all([
+    loadMixCatalog(),
+    loadTasteSignals(userId),
+    FollowedArtist.find({ user: userId }).select("artist").lean(),
   ]);
-
-  const validHistory = recentHistory.filter((entry) => entry.song);
-  if (!validHistory.length) {
-    if (profileVector) {
-      return findSongsByTasteVector(profileVector, [], QUICK_PICKS_LIMIT);
-    }
-    return findTrendingSongIds(QUICK_PICKS_LIMIT);
+  let { seeds, disliked } = toSeeds(catalog, seedWeights(signals), signals);
+  const followedIds = new Set(followed.map((f) => String(f.artist)));
+  if (!seeds.length) {
+    seeds = catalog
+      .filter((s) => s.confident && s.artists.some((a) => followedIds.has(a)))
+      .map((song) => ({ song, w: 1 }));
   }
-
-  const sessionHistory = validHistory.filter(
-    (entry) => new Date(entry.listenedAt) >= lookbackStart,
-  );
-  const sessionEntries = sessionHistory.length ? sessionHistory : validHistory.slice(0, 30);
-
-  const sessionVector = buildWeightedSessionVector(sessionEntries);
-  const tasteVector = blendVectors(sessionVector, profileVector, 0.75);
-
-  const excludeSongIds = new Set(
-    validHistory.map((entry) => entry.song._id.toString()),
-  );
-
-  const genreCounts = countTagFrequency(sessionEntries, "genres");
-  const moodCounts = countTagFrequency(sessionEntries, "moods");
-  const topGenreIds = getTopTagIds(genreCounts, 4);
-  const topMoodIds = getTopTagIds(moodCounts, 3);
-
-  let candidates = [];
-
-  if (topGenreIds.length || topMoodIds.length) {
-    const tagMatch = [];
-    if (topGenreIds.length) tagMatch.push({ genres: { $in: topGenreIds } });
-    if (topMoodIds.length) tagMatch.push({ moods: { $in: topMoodIds } });
-
-    candidates = await Song.aggregate([
-      {
-        $match: {
-          _id: {
-            $nin: [...excludeSongIds].map((id) => toObjectId(id)),
-          },
-          "audioFeatures.embedding": { $exists: true, $ne: null },
-          $or: tagMatch,
-        },
-      },
-      { $sample: { size: QUICK_PICKS_CANDIDATE_POOL } },
-    ]);
-  }
-
-  if (candidates.length < QUICK_PICKS_LIMIT && tasteVector) {
-    const embeddingCandidates = await Song.aggregate([
-      {
-        $match: {
-          _id: {
-            $nin: [...excludeSongIds].map((id) => toObjectId(id)),
-          },
-          "audioFeatures.embedding": { $exists: true, $ne: null },
-        },
-      },
-      { $sample: { size: QUICK_PICKS_CANDIDATE_POOL } },
-    ]);
-
-    const seen = new Set(candidates.map((s) => s._id.toString()));
-    for (const song of embeddingCandidates) {
-      if (!seen.has(song._id.toString())) {
-        candidates.push(song);
-        seen.add(song._id.toString());
-      }
-    }
-  }
-
-  if (!candidates.length) {
-    return findTrendingSongIds(QUICK_PICKS_LIMIT);
-  }
-
-  const scored = candidates
-    .map((song) => {
-      let score = 0;
-
-      if (tasteVector && song.audioFeatures?.embedding) {
-        score += cosineSimilarity(tasteVector, song.audioFeatures.embedding) * 3;
-      }
-
-      const sharedGenres = (song.genres || []).filter((g) =>
-        genreCounts.has(g.toString()),
-      ).length;
-      const sharedMoods = (song.moods || []).filter((m) =>
-        moodCounts.has(m.toString()),
-      ).length;
-      score += sharedGenres * 0.15 + sharedMoods * 0.1;
-
-      return { _id: song._id, score };
-    })
-    .sort((a, b) => b.score - a.score);
-
-  const picked = [];
-  const usedArtists = new Map();
-  const usedAlbums = new Set();
-
-  for (const item of scored) {
-    if (picked.length >= QUICK_PICKS_LIMIT) break;
-
-    const song = candidates.find((c) => c._id.toString() === item._id.toString());
-    if (!song) continue;
-
-    const primaryArtist = song.artist?.[0]?.toString();
-    const albumKey = song.albumId?.toString();
-
-    if (primaryArtist) {
-      const artistCount = usedArtists.get(primaryArtist) || 0;
-      if (artistCount >= 2) continue;
-      usedArtists.set(primaryArtist, artistCount + 1);
-    }
-
-    if (albumKey) {
-      if (usedAlbums.has(albumKey)) continue;
-      usedAlbums.add(albumKey);
-    }
-
-    picked.push(item._id);
-  }
-
-  if (picked.length < QUICK_PICKS_LIMIT) {
-    for (const item of scored) {
-      if (picked.length >= QUICK_PICKS_LIMIT) break;
-      if (!picked.some((id) => id.toString() === item._id.toString())) {
-        picked.push(item._id);
-      }
-    }
-  }
-
-  return picked;
+  const listened = new Set(signals.listens.map((l) => String(l.song)));
+  const recent = signals.listens.slice(0, 80).map((l) => String(l.song));
+  const ranked = rankByVibe(seeds, catalog, { exclude: new Set([...recent, ...disliked]) });
+  return { catalog, ranked, groups: rootGroups(seeds), listened, followedIds };
 };
 
-const findSongsByTasteVector = async (tasteVector, excludeIds, limit) => {
-  const excludeSet = new Set(excludeIds.map(String));
-
-  const candidates = await Song.aggregate([
-    {
-      $match: {
-        "audioFeatures.embedding": { $exists: true, $ne: null },
-        ...(excludeSet.size
-          ? { _id: { $nin: [...excludeSet].map((id) => toObjectId(id)) } }
-          : {}),
-      },
+/** What the global mixes point at, and how to count a history against genre nodes. */
+const loadV2MixSources = async () => {
+  const [nodes, contexts, catalog] = await Promise.all([
+    GenreNode.find().select("slug").lean(),
+    MoodContext.find().select("_id").lean(),
+    loadMixCatalog(),
+  ]);
+  const idBySlug = new Map(nodes.map((n) => [n.slug, String(n._id)]));
+  const bySong = new Map(catalog.map((s) => [s.id, s]));
+  return {
+    sourceIds: [...nodes, ...contexts].map((x) => x._id),
+    nodeCounts: (entries) => {
+      const counts = new Map();
+      for (const entry of entries) {
+        const song = bySong.get(String(entry.song._id));
+        for (const slug of new Set([song?.root, song?.style])) {
+          const id = idBySlug.get(slug);
+          if (id) counts.set(id, (counts.get(id) || 0) + 1);
+        }
+      }
+      return counts;
     },
-    { $sample: { size: QUICK_PICKS_CANDIDATE_POOL } },
-  ]);
-
-  return candidates
-    .map((song) => ({
-      _id: song._id,
-      score: cosineSimilarity(tasteVector, song.audioFeatures?.embedding),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((item) => item._id);
+  };
 };
 
 const findTrendingSongIds = async (limit) => {
@@ -316,6 +98,18 @@ const findTrendingSongIds = async (limit) => {
   return fallback.map((song) => song._id);
 };
 
+/** Songs closest to the taste, each root of it getting its share, without what was just played. */
+export const generateQuickPicks = async (userId, taste) => {
+  const { ranked, groups } = taste ?? (await loadTaste(userId));
+  // A wider shelf than shown, drawn at random: the feed is rebuilt several times a day.
+  const picks = pickByShare(ranked, groups, { limit: QUICK_PICKS_LIMIT * 3 })
+    .map((r) => ({ id: r.song.id, order: Math.random() }))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, QUICK_PICKS_LIMIT)
+    .map((r) => toObjectId(r.id));
+  return picks.length ? picks : findTrendingSongIds(QUICK_PICKS_LIMIT);
+};
+
 export const generateMadeForYou = async (userId) => {
   const playlists = await Playlist.find({
     madeFor: userId,
@@ -334,30 +128,26 @@ export const generateYourTopMixes = async (userId) => {
   const listenHistory = await ListenHistory.find({ user: ownerId })
     .sort({ listenedAt: -1 })
     .limit(MIX_HISTORY_LIMIT)
-    .populate({ path: "song", select: "genres moods" })
+    .populate({ path: "song", select: "_id" })
     .lean();
 
   const validHistory = listenHistory.filter((entry) => entry.song);
-  const genreCounts = countTagFrequency(validHistory, "genres");
-  const moodCounts = countTagFrequency(validHistory, "moods");
-
+  // v2 mixes point at genre nodes and contexts; the old ones, until cleaned up, are not shown.
+  const v2 = await loadV2MixSources();
   const globalMixes = await Playlist.find({
     type: { $in: GLOBAL_MIX_TYPES },
     owner: null,
     isPublic: true,
+    sourceId: { $in: v2.sourceIds },
   })
     .select("_id type sourceId")
     .lean();
 
   if (!globalMixes.length) return [];
 
-  const scoreMix = (mix) => {
-    if (!mix.sourceId) return 0;
-    const sourceKey = mix.sourceId.toString();
-    if (mix.type === "GENRE_MIX") return genreCounts.get(sourceKey) || 0;
-    if (mix.type === "MOOD_MIX") return moodCounts.get(sourceKey) || 0;
-    return 0;
-  };
+  // Contexts are not tags on songs, so only genre mixes get a score.
+  const nodeCounts = v2.nodeCounts(validHistory);
+  const scoreMix = (mix) => nodeCounts.get(String(mix.sourceId)) || 0;
 
   const scored = globalMixes
     .map((mix) => ({ _id: mix._id, score: scoreMix(mix) }))
@@ -372,102 +162,40 @@ export const generateYourTopMixes = async (userId) => {
   return ordered.slice(0, TOP_MIXES_LIMIT).map((item) => item._id);
 };
 
-export const generateAlbumsYouMightLike = async (userId, tasteVector) => {
-  if (!hasValidEmbedding(tasteVector)) return [];
-
-  const ownerId = toObjectId(userId);
-
-  const [savedAlbums, recentHistory] = await Promise.all([
-    SavedAlbum.find({ user: ownerId }).select("album").lean(),
-    ListenHistory.find({ user: ownerId })
+/** Albums of the songs closest to the taste, without the saved and the recently played ones. */
+export const generateAlbumsYouMightLike = async (userId, taste) => {
+  const { ranked, groups } = taste ?? (await loadTaste(userId));
+  const [saved, history] = await Promise.all([
+    SavedAlbum.find({ user: userId }).select("album").lean(),
+    ListenHistory.find({ user: userId })
       .sort({ listenedAt: -1 })
       .limit(100)
       .populate({ path: "song", select: "albumId" })
       .lean(),
   ]);
-
-  const excludeAlbumIds = new Set([
-    ...savedAlbums.map((entry) => entry.album.toString()),
-    ...recentHistory
-      .map((entry) => entry.song?.albumId?.toString())
-      .filter(Boolean),
+  const taken = new Set([
+    ...saved.map((x) => String(x.album)),
+    ...history.map((x) => String(x.song?.albumId)),
   ]);
-
-  const candidates = await Album.aggregate([
-    {
-      $match: {
-        embedding: { $exists: true, $ne: null, $size: EMBEDDING_DIM },
-        ...(excludeAlbumIds.size
-          ? {
-              _id: {
-                $nin: [...excludeAlbumIds].map((id) => toObjectId(id)),
-              },
-            }
-          : {}),
-      },
-    },
-    { $sample: { size: ALBUM_CANDIDATE_POOL } },
-  ]);
-
-  if (!candidates.length) return [];
-
-  return candidates
-    .map((album) => ({
-      _id: album._id,
-      score: cosineSimilarity(tasteVector, album.embedding),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, ALBUMS_LIMIT)
-    .map((item) => item._id);
+  const firstPerAlbum = ranked.filter(({ song }) => {
+    if (!song.albumId || taken.has(song.albumId)) return false;
+    taken.add(song.albumId);
+    return true;
+  });
+  return pickByShare(firstPerAlbum, groups, { limit: ALBUMS_LIMIT }).map((r) =>
+    toObjectId(r.song.albumId),
+  );
 };
 
-export const generateArtistsYouMightLike = async (userId, tasteVector) => {
-  if (!hasValidEmbedding(tasteVector)) return [];
-
-  const ownerId = toObjectId(userId);
-
-  const [followedArtists, recentHistory] = await Promise.all([
-    FollowedArtist.find({ user: ownerId }).select("artist").lean(),
-    ListenHistory.find({ user: ownerId })
-      .sort({ listenedAt: -1 })
-      .limit(100)
-      .populate({ path: "song", select: "artist" })
-      .lean(),
-  ]);
-
-  const excludeArtistIds = new Set([
-    ...followedArtists.map((entry) => entry.artist.toString()),
-    ...recentHistory.flatMap((entry) =>
-      (entry.song?.artist || []).map((id) => id.toString()),
-    ),
-  ]);
-
-  const candidates = await Artist.aggregate([
-    {
-      $match: {
-        embedding: { $exists: true, $ne: null, $size: EMBEDDING_DIM },
-        ...(excludeArtistIds.size
-          ? {
-              _id: {
-                $nin: [...excludeArtistIds].map((id) => toObjectId(id)),
-              },
-            }
-          : {}),
-      },
-    },
-    { $sample: { size: ARTIST_CANDIDATE_POOL } },
-  ]);
-
-  if (!candidates.length) return [];
-
-  return candidates
-    .map((artist) => ({
-      _id: artist._id,
-      score: cosineSimilarity(tasteVector, artist.embedding),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, ARTISTS_LIMIT)
-    .map((item) => item._id);
+/** Artists of the songs closest to the taste that the user neither follows nor has played. */
+export const generateArtistsYouMightLike = async (userId, taste) => {
+  const { catalog, ranked, groups, listened, followedIds } = taste ?? (await loadTaste(userId));
+  const known = new Set(followedIds);
+  for (const song of catalog) if (listened.has(song.id)) song.artists.forEach((a) => known.add(a));
+  const unknown = ranked.filter(({ song }) => !known.has(song.artists[0]));
+  return pickByShare(unknown, groups, { limit: ARTISTS_LIMIT, maxPerArtist: 1 }).map((r) =>
+    toObjectId(r.song.artists[0]),
+  );
 };
 
 export const orderByIds = (documents, orderedIds) => {
@@ -481,16 +209,16 @@ export const orderByIds = (documents, orderedIds) => {
 };
 
 export const generateHomeFeedForUser = async (userId) => {
-  const tasteVector = await computeUserTasteVector(userId);
+  const taste = await loadTaste(userId);
   const now = new Date();
 
   const [songIds, madeForYouIds, topMixIds, albumIds, artistIds] =
     await Promise.all([
-      generateQuickPicks(userId),
+      generateQuickPicks(userId, taste),
       generateMadeForYou(userId),
       generateYourTopMixes(userId),
-      generateAlbumsYouMightLike(userId, tasteVector),
-      generateArtistsYouMightLike(userId, tasteVector),
+      generateAlbumsYouMightLike(userId, taste),
+      generateArtistsYouMightLike(userId, taste),
     ]);
 
   await HomeFeed.findOneAndUpdate(

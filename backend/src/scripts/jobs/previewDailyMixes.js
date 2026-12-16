@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Read-only: builds the v2 daily mixes (RECS_V2 path of generatePersonalMixesForUser, dry run)
+ * Read-only: builds the v2 daily mixes (generatePersonalMixesForUser, dry run)
  * and writes them to docs/recs-eval as a snapshotMixes-style JSON (for recsEval --replaced)
  * and a Markdown list with the first tracks of each mix to listen to.
  *
@@ -17,7 +17,6 @@ import { Song } from "../../models/song.model.js";
 import { User } from "../../models/user.model.js";
 import "../../models/artist.model.js";
 
-process.env.RECS_V2 = "1";
 const { generatePersonalMixesForUser } = await import("../../lib/playlists/playlistGenerator.service.js");
 
 const DIR = new URL("../../../../docs/recs-eval/", import.meta.url);

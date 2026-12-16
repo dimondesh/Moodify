@@ -13,7 +13,7 @@ import { Song } from "../../models/song.model.js";
 import "../../models/artist.model.js";
 import { parseCsv, readGoldenLabels, seededRandom } from "../../lib/recommendations/goldenSet.js";
 import { samplePool } from "../../lib/recommendations/blindTest.js";
-import { MIX_MIN_DURATION_SEC } from "../../lib/playlists/mixSelection.js";
+import { MIN_DURATION_SEC as MIX_MIN_DURATION_SEC } from "../../lib/recommendations/mixBuilder.js";
 
 const EVAL_DIR = new URL("../../../../docs/recs-eval/", import.meta.url);
 const POOL_FILE = new URL("phase2/pool.json", EVAL_DIR);

@@ -45,7 +45,7 @@ const playlistSchema = new mongoose.Schema(
     // Поля для глобальных миксов (раньше были в Mix)
     sourceName: { type: String }, // Например, "Phonk", "Sad"
     sourceId: { type: mongoose.Schema.Types.ObjectId },
-    // v2 daily mixes (RECS_V2): taste cluster, "<node slug>" or "<node slug>#2". sourceId is the GenreNode.
+    // Daily mixes: taste cluster, "<node slug>" or "<node slug>#2". sourceId is the GenreNode.
     sourceKey: { type: String },
     localizedNames: localizedNamesSchema,
 

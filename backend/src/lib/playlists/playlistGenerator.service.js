@@ -2,13 +2,11 @@
 import mongoose from "mongoose";
 import { ListenHistory } from "../../models/listenHistory.model.js";
 import { Song } from "../../models/song.model.js";
-import { LikedSong } from "../../models/likedSong.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { Artist } from "../../models/artist.model.js";
-import { Genre } from "../../models/genre.model.js";
-import { Mood } from "../../models/mood.model.js";
 import { GenreNode } from "../../models/genreNode.model.js";
 import { SavedPlaylist } from "../../models/savedPlaylist.model.js";
+import { MoodContext } from "../../models/moodContext.model.js";
 import {
   CDN_ON_REPEAT_IMAGES,
   CDN_DISCOVER_WEEKLY_IMAGES,
@@ -27,20 +25,19 @@ import {
 import {
   buildClusterMixLabels,
   buildMixPlaylistLabels,
-  buildPersonalMixLabels,
   getSmartPlaylistLabels,
 } from "./labels.js";
-import { ensureGenreAndMoodLocalizedNames } from "./mixLocale.service.js";
 import { updatePlaylistEmbedding } from "../recommendations/recommendation.service.js";
-import { MIN_SONGS_FOR_MIX, selectMixSongs } from "./mixSelection.js";
 import {
   loadMixCatalog,
   loadTasteSignals,
   planDailyMixes,
+  toSeeds,
 } from "../recommendations/mixBuilder.service.js";
+import { seedWeights } from "../recommendations/tasteClusters.js";
+import { planContextMix, planDiscover, planGenreMix } from "../recommendations/recommendV2.js";
 
 const ON_REPEAT_SONG_COUNT = 30;
-const PERSONAL_MIX_MIN_HISTORY = 10;
 const DISCOVER_WEEKLY_MIN_HISTORY = 20;
 const DISCOVER_WEEKLY_MIN_TRACKS = 10;
 
@@ -89,123 +86,78 @@ const upsertSystemPlaylist = async (filter, data) => {
   return playlist;
 };
 
-/** Songs with what selectMixSongs needs. */
-const loadMixCandidates = (filter) =>
-  Song.find(filter)
-    .select("title artist duration genres moods audioFeatures.embedding")
-    .lean();
-
-/** Map of genre / mood id -> its songs. */
-const groupSongsByTag = (songs, field) => {
-  const byTag = new Map();
-  for (const song of songs) {
-    for (const tagId of song[field] || []) {
-      const key = tagId.toString();
-      if (!byTag.has(key)) byTag.set(key, []);
-      byTag.get(key).push(song);
-    }
-  }
-  return byTag;
-};
-
-/** The seed goes first in a mix, so the previous one is read off the saved playlist. */
-const findPreviousSeedId = async (filter) => {
-  const previous = await Playlist.findOne(filter)
-    .select({ songs: { $slice: 1 } })
-    .lean();
-  return previous?.songs?.[0] ?? null;
-};
-
 /**
- * Глобальные GENRE_MIX и MOOD_MIX (owner === null, isPublic).
- * dryRun: ничего не пишет, возвращает составы [{ type, sourceId, songs }].
+ * Global mixes (owner === null, isPublic): GENRE_MIX per node of the genre tree, MOOD_MIX per
+ * context, built by mixBuilder. dryRun writes nothing and returns [{ type, sourceId, songs }].
  */
 export const generateGlobalGenreAndMoodMixes = async ({ dryRun = false } = {}) => {
-  console.log("[PlaylistGenerator] Starting global genre and mood mixes...");
   const today = getTodayStart();
-
-  if (!dryRun) await ensureGenreAndMoodLocalizedNames();
-
-  const [genres, moods] = await Promise.all([
-    Genre.find().lean(),
-    Mood.find().lean(),
+  const day = today.toISOString().slice(0, 10);
+  const [catalog, nodes, contexts] = await Promise.all([
+    loadMixCatalog(),
+    GenreNode.find().sort({ level: 1, slug: 1 }).lean(),
+    MoodContext.find().sort({ order: 1 }).lean(),
   ]);
 
   const sources = [
-    ...genres.map((g) => ({ ...g, mixType: "GENRE_MIX" })),
-    ...moods.map((m) => ({ ...m, mixType: "MOOD_MIX" })),
+    ...nodes.map((source) => ({ source, type: "GENRE_MIX", plan: planGenreMix })),
+    ...contexts.map((source) => ({ source, type: "MOOD_MIX", plan: planContextMix })),
   ];
 
-  // One read of the whole catalog: a query per genre / mood fetches each song many times over.
-  const songs = await loadMixCandidates({});
-  const songsByTag = {
-    genres: groupSongsByTag(songs, "genres"),
-    moods: groupSongsByTag(songs, "moods"),
-  };
-
-  let updatedCount = 0;
   const planned = [];
-
-  for (const source of sources) {
-    const queryField = source.mixType === "GENRE_MIX" ? "genres" : "moods";
-    const candidates = songsByTag[queryField].get(source._id.toString()) ?? [];
-    if (candidates.length < MIN_SONGS_FOR_MIX) continue;
-
-    const filter = { owner: null, type: source.mixType, sourceId: source._id };
-    const mixSongs = selectMixSongs(candidates, {
-      previousSeedId: await findPreviousSeedId(filter),
-    });
-    if (!mixSongs) continue;
+  let updatedCount = 0;
+  for (const { source, type, plan } of sources) {
+    const mix = plan(source, catalog, { day });
+    if (!mix) continue;
+    const songIds = mix.songs.map((s) => toObjectId(s.id));
+    const sourceName = source.localizedNames?.en ?? source.slug;
 
     if (dryRun) {
-      planned.push({
-        type: source.mixType,
-        sourceId: source._id,
-        songs: mixSongs.map((s) => s._id),
-      });
+      planned.push({ type, sourceId: source._id, sourceKey: source.slug, sourceName, songs: songIds });
       continue;
     }
 
-    const { title, localizedNames } = buildMixPlaylistLabels(source);
-    const mixCover = await pickMixCover(mixSongs[0]);
-
+    const { title, localizedNames } = buildMixPlaylistLabels({
+      name: sourceName,
+      localizedNames: source.localizedNames,
+    });
+    const mixCover = await pickMixCover({ artist: [mix.songs[0].artists[0]] });
     await upsertSystemPlaylist(
-      filter,
+      { owner: null, type, sourceId: source._id },
       {
         owner: null,
-        type: source.mixType,
+        type,
         title,
         description: "",
-        sourceName: source.name,
+        sourceName,
         sourceId: source._id,
+        sourceKey: source.slug,
         localizedNames,
-        songs: mixSongs.map((s) => s._id),
+        songs: songIds,
         images: mixCover.images,
         coverAccentHex: mixCover.coverAccentHex,
         isPublic: true,
         lastGeneratedAt: today,
       },
     );
-
     updatedCount += 1;
+    // Upserting and embedding go to the database song by song; the builder is CPU-bound, so
+    // let the event loop breathe between mixes.
+    await new Promise((resolve) => setImmediate(resolve));
   }
 
   if (dryRun) return planned;
-
-  console.log(
-    `[PlaylistGenerator] Global mixes updated: ${updatedCount} of ${sources.length} sources.`,
-  );
-
+  console.log(`[PlaylistGenerator] v2 global mixes updated: ${updatedCount} of ${sources.length} sources.`);
   return updatedCount;
 };
 
 /**
- * v2 daily mixes (RECS_V2=1): one per taste cluster, built by mixBuilder. Replaces the user's
+ * Daily mixes: one per taste cluster, built by mixBuilder. Replaces the user's
  * old PERSONAL_MIX: a mix of the same cluster keeps its document, other old documents are
  * reused (their ids may be in libraries and recent activity), the rest are deleted unless
  * someone saved them.
  */
-const generateDailyMixesV2 = async (userId, { dryRun = false } = {}) => {
+const generateDailyMixes = async (userId, { dryRun = false } = {}) => {
   const ownerId = toObjectId(userId);
   const [catalog, signals] = await Promise.all([loadMixCatalog(), loadTasteSignals(userId)]);
   const plans = planDailyMixes(catalog, signals);
@@ -302,120 +254,7 @@ const generateDailyMixesV2 = async (userId, { dryRun = false } = {}) => {
  */
 export const generatePersonalMixesForUser = async (userId, { dryRun = false } = {}) => {
   try {
-    if (process.env.RECS_V2 === "1") return await generateDailyMixesV2(userId, { dryRun });
-    console.log(`[PlaylistGenerator] Generating personal mixes for user: ${userId}`);
-    const ownerId = toObjectId(userId);
-    const today = getTodayStart();
-
-    const listenHistory = await ListenHistory.find({ user: ownerId })
-      .sort({ listenedAt: -1 })
-      .limit(200)
-      .populate({ path: "song", select: "genres moods artist" })
-      .lean();
-
-    const validHistory = listenHistory.filter((item) => item.song);
-    if (validHistory.length < PERSONAL_MIX_MIN_HISTORY) {
-      console.log(
-        `[PlaylistGenerator] Not enough listen history for user ${userId}: ${validHistory.length}`,
-      );
-      return [];
-    }
-
-    const genreCounts = {};
-    const moodCounts = {};
-
-    validHistory.forEach((item) => {
-      const song = item.song;
-      (song.genres || []).forEach((genreId) => {
-        const key = genreId.toString();
-        genreCounts[key] = (genreCounts[key] || 0) + 1;
-      });
-      (song.moods || []).forEach((moodId) => {
-        const key = moodId.toString();
-        moodCounts[key] = (moodCounts[key] || 0) + 1;
-      });
-    });
-
-    const topGenreIds = Object.entries(genreCounts)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 3)
-      .map(([id]) => toObjectId(id));
-
-    const topMoodIds = Object.entries(moodCounts)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 2)
-      .map(([id]) => toObjectId(id));
-
-    const likedSongIds = await LikedSong.find({ user: ownerId }).distinct("song");
-    const seedIds = [...likedSongIds, ...validHistory.map((item) => item.song._id)];
-    // The top genres and moods overlap: without this the mixes of a day repeat songs.
-    const usedSongIds = [];
-
-    const mixes = [];
-    let mixIndex = 0;
-
-    const createPersonalMix = async (sourceDoc, queryField) => {
-      const filter = {
-        madeFor: ownerId,
-        type: "PERSONAL_MIX",
-        sourceId: sourceDoc._id,
-      };
-      const candidates = await loadMixCandidates({ [queryField]: sourceDoc._id });
-      const mixSongs = selectMixSongs(candidates, {
-        seedIds,
-        excludeIds: usedSongIds,
-        previousSeedId: await findPreviousSeedId(filter),
-      });
-      if (!mixSongs) return;
-      usedSongIds.push(...mixSongs.map((s) => s._id));
-
-      if (dryRun) {
-        mixes.push({ ...filter, songs: mixSongs.map((s) => s._id) });
-        return;
-      }
-
-      mixIndex += 1;
-      const { title, localizedNames } = buildPersonalMixLabels(mixIndex);
-      const mixCover = await pickMixCover(mixSongs[0]);
-
-      const personalMix = await upsertSystemPlaylist(
-        filter,
-        {
-          owner: null,
-          madeFor: ownerId,
-          type: "PERSONAL_MIX",
-          title,
-          localizedNames,
-          description: "",
-          sourceName: sourceDoc.name,
-          sourceId: sourceDoc._id,
-          songs: mixSongs.map((s) => s._id),
-          images: mixCover.images,
-          coverAccentHex: mixCover.coverAccentHex,
-          isPublic: false,
-          lastGeneratedAt: today,
-        },
-      );
-
-      mixes.push(personalMix);
-    };
-
-    for (const genreId of topGenreIds) {
-      const genre = await Genre.findById(genreId).lean();
-      if (!genre) continue;
-      await createPersonalMix(genre, "genres");
-    }
-
-    for (const moodId of topMoodIds) {
-      const mood = await Mood.findById(moodId).lean();
-      if (!mood) continue;
-      await createPersonalMix(mood, "moods");
-    }
-
-    console.log(
-      `[PlaylistGenerator] Generated ${mixes.length} personal mixes for user ${userId}`,
-    );
-    return mixes;
+    return await generateDailyMixes(userId, { dryRun });
   } catch (error) {
     console.error(
       `[PlaylistGenerator] Error generating personal mixes for user ${userId}:`,
@@ -469,7 +308,14 @@ export const generateOnRepeatPlaylistForUser = async (userId) => {
   return onRepeatPlaylist;
 };
 
-export const generateDiscoverWeeklyForUser = async (userId) => {
+/** Discover Weekly: unknown songs around the user's taste clusters. */
+const planDiscoverWeekly = async (userId) => {
+  const [catalog, signals] = await Promise.all([loadMixCatalog(), loadTasteSignals(userId)]);
+  const { seeds, known, disliked } = toSeeds(catalog, seedWeights(signals), signals);
+  return planDiscover(seeds, catalog, { known: new Set([...known, ...disliked]) }).map((s) => toObjectId(s.id));
+};
+
+export const generateDiscoverWeeklyForUser = async (userId, { dryRun = false } = {}) => {
   try {
     console.log(`[PlaylistGenerator] Generating Discover Weekly for user: ${userId}`);
     const ownerId = toObjectId(userId);
@@ -478,9 +324,6 @@ export const generateDiscoverWeeklyForUser = async (userId) => {
       "song -_id",
     );
     const listenedSongIds = listenHistory.map((item) => item.song);
-    const likedSongIds = await LikedSong.find({ user: ownerId }).distinct("song");
-    const excludedSongIds = [...new Set([...listenedSongIds, ...likedSongIds])];
-
     if (listenedSongIds.length < DISCOVER_WEEKLY_MIN_HISTORY) {
       console.log(
         `[PlaylistGenerator] User ${userId} has insufficient listen history. Skipping Discover Weekly.`,
@@ -488,65 +331,7 @@ export const generateDiscoverWeeklyForUser = async (userId) => {
       return null;
     }
 
-    const tasteProfile = await ListenHistory.aggregate([
-      { $match: { user: ownerId } },
-      { $limit: 200 },
-      {
-        $lookup: {
-          from: "songs",
-          localField: "song",
-          foreignField: "_id",
-          as: "songDetails",
-        },
-      },
-      { $unwind: "$songDetails" },
-      {
-        $project: {
-          genres: "$songDetails.genres",
-          artists: "$songDetails.artist",
-        },
-      },
-      {
-        $facet: {
-          topGenres: [
-            { $unwind: "$genres" },
-            { $group: { _id: "$genres", count: { $sum: 1 } } },
-            { $sort: { count: -1 } },
-            { $limit: 5 },
-          ],
-          topArtists: [
-            { $unwind: "$artists" },
-            { $group: { _id: "$artists", count: { $sum: 1 } } },
-            { $sort: { count: -1 } },
-            { $limit: 10 },
-          ],
-        },
-      },
-    ]);
-
-    const topGenreIds = tasteProfile[0]?.topGenres?.map((g) => g._id) ?? [];
-    const topArtistIds = tasteProfile[0]?.topArtists?.map((a) => a._id) ?? [];
-
-    if (topGenreIds.length === 0 && topArtistIds.length === 0) {
-      console.log(
-        `[PlaylistGenerator] No taste signals for user ${userId}. Skipping Discover Weekly.`,
-      );
-      return null;
-    }
-
-    const candidates = await Song.find({
-      _id: { $nin: excludedSongIds },
-      $or: [
-        ...(topGenreIds.length ? [{ genres: { $in: topGenreIds } }] : []),
-        ...(topArtistIds.length ? [{ artist: { $in: topArtistIds } }] : []),
-      ],
-    })
-      .select("_id")
-      .sort({ playCount: -1 })
-      .limit(200)
-      .lean();
-
-    const finalTracks = candidates.sort(() => 0.5 - Math.random()).slice(0, 30);
+    const finalTracks = await planDiscoverWeekly(userId);
 
     if (finalTracks.length < DISCOVER_WEEKLY_MIN_TRACKS) {
       console.log(
@@ -554,6 +339,8 @@ export const generateDiscoverWeeklyForUser = async (userId) => {
       );
       return null;
     }
+
+    if (dryRun) return finalTracks;
 
     const { title, localizedNames } = getSmartPlaylistLabels("DISCOVER_WEEKLY");
     const playlist = await upsertSystemPlaylist(
@@ -567,7 +354,7 @@ export const generateDiscoverWeeklyForUser = async (userId) => {
         description: "",
         images: CDN_DISCOVER_WEEKLY_IMAGES,
         coverAccentHex: CDN_SYSTEM_PLAYLIST_ACCENT_BY_TYPE.DISCOVER_WEEKLY,
-        songs: finalTracks.map((song) => song._id),
+        songs: finalTracks,
         isPublic: false,
       },
     );

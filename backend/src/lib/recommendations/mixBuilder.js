@@ -142,7 +142,7 @@ export const inCorridor = (song, corridor) =>
  * Similarity to the medoid and to the closest seeds (the medoid alone misses a long cluster),
  * plus a bonus for a style the seeds have: the root is shared by the whole catalog of a genre.
  */
-const relevanceOf = (song, medoid, seedVecs, styles) => {
+export const relevanceOf = (song, medoid, seedVecs, styles) => {
   const sims = seedVecs.map((v) => dot(song.vec, v)).sort((a, b) => b - a);
   const top = sims.slice(0, 3);
   const sound = 0.5 * dot(song.vec, medoid) + 0.5 * (top.reduce((s, x) => s + x, 0) / top.length);
@@ -308,6 +308,7 @@ export const buildMix = (
     recent = null,
     recentPenalty = 0.15,
     coherenceMin = COHERENCE_MIN,
+    maxPerArtist = MAX_PER_ARTIST,
   } = {},
 ) => {
   const usable = seeds.filter((s) => s.song?.vec && s.w > 0);
@@ -344,6 +345,7 @@ export const buildMix = (
 
   const picked = mmrSelect(candidates, {
     size,
+    maxPerArtist,
     familiar: familiar && {
       has: (id) => familiar.has(id),
       min: Math.round(size * familiar.minShare),

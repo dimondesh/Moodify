@@ -3,7 +3,6 @@ import { protectRoute, attachUserIfPresent } from "../middleware/auth.middleware
 import {
   getAllSongs,
   getListenHistory,
-  getMadeForYouSongs,
   getTrendingSongs,
   recordListen,
   recordPlayEvent,
@@ -20,7 +19,6 @@ const router = Router();
 
 router.get("/", protectRoute, getAllSongs);
 router.get("/featured", protectRoute, getQuickPicks);
-router.get("/made-for-you", protectRoute, getMadeForYouSongs);
 router.get("/trending", getTrendingSongs);
 router.get("/:id/lyrics", getSongLyrics);
 router.get("/:id/mix", getSongMix);

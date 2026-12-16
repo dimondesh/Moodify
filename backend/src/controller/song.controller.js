@@ -51,12 +51,7 @@ export const getQuickPicks = async (
   limit = 8,
 ) => {
   try {
-    const userId = req.user?.id;
-    let finalPicks = [];
-
-    if (finalPicks.length === 0) {
-      finalPicks = await getTrendingSongs(req, res, next, true, limit);
-    }
+    const finalPicks = await getTrendingSongs(req, res, next, true, limit);
 
     if (returnInternal) return finalPicks;
     return res.json(finalPicks);
@@ -118,96 +113,6 @@ export const getTrendingSongs = async (
 
     if (returnInternal) return finalSongs;
     return res.json(finalSongs);
-  } catch (error) {
-    if (returnInternal) return [];
-    next(error);
-  }
-};
-
-export const getMadeForYouSongs = async (
-  req,
-  res,
-  next,
-  returnInternal = false,
-  limit = 12,
-) => {
-  try {
-    const userId = req.user.id;
-    const listenHistory = await ListenHistory.find({ user: userId })
-      .sort({ listenedAt: -1 })
-      .limit(100)
-      .populate({ path: "song", select: "genres moods artist" });
-
-    if (listenHistory.length < 10) {
-      const trendingFallback = await getTrendingSongs(
-        req,
-        res,
-        next,
-        true,
-        limit,
-      );
-      if (returnInternal) return trendingFallback;
-      return res.json(trendingFallback);
-    }
-
-    const validHistory = listenHistory.filter((item) => item.song !== null);
-    if (validHistory.length === 0) {
-      const trendingFallback = await getTrendingSongs(
-        req,
-        res,
-        next,
-        true,
-        limit,
-      );
-      if (returnInternal) return trendingFallback;
-      return res.json(trendingFallback);
-    }
-
-    const listenedSongIds = validHistory.map((item) => item.song._id);
-    const genreCounts = {};
-    const moodCounts = {};
-    const artistCounts = {};
-
-    validHistory.forEach((item) => {
-      const { song } = item;
-      if (song) {
-        song.genres.forEach(
-          (g) => (genreCounts[g] = (genreCounts[g] || 0) + 1),
-        );
-        song.moods.forEach((m) => (moodCounts[m] = (moodCounts[m] || 0) + 1));
-        song.artist.forEach(
-          (a) => (artistCounts[a] = (artistCounts[a] || 0) + 1),
-        );
-      }
-    });
-
-    const getTopItems = (counts, countLimit) =>
-      Object.keys(counts)
-        .sort((a, b) => counts[b] - counts[a])
-        .slice(0, countLimit);
-
-    const topGenreIds = getTopItems(genreCounts, 5);
-    const topMoodIds = getTopItems(moodCounts, 3);
-    const topArtistIds = getTopItems(artistCounts, 5);
-
-    const recommendations = await Song.find({
-      _id: { $nin: listenedSongIds },
-      $or: [
-        { genres: { $in: topGenreIds } },
-        { moods: { $in: topMoodIds } },
-        { artist: { $in: topArtistIds } },
-      ],
-    })
-      .limit(50)
-      .select(SONG_MINIMAL_SELECT)
-      .populate("artist", "name images");
-
-    const shuffledRecommendations = recommendations
-      .sort(() => 0.5 - Math.random())
-      .slice(0, limit);
-
-    if (returnInternal) return shuffledRecommendations;
-    return res.json(shuffledRecommendations);
   } catch (error) {
     if (returnInternal) return [];
     next(error);
