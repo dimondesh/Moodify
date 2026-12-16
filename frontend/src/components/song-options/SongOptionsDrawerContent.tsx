@@ -3,10 +3,12 @@ import { Button } from "@/components/ui/button";
 import {
   ChevronLeft,
   Disc3,
+  EyeOff,
   Heart,
   ListEnd,
   ListPlus,
   Share,
+  ThumbsDown,
   Trash2,
   User,
 } from "lucide-react";
@@ -40,6 +42,10 @@ export function SongOptionsDrawerContent({ actions }: SongOptionsDrawerContentPr
     openShare,
     handleRemoveFromPlaylist,
     handleAddToQueue,
+    canHideFromMix,
+    canDislike,
+    hideFromMix,
+    dislike,
   } = actions;
 
   if (artistPickerOpen) {
@@ -157,6 +163,20 @@ export function SongOptionsDrawerContent({ actions }: SongOptionsDrawerContentPr
           )}
         </span>
       </Button>
+
+      {canHideFromMix && (
+        <Button variant="ghost" className={DRAWER_ITEM} onClick={hideFromMix}>
+          <EyeOff className="size-5 shrink-0 text-zinc-400" />
+          <span>{t("songFeedback.hide")}</span>
+        </Button>
+      )}
+
+      {canDislike && (
+        <Button variant="ghost" className={DRAWER_ITEM} onClick={dislike}>
+          <ThumbsDown className="size-5 shrink-0 text-zinc-400" />
+          <span>{t("songFeedback.dislike")}</span>
+        </Button>
+      )}
 
       {canRemoveFromThisPlaylist && (
         <Button

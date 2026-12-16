@@ -324,3 +324,16 @@ export function sendPlayEvent({ songId, ...body }: PlayEvent): void {
     .post(`/songs/${songId}/play-event`, body)
     .catch((e) => console.warn("Failed to record play event", e));
 }
+
+export type TrackFeedback =
+  | { kind: "dislike" }
+  | { kind: "hide"; playlistId: string };
+
+/** "Not interested" (all system playlists) or "hide from this mix". */
+export async function sendTrackFeedback(songId: string, feedback: TrackFeedback): Promise<void> {
+  await http().post(`/songs/${songId}/feedback`, feedback);
+}
+
+export async function removeTrackFeedback(songId: string, feedback: TrackFeedback): Promise<void> {
+  await http().delete(`/songs/${songId}/feedback`, { params: feedback });
+}

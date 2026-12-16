@@ -24,6 +24,8 @@ export interface CollectionSongListProps {
   getMobileSubtitle?: (song: Song) => string;
   playlistId?: string;
   isOwner?: boolean;
+  /** A system playlist: its rows offer track feedback. */
+  mixId?: string;
   mobileVariant: MobileSongListVariant;
   mobileArtistNames?: string;
   isLoggedIn?: boolean;
@@ -49,6 +51,7 @@ export function CollectionSongList({
   getMobileSubtitle,
   playlistId,
   isOwner,
+  mixId,
   mobileVariant,
   mobileArtistNames,
   isLoggedIn,
@@ -147,6 +150,7 @@ export function CollectionSongList({
                   context={context}
                   playlistId={playlistId}
                   isOwner={isOwner}
+                  mixId={mixId}
                   mobileVariant={mobileVariant}
                   mobileArtistNames={mobileArtistNames}
                   isLoggedIn={isLoggedIn}

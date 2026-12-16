@@ -30,6 +30,8 @@ export interface SongOptionsMenuProps {
   variant: "dropdown" | "drawer";
   playlistId?: string;
   isOwner?: boolean;
+  /** Set for a system playlist: offers "not interested" and "hide from this mix". */
+  mixId?: string;
   className?: string;
   /** When set, shows "Remove from queue" in the dropdown menu (e.g. queue panel). */
   onRemoveFromQueue?: () => void;
@@ -43,6 +45,7 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   variant,
   playlistId = "",
   isOwner = false,
+  mixId,
   className,
   onRemoveFromQueue,
   nested = false,
@@ -79,6 +82,7 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
     playlistId,
     isOwner,
     onClose,
+    mixId,
   );
 
   if (variant === "dropdown") {

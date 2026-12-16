@@ -3,6 +3,11 @@ import { LikedSong } from "../models/likedSong.model.js";
 import { User } from "../models/user.model.js";
 import { Song } from "../models/song.model.js";
 import { SavedPlaylist } from "../models/savedPlaylist.model.js";
+import {
+  TrackFeedback,
+  isSystemPlaylist,
+  withoutRejected,
+} from "../models/trackFeedback.model.js";
 import { getPlaylistEmbeddingRecommendations, getSmartShuffleTracks } from "../lib/recommendations/recommendation.service.js";
 import { deletePlaylistCoverFromCdn } from "../lib/playlists/playlistCover.service.js";
 import {
@@ -236,6 +241,17 @@ export const getPlaylistById = async (req, res, next) => {
     }
 
     applySystemPlaylistCoverAccent(playlist);
+
+    if (req.user?.id && isSystemPlaylist(playlist)) {
+      const feedback = await TrackFeedback.find({
+        user: req.user.id,
+        // null = disliked everywhere, the id = hidden from this mix.
+        playlist: { $in: [null, playlist._id] },
+      })
+        .select("song")
+        .lean();
+      playlist.songs = withoutRejected(playlist.songs, feedback);
+    }
 
     res.status(200).json(playlist);
   } catch (error) {

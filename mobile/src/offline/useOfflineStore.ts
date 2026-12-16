@@ -301,6 +301,24 @@ async function pump() {
   else void pump();
 }
 
+/**
+ * Takes a song out of the downloaded playlists that `affected` picks. Files stay,
+ * so the returned function puts everything back without the network.
+ */
+export function removeFromDownloads(songId: string, affected: (playlist: Playlist) => boolean): () => void {
+  const { userId } = get();
+  if (!userId) return () => {};
+  const before = db
+    .getItems(userId, 'playlists')
+    .map(({ item }) => item)
+    .filter((item) => affected(item as unknown as Playlist));
+  for (const item of before) {
+    const songs = (item as unknown as Playlist).songs.filter((s) => s._id !== songId);
+    db.saveItem(userId, 'playlists', { ...item, songs } as typeof item);
+  }
+  return () => before.forEach((item) => db.saveItem(userId, 'playlists', item));
+}
+
 /** A downloaded playlist the server has changed since is downloaded again. */
 export function refreshIfChanged(playlist: Playlist) {
   const { userId, downloadedItemIds } = get();

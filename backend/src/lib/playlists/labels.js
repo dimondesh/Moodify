@@ -128,25 +128,6 @@ export function buildPersonalMixLabels(mixNumber) {
   };
 }
 
-/**
- * v2 daily mix: "<style or root>: <top artists> & more" in every mix language.
- * @param {Record<string, string>} nodeNames the GenreNode's localizedNames
- * @param {string[]} artistNames
- */
-export function buildClusterMixLabels(nodeNames = {}, artistNames = []) {
-  const artists = artistNames.join(", ");
-  const localizedNames = Object.fromEntries(
-    MIX_LOCALE_LANGS.map((lang) => {
-      const template =
-        loadTranslation(lang).personalMix?.titleCluster ??
-        loadTranslation("en").personalMix.titleCluster;
-      const name = nodeNames[lang] || nodeNames.en || "";
-      return [lang, template.replace(/\{\{name\}\}/g, name).replace(/\{\{artists\}\}/g, artists)];
-    }),
-  );
-  return { title: localizedNames.en, localizedNames };
-}
-
 export function getSmartPlaylistLabels(type) {
   const localizedNames = SMART_PLAYLIST_LOCALIZED_TITLES[type];
   if (!localizedNames) {

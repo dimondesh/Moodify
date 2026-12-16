@@ -47,6 +47,7 @@ export interface SongListRowProps {
   context: SongOptionsContext;
   playlistId?: string;
   isOwner?: boolean;
+  mixId?: string;
   mobileVariant: MobileSongListVariant;
   mobileArtistNames?: string;
   isLoggedIn?: boolean;
@@ -67,6 +68,7 @@ export function SongListRow({
   context,
   playlistId,
   isOwner,
+  mixId,
   mobileVariant,
   mobileArtistNames,
   isLoggedIn,
@@ -127,6 +129,7 @@ export function SongListRow({
           variant="drawer"
           playlistId={playlistId}
           isOwner={isOwner}
+          mixId={mixId}
         />
       </div>
     );
@@ -215,6 +218,7 @@ export function SongListRow({
             variant="dropdown"
             playlistId={playlistId}
             isOwner={isOwner}
+            mixId={mixId}
             className="opacity-0 group-hover:opacity-100"
           />
         </div>

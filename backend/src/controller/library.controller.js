@@ -6,6 +6,7 @@ import { LikedSong } from "../models/likedSong.model.js";
 import { LIKED_PLAYLIST_ID } from "./playlist.controller.js";
 import { USER_CREATED_PLAYLIST_TYPE } from "../constants/playlistTypes.js";
 import { applySystemPlaylistCoverAccent } from "../constants/cdn.js";
+import { TrackFeedback } from "../models/trackFeedback.model.js";
 
 const SONG_MINIMAL_SELECT =
   "_id title artist albumId images coverAccentHex duration playCount explicit";
@@ -170,6 +171,9 @@ export const toggleSongLikeInLibrary = async (req, res, next) => {
       }
       throw err;
     }
+
+    // A like takes back an earlier "not interested".
+    await TrackFeedback.deleteMany({ user: userId, song: songId, kind: "dislike" });
 
     res.json({
       success: true,

@@ -23,7 +23,7 @@ import {
   isSkippableCoverImageUrl,
 } from "../media/coverAccent.service.js";
 import {
-  buildClusterMixLabels,
+  buildPersonalMixLabels,
   buildMixPlaylistLabels,
   getSmartPlaylistLabels,
 } from "./labels.js";
@@ -166,19 +166,13 @@ const generateDailyMixes = async (userId, { dryRun = false } = {}) => {
     .select("slug localizedNames")
     .lean();
   const nodeBySlug = new Map(nodes.map((n) => [n.slug, n]));
-  const artists = await Artist.find({ _id: { $in: plans.flatMap((p) => p.artistIds) } })
-    .select("name")
-    .lean();
-  const artistName = new Map(artists.map((a) => [String(a._id), a.name]));
-
-  const labelled = plans.map((plan) => {
+  const labelled = plans.map((plan, i) => {
     const node = nodeBySlug.get(plan.node);
-    const names = plan.artistIds.map((id) => artistName.get(id)).filter(Boolean);
     return {
       ...plan,
       sourceId: node?._id ?? null,
       sourceName: node?.localizedNames?.en ?? plan.node,
-      ...buildClusterMixLabels(node?.localizedNames ?? { en: plan.node }, names),
+      ...buildPersonalMixLabels(i + 1),
     };
   });
 

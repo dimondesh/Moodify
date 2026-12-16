@@ -701,6 +701,11 @@ const PlaylistDetailsPage = () => {
             getDateLabel={getPlaylistSongDateLabel}
             playlistId={currentPlaylist._id}
             isOwner={isUserEditable}
+            mixId={
+              isGeneratedPlaylistType(currentPlaylist.type)
+                ? currentPlaylist._id
+                : undefined
+            }
             mobileVariant="playlist"
             isLoggedIn={Boolean(user)}
           />

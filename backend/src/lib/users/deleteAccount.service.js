@@ -7,6 +7,7 @@ import { FollowedArtist } from "../../models/followedArtist.model.js";
 import { RecentSearch } from "../../models/recentSearch.model.js";
 import { ListenHistory } from "../../models/listenHistory.model.js";
 import { PlayEvent } from "../../models/playEvent.model.js";
+import { TrackFeedback } from "../../models/trackFeedback.model.js";
 import { RecentActivity } from "../../models/recentActivity.model.js";
 import { HomeFeed } from "../../models/homeFeed.model.js";
 import { FollowedUser } from "../../models/followedUser.model.js";
@@ -60,6 +61,7 @@ export async function deleteUserAccount(userId) {
     RecentSearch.deleteMany({ user: userId }),
     ListenHistory.deleteMany({ user: userId }),
     PlayEvent.deleteMany({ user: userId }),
+    TrackFeedback.deleteMany({ user: userId }),
     RecentActivity.deleteMany({ userId }),
     HomeFeed.deleteMany({ userId }),
     FollowedUser.deleteMany({

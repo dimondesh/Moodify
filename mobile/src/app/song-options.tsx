@@ -6,6 +6,7 @@ import { icons } from '@/components/Icon';
 import { SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
 import { openAlbum, openArtist, shareEntity } from '@/lib/navigation';
 import { removeSongFromPlaylist } from '@/lib/playlists';
+import { giveTrackFeedback } from '@/lib/trackFeedback';
 import { artistNames } from '@/player/format';
 import { useSongLike } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -17,6 +18,7 @@ export default function SongOptionsSheet() {
   const { t } = useTranslation();
   const song = useSongSheetStore((s) => s.song);
   const playlistId = useSongSheetStore((s) => s.playlistId);
+  const mixId = useSongSheetStore((s) => s.mixId);
   const { isLiked, toggle } = useSongLike(song?._id);
   const [pickArtist, setPickArtist] = useState(false);
 
@@ -102,6 +104,28 @@ export default function SongOptionsSheet() {
               router.back();
             }}
           />
+          {mixId ? (
+            <SheetItem
+              testID="option-hide"
+              icon={icons.hide}
+              label={t('songFeedback.hide')}
+              onPress={() => {
+                router.back();
+                void giveTrackFeedback(song._id, { kind: 'hide', playlistId: mixId });
+              }}
+            />
+          ) : null}
+          {mixId && !isLiked ? (
+            <SheetItem
+              testID="option-dislike"
+              icon={icons.dislike}
+              label={t('songFeedback.dislike')}
+              onPress={() => {
+                router.back();
+                void giveTrackFeedback(song._id, { kind: 'dislike' });
+              }}
+            />
+          ) : null}
           {song.albumId ? (
             <SheetItem
               testID="option-album"

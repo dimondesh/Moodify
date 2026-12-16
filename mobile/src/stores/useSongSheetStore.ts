@@ -7,9 +7,11 @@ export const useSongSheetStore = create<{
   song: Song | null;
   /** Set when opened from a playlist the user may edit: offers "remove from it". */
   playlistId?: string;
+  /** Set when opened from a system playlist: offers "not interested" and "hide from this mix". */
+  mixId?: string;
 }>(() => ({ song: null }));
 
-export function openSongOptions(song: Song, playlistId?: string) {
-  useSongSheetStore.setState({ song, playlistId });
+export function openSongOptions(song: Song, playlistId?: string, mixId?: string) {
+  useSongSheetStore.setState({ song, playlistId, mixId });
   router.push('/song-options');
 }

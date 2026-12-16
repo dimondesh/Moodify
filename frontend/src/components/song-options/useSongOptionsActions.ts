@@ -11,6 +11,7 @@ import { usePlayerStore } from "@/stores/usePlayerStore";
 import type { Song } from "@moodify/shared/types";
 import type { SongOptionsContext } from "@/components/SongOptionsMenu";
 import toast from "react-hot-toast";
+import { giveTrackFeedback } from "@/lib/trackFeedback";
 
 export function useSongOptionsActions(
   song: Song,
@@ -18,6 +19,7 @@ export function useSongOptionsActions(
   playlistId: string,
   isOwner: boolean,
   onClose: () => void,
+  mixId?: string,
 ) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -94,6 +96,21 @@ export function useSongOptionsActions(
     onClose();
   }, [openRemoveSongFromPlaylistDialog, playlistId, song._id, onClose]);
 
+  // Only on the rows of a system playlist; a liked track can be hidden, not disliked.
+  const canHideFromMix = Boolean(sessionUser && mixId);
+  const canDislike = canHideFromMix && !isLiked;
+
+  const hideFromMix = useCallback(() => {
+    if (!mixId) return;
+    onClose();
+    void giveTrackFeedback(song._id, { kind: "hide", playlistId: mixId });
+  }, [mixId, song._id, onClose]);
+
+  const dislike = useCallback(() => {
+    onClose();
+    void giveTrackFeedback(song._id, { kind: "dislike" });
+  }, [song._id, onClose]);
+
   const handleAddToQueue = useCallback(() => {
     const result = addToQueueNext(song);
     switch (result) {
@@ -130,6 +147,10 @@ export function useSongOptionsActions(
     openShare,
     handleRemoveFromPlaylist,
     handleAddToQueue,
+    canHideFromMix,
+    canDislike,
+    hideFromMix,
+    dislike,
     isAddToPlaylistOpen,
     setIsAddToPlaylistOpen,
   };

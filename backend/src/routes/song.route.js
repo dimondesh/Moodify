@@ -14,6 +14,10 @@ import {
   getSongInstrumental,
   requestSongInstrumental,
 } from "../controller/song.controller.js";
+import {
+  addTrackFeedback,
+  removeTrackFeedback,
+} from "../controller/trackFeedback.controller.js";
 
 const router = Router();
 
@@ -26,6 +30,8 @@ router.get("/:id/instrumental", protectRoute, getSongInstrumental);
 router.post("/:id/instrumental", protectRoute, requestSongInstrumental);
 router.post("/:id/listen", protectRoute, recordListen);
 router.post("/:id/play-event", protectRoute, recordPlayEvent);
+router.post("/:id/feedback", protectRoute, addTrackFeedback);
+router.delete("/:id/feedback", protectRoute, removeTrackFeedback);
 router.get("/:id/radio", attachUserIfPresent, getRecommendedSongs);
 router.get("/history", protectRoute, getListenHistory);
 router.get("/:id", getSongById);

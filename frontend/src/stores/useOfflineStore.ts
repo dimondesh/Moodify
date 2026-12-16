@@ -284,7 +284,7 @@ interface OfflineState {
     clearAllDownloads: () => Promise<void>;
     clearAppCache: () => Promise<void>;
     fetchAllDownloaded: () => Promise<(Album | Playlist)[]>;
-    updateDownloadedPlaylist: (playlistId: string) => Promise<void>;
+    updateDownloadedPlaylist: (playlistId: string, options?: { silent?: boolean }) => Promise<void>;
   };
 }
 
@@ -533,7 +533,7 @@ export const useOfflineStore = create<OfflineState>()(
           return [...albums, ...playlists, ...legacyRows];
         },
 
-        updateDownloadedPlaylist: async (playlistId: string) => {
+        updateDownloadedPlaylist: async (playlistId, options) => {
           const userId = useAuthStore.getState().user?.id;
           if (!userId) return;
 
@@ -565,7 +565,7 @@ export const useOfflineStore = create<OfflineState>()(
             console.log(
               `[Offline] Playlist ${playlistId} updated successfully`,
             );
-            toast.success(i18n.t("toasts.personalMixUpdated"));
+            if (!options?.silent) toast.success(i18n.t("toasts.personalMixUpdated"));
           } catch (error) {
             console.error(
               `[Offline] Failed to update playlist ${playlistId}:`,

@@ -908,7 +908,6 @@
   "personalMix": {
     "title": "Your Mix",
     "titleNumber": "Your Mix #{{number}}",
-    "titleCluster": "{{name}}: {{artists}} & more",
     "desc": "A personal mix based on your listening habits."
   },
   "genreMoodMix": {
@@ -960,5 +959,13 @@
     "automixDesc": "Mix tracks like a DJ: tempo, beats and bass are matched at the end of a track. Pairs that can't be mixed use the crossfade. Not within an album.",
     "crossfadeOff": "Off",
     "crossfadeSeconds": "{{count}} s"
+  },
+  "songFeedback": {
+    "dislike": "Not interested",
+    "hide": "Hide from this mix",
+    "disliked": "You won't see this track in mixes",
+    "hidden": "Hidden from this mix",
+    "undo": "Undo",
+    "error": "Couldn't save. Try again."
   }
 }

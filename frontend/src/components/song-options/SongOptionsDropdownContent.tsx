@@ -7,10 +7,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Disc3,
+  EyeOff,
   ListEnd,
   ListPlus,
   PlusCircle,
   Share,
+  ThumbsDown,
   Trash2,
   User,
 } from "lucide-react";
@@ -51,6 +53,10 @@ export function SongOptionsDropdownContent({
     toggleLiked,
     handleRemoveFromPlaylist,
     handleAddToQueue,
+    canHideFromMix,
+    canDislike,
+    hideFromMix,
+    dislike,
   } = actions;
 
   return (
@@ -176,6 +182,20 @@ export function SongOptionsDropdownContent({
           <SongShareSubmenu songId={song._id} onRequestClose={onClose} />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
+
+      {canHideFromMix && (
+        <DropdownMenuItem className={SONG_MENU_ITEM} onSelect={hideFromMix}>
+          <EyeOff />
+          <span>{t("songFeedback.hide")}</span>
+        </DropdownMenuItem>
+      )}
+
+      {canDislike && (
+        <DropdownMenuItem className={SONG_MENU_ITEM} onSelect={dislike}>
+          <ThumbsDown />
+          <span>{t("songFeedback.dislike")}</span>
+        </DropdownMenuItem>
+      )}
 
       {canRemoveFromThisPlaylist && (
         <DropdownMenuItem

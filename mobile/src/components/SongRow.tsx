@@ -24,6 +24,7 @@ export function SongRow({
   index,
   right,
   playlistId,
+  mixId,
 }: {
   song: Song;
   onPress: () => void;
@@ -37,6 +38,8 @@ export function SongRow({
   right?: ReactNode;
   /** The editable playlist this row belongs to. */
   playlistId?: string;
+  /** The system playlist this row belongs to. */
+  mixId?: string;
 }) {
   const { t } = useTranslation();
   const isCurrent = usePlayerStore((s) => s.currentSong?._id === song._id);
@@ -49,7 +52,7 @@ export function SongRow({
         accessibilityRole="button"
         accessibilityLabel={`${song.title}, ${line}`}
         onPress={onPress}
-        onLongPress={() => openSongOptions(song, playlistId)}
+        onLongPress={() => openSongOptions(song, playlistId, mixId)}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
         {index !== undefined ? <Text style={rankStyle}>{index}</Text> : null}
         {showCover ? <Cover images={song.images} size={48} rounded={radius.sm} /> : null}
@@ -84,7 +87,7 @@ export function SongRow({
         size={20}
         color={colors.mutedForeground}
         label={t('mobile.more')}
-        onPress={() => openSongOptions(song, playlistId)}
+        onPress={() => openSongOptions(song, playlistId, mixId)}
       />
     </View>
   );

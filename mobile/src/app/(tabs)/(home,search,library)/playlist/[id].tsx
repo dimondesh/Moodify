@@ -240,7 +240,8 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
 
 function PlaylistContent({ playlist }: { playlist: Playlist }) {
   const { t } = useTranslation();
-  const { title, editable, context } = usePlaylistPage(playlist);
+  const { userId, title, editable, context } = usePlaylistPage(playlist);
+  const mixId = userId && isGeneratedPlaylistType(playlist.type) ? playlist._id : undefined;
   const translate = useTranslate();
   const [scrolled, setScrolled] = useState(false);
   const scrollY = useSharedValue(0);
@@ -282,6 +283,7 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
             <SongRow
               song={item}
               playlistId={editable ? playlist._id : undefined}
+              mixId={mixId}
               onPress={() => playFromList(songs, index, context)}
             />
           </View>
