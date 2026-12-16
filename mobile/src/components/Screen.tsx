@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useIsFocused, useNavigation, usePathname } from 'expo-router';
 import type { NativeStackNavigationProp } from 'expo-router/native-stack';
 import type { ParamListBase } from 'expo-router/react-navigation';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from '@/theme';
 import { AccountButton } from './AccountButton';
@@ -17,6 +17,7 @@ export function Screen({
   title,
   right,
   padded = true,
+  overlay,
   children,
 }: {
   title: string;
@@ -24,11 +25,17 @@ export function Screen({
   right?: ReactNode;
   /** False for content that pads itself (edge-to-edge carousels). */
   padded?: boolean;
+  /** Drawn over the title row, which fades out as progress goes to 1. */
+  overlay?: { node: ReactNode; progress: SharedValue<number> };
   children?: ReactNode;
 }) {
   // Plain padding, not SafeAreaView: its insets must not change while the
   // account drawer moves the screen.
   const insets = useSafeAreaInsets();
+  const progress = overlay?.progress;
+  const covered = useAnimatedStyle(() => ({
+    opacity: progress ? Math.max(0, 1 - progress.get() * 2) : 1,
+  }));
   return (
     <View
       style={[
@@ -36,9 +43,18 @@ export function Screen({
         { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
       ]}>
       <View style={styles.header}>
-        <TitleOrWave title={title} />
-        {right ? <View style={styles.right}>{right}</View> : null}
-        <AccountButton />
+        <View style={styles.titleRow}>
+          <Animated.View
+            pointerEvents={overlay ? 'none' : 'auto'}
+            accessibilityElementsHidden={!!overlay}
+            importantForAccessibility={overlay ? 'no-hide-descendants' : 'auto'}
+            style={[styles.titleContent, covered]}>
+            <TitleOrWave title={title} />
+            {right ? <View style={styles.right}>{right}</View> : null}
+            <AccountButton />
+          </Animated.View>
+          {overlay?.node}
+        </View>
       </View>
       <View style={[styles.body, padded && styles.padded]}>{children}</View>
     </View>
@@ -139,13 +155,12 @@ const styles = StyleSheet.create({
   fade: { transitionProperty: 'opacity', transitionDuration: 500, transitionTimingFunction: 'ease-in-out' },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
   },
+  titleRow: { height: ROW_HEIGHT },
+  titleContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   title: { ...typography.title, color: colors.foreground },
   body: { flex: 1 },
   padded: { paddingHorizontal: spacing.lg },

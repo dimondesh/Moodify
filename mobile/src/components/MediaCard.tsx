@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImageVariant } from '@moodify/shared/types';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Cover } from './Cover';
+import { Icon, icons } from './Icon';
 
 /** Square card for carousels and the library grid (web: EntitySectionCard). */
 export function MediaCard({
@@ -11,6 +12,7 @@ export function MediaCard({
   size,
   round,
   titleOnCover,
+  downloaded,
   onPress,
   testID,
 }: {
@@ -21,6 +23,8 @@ export function MediaCard({
   round?: boolean;
   /** Mixes print their title over the cover. */
   titleOnCover?: boolean;
+  /** Badge in the cover's corner. */
+  downloaded?: boolean;
   onPress: () => void;
   testID?: string;
 }) {
@@ -41,6 +45,11 @@ export function MediaCard({
             </Text>
           </View>
         ) : null}
+        {downloaded ? (
+          <View style={styles.badge}>
+            <Icon name={icons.downloaded} size={22} color={colors.primary} />
+          </View>
+        ) : null}
       </View>
       {titleOnCover ? null : (
         <Text numberOfLines={1} style={[styles.title, round && styles.centered]}>
@@ -56,6 +65,7 @@ export function MediaCard({
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
+  badge: { position: 'absolute', right: spacing.xs, bottom: spacing.xs },
   overlay: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',

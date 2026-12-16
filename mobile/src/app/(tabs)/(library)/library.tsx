@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
 import { getArtistNames, normalizeAlbumKind } from '@moodify/shared/lib/format';
 import {
@@ -20,6 +20,7 @@ import {
 } from '@moodify/shared/lib/libraryItems';
 import type { LibraryItem, Playlist } from '@moodify/shared/types';
 import { useTranslate } from '@/hooks/useTranslate';
+import { HeaderSearch } from '@/components/HeaderSearch';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { MediaCard } from '@/components/MediaCard';
@@ -60,6 +61,16 @@ export default function LibraryScreen() {
   const stored = useOfflineStore((s) => s.items);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
+  const searchButton = useRef<ComponentRef<typeof View>>(null);
+  const searchProgress = useSharedValue(0);
+  const [searchOrigin, setSearchOrigin] = useState(0);
+  const searchButtonStyle = useAnimatedStyle(() => ({ opacity: searchProgress.get() > 0 ? 0 : 1 }));
+  const openSearch = () =>
+    searchButton.current?.measureInWindow((x) => {
+      // The title row starts after the header padding.
+      setSearchOrigin(x - spacing.lg);
+      setSearching(true);
+    });
   const [grid, setGrid] = useState(() => kvStorage.getItem(VIEW_KEY) === 'grid');
 
   const [creating, setCreating] = useState(false);
@@ -135,18 +146,27 @@ export default function LibraryScreen() {
     <Screen
       title={t('bottomNav.library')}
       padded={false}
+      overlay={
+        searching
+          ? {
+              progress: searchProgress,
+              node: (
+                <HeaderSearch
+                  origin={searchOrigin}
+                  progress={searchProgress}
+                  value={query}
+                  onChangeText={setQuery}
+                  onClosed={() => {
+                    setSearching(false);
+                    setQuery('');
+                  }}
+                />
+              ),
+            }
+          : undefined
+      }
       right={
         <View style={styles.headerButtons}>
-          <IconButton
-            testID="library-search"
-            icon={icons.search}
-            active={searching}
-            label={t('topbar.searchPlaceholder')}
-            onPress={() => {
-              setSearching(!searching);
-              setQuery('');
-            }}
-          />
           <IconButton
             testID="library-view"
             icon={grid ? icons.queue : icons.grid}
@@ -163,9 +183,24 @@ export default function LibraryScreen() {
             label={t('sidebar.createPlaylist')}
             onPress={() => void createPlaylist()}
           />
+          <View ref={searchButton} collapsable={false}>
+            {/* The field's magnifier takes over, or the icon would be seen twice. */}
+            <Animated.View style={searchButtonStyle}>
+              <IconButton
+                testID="library-search"
+                icon={icons.search}
+                label={t('topbar.searchPlaceholder')}
+                onPress={openSearch}
+              />
+            </Animated.View>
+          </View>
         </View>
       }>
-      <ScrollView horizontal style={styles.chipsRow} contentContainerStyle={styles.chips}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipsRow}
+        contentContainerStyle={styles.chips}>
         {FILTERS.filter((f) => !offline || f.key === 'downloaded').map(({ key, label }) => {
           const selected = filter === key;
           return (
@@ -181,18 +216,6 @@ export default function LibraryScreen() {
           );
         })}
       </ScrollView>
-      {searching ? (
-        <TextInput
-          autoFocus
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('topbar.searchPlaceholder')}
-          placeholderTextColor={colors.mutedForeground}
-          selectionColor={colors.primary}
-          autoCorrect={false}
-          style={styles.input}
-        />
-      ) : null}
       {isPending ? (
         <LoadingState />
       ) : (
@@ -216,11 +239,12 @@ export default function LibraryScreen() {
                 subtitle={subtitle(item)}
                 images={images(item)}
                 round={item.type === 'artist'}
+                downloaded={downloadedIds.has(item._id)}
                 onPress={() => open(item)}
               />
             ) : (
               <MediaRow
-              coverSize={64}
+                coverSize={64}
                 testID={`library-${item.type}-${item._id}`}
                 title={item.title}
                 subtitle={subtitle(item)}
@@ -229,7 +253,7 @@ export default function LibraryScreen() {
                 onPress={() => open(item)}
                 right={
                   downloadedIds.has(item._id) ? (
-                    <Icon name={icons.downloaded} size={16} color={colors.primary} />
+                    <Icon name={icons.downloaded} size={22} color={colors.primary} />
                   ) : null
                 }
               />
@@ -270,16 +294,6 @@ const styles = StyleSheet.create({
   chipSelected: { backgroundColor: colors.foreground },
   chipText: { ...typography.label, fontSize: 13, color: colors.foreground },
   chipTextSelected: { color: '#000' },
-  input: {
-    height: 44,
-    fontSize: 16,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.full,
-    backgroundColor: colors.card,
-    color: colors.foreground,
-  },
   list: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
   columns: { gap: spacing.md, marginBottom: spacing.lg },
 });
