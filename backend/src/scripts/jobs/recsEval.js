@@ -8,6 +8,8 @@
  *
  * --before / --after are snapshotMixes.js files in docs/recs-eval. --confirmed: a person has
  * checked golden.csv; without it the report says the numbers are a draft.
+ * --replaced: --after holds new mixes with new ids (previewDailyMixes.js); every mix in it is
+ * compared with the --before mixes of the same type and user, not by id.
  */
 import "dotenv/config";
 import fs from "node:fs";
@@ -49,10 +51,11 @@ const { values: args } = parseArgs({
     before: { type: "string" },
     after: { type: "string" },
     confirmed: { type: "boolean", default: false },
+    replaced: { type: "boolean", default: false },
   },
 });
 if (!args.phase || !args.before || !args.after) {
-  console.error("Usage: recsEval.js --phase=<n> --before=<snapshot.json> --after=<snapshot.json> [--confirmed]");
+  console.error("Usage: recsEval.js --phase=<n> --before=<snapshot.json> --after=<snapshot.json> [--confirmed] [--replaced]");
   process.exit(1);
 }
 const read = (name) => fs.readFileSync(new URL(name, DIR), "utf8");
@@ -191,11 +194,21 @@ const judge = (mix) => ({
 
 // Mixes that were too small to rebuild kept their old songs: they say nothing about the change.
 const songsBefore = new Map(snapshots.before.mixes.map((m) => [m._id, m.songs.join()]));
+const ownerKey = (m) => `${m.type}:${m.madeFor ?? ""}`;
+const replacedOwners = new Set(snapshots.after.mixes.map(ownerKey));
 const rebuilt = new Set(
-  snapshots.after.mixes
-    .filter((m) => songsBefore.has(m._id) && songsBefore.get(m._id) !== m.songs.join())
-    .map((m) => m._id),
+  args.replaced
+    ? [
+        ...snapshots.after.mixes.map((m) => m._id),
+        ...snapshots.before.mixes.filter((m) => replacedOwners.has(ownerKey(m))).map((m) => m._id),
+      ]
+    : snapshots.after.mixes
+        .filter((m) => songsBefore.has(m._id) && songsBefore.get(m._id) !== m.songs.join())
+        .map((m) => m._id),
 );
+if (args.replaced) {
+  snapshots.before.mixes = snapshots.before.mixes.filter((m) => replacedOwners.has(ownerKey(m)));
+}
 const judged = {
   before: snapshots.before.mixes.map(judge),
   after: snapshots.after.mixes.map(judge),
@@ -333,7 +346,11 @@ ${table(
 ` : ""}
 ## Миксы: до → после
 
-${args.before} → ${args.after}. Перегенерировано ${rebuilt.size}, остальные остались со старым составом.
+${args.before} → ${args.after}. ${
+  args.replaced
+    ? `Новые миксы сравниваются со старыми тех же пользователей и типа (${replacedOwners.size}), не по id. «Все миксы в базе» здесь — только они.`
+    : `Перегенерировано ${rebuilt.size}, остальные остались со старым составом.`
+}
 
 ${mixTable}
 

@@ -913,6 +913,7 @@
   "personalMix": {
     "title": "Твій мікс",
     "titleNumber": "Твій мікс #{{number}}",
+    "titleCluster": "{{name}}: {{artists}} та ін.",
     "desc": "Особистий мікс, заснований на ваших звичках прослушовування."
   },
   "genreMoodMix": {

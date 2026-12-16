@@ -898,6 +898,7 @@
   "personalMix": {
     "title": "Твой микс",
     "titleNumber": "Твой микс #{{number}}",
+    "titleCluster": "{{name}}: {{artists}} и др.",
     "desc": "Персональный микс, основанный на ваших привычках прослушивания музыки."
   },
   "genreMoodMix": {

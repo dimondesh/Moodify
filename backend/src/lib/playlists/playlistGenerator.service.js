@@ -7,6 +7,8 @@ import { Playlist } from "../../models/playlist.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { Genre } from "../../models/genre.model.js";
 import { Mood } from "../../models/mood.model.js";
+import { GenreNode } from "../../models/genreNode.model.js";
+import { SavedPlaylist } from "../../models/savedPlaylist.model.js";
 import {
   CDN_ON_REPEAT_IMAGES,
   CDN_DISCOVER_WEEKLY_IMAGES,
@@ -23,6 +25,7 @@ import {
   isSkippableCoverImageUrl,
 } from "../media/coverAccent.service.js";
 import {
+  buildClusterMixLabels,
   buildMixPlaylistLabels,
   buildPersonalMixLabels,
   getSmartPlaylistLabels,
@@ -30,6 +33,11 @@ import {
 import { ensureGenreAndMoodLocalizedNames } from "./mixLocale.service.js";
 import { updatePlaylistEmbedding } from "../recommendations/recommendation.service.js";
 import { MIN_SONGS_FOR_MIX, selectMixSongs } from "./mixSelection.js";
+import {
+  loadMixCatalog,
+  loadTasteSignals,
+  planDailyMixes,
+} from "../recommendations/mixBuilder.service.js";
 
 const ON_REPEAT_SONG_COUNT = 30;
 const PERSONAL_MIX_MIN_HISTORY = 10;
@@ -192,11 +200,109 @@ export const generateGlobalGenreAndMoodMixes = async ({ dryRun = false } = {}) =
 };
 
 /**
+ * v2 daily mixes (RECS_V2=1): one per taste cluster, built by mixBuilder. Replaces the user's
+ * old PERSONAL_MIX: a mix of the same cluster keeps its document, other old documents are
+ * reused (their ids may be in libraries and recent activity), the rest are deleted unless
+ * someone saved them.
+ */
+const generateDailyMixesV2 = async (userId, { dryRun = false } = {}) => {
+  const ownerId = toObjectId(userId);
+  const [catalog, signals] = await Promise.all([loadMixCatalog(), loadTasteSignals(userId)]);
+  const plans = planDailyMixes(catalog, signals);
+
+  const nodes = await GenreNode.find({ slug: { $in: plans.map((p) => p.node) } })
+    .select("slug localizedNames")
+    .lean();
+  const nodeBySlug = new Map(nodes.map((n) => [n.slug, n]));
+  const artists = await Artist.find({ _id: { $in: plans.flatMap((p) => p.artistIds) } })
+    .select("name")
+    .lean();
+  const artistName = new Map(artists.map((a) => [String(a._id), a.name]));
+
+  const labelled = plans.map((plan) => {
+    const node = nodeBySlug.get(plan.node);
+    const names = plan.artistIds.map((id) => artistName.get(id)).filter(Boolean);
+    return {
+      ...plan,
+      sourceId: node?._id ?? null,
+      sourceName: node?.localizedNames?.en ?? plan.node,
+      ...buildClusterMixLabels(node?.localizedNames ?? { en: plan.node }, names),
+    };
+  });
+
+  if (dryRun) {
+    return labelled.map((p) => ({
+      type: "PERSONAL_MIX",
+      madeFor: ownerId,
+      sourceId: p.sourceId,
+      sourceKey: p.key,
+      sourceName: p.sourceName,
+      title: p.title,
+      localizedNames: p.localizedNames,
+      seeds: p.seeds,
+      songs: p.songs.map((s) => toObjectId(s.id)),
+    }));
+  }
+
+  // Too little taste for one precise mix: keep what the user has rather than empty the shelf.
+  if (!labelled.length) {
+    console.log(`[PlaylistGenerator] v2 daily mixes for user ${userId}: no cluster, kept as is`);
+    return [];
+  }
+
+  const existing = await Playlist.find({ madeFor: ownerId, type: "PERSONAL_MIX" })
+    .select("_id sourceKey")
+    .sort({ createdAt: 1 })
+    .lean();
+  const byKey = new Map(existing.filter((d) => d.sourceKey).map((d) => [d.sourceKey, d]));
+  const free = existing.filter((d) => !labelled.some((p) => p.key === d.sourceKey));
+  const today = getTodayStart();
+  const written = [];
+
+  for (const plan of labelled) {
+    const reuse = byKey.get(plan.key) ?? free.shift();
+    const mixCover = await pickMixCover({ artist: [plan.songs[0].artists[0]] });
+    const playlist = await upsertSystemPlaylist(
+      reuse ? { _id: reuse._id } : { madeFor: ownerId, type: "PERSONAL_MIX", sourceKey: plan.key },
+      {
+        owner: null,
+        madeFor: ownerId,
+        type: "PERSONAL_MIX",
+        title: plan.title,
+        localizedNames: plan.localizedNames,
+        description: "",
+        sourceName: plan.sourceName,
+        sourceId: plan.sourceId,
+        sourceKey: plan.key,
+        songs: plan.songs.map((s) => toObjectId(s.id)),
+        images: mixCover.images,
+        coverAccentHex: mixCover.coverAccentHex,
+        isPublic: false,
+        lastGeneratedAt: today,
+      },
+    );
+    written.push(playlist);
+  }
+
+  for (const leftover of free) {
+    if (await SavedPlaylist.exists({ playlist: leftover._id })) continue;
+    await Playlist.deleteOne({ _id: leftover._id });
+  }
+
+  console.log(
+    `[PlaylistGenerator] v2 daily mixes for user ${userId}: ${written.length} written, ` +
+      `${existing.length} existed before`,
+  );
+  return written;
+};
+
+/**
  * PERSONAL_MIX для конкретного пользователя (Daily Mix).
  * dryRun: ничего не пишет, возвращает составы [{ type, madeFor, sourceId, songs }].
  */
 export const generatePersonalMixesForUser = async (userId, { dryRun = false } = {}) => {
   try {
+    if (process.env.RECS_V2 === "1") return await generateDailyMixesV2(userId, { dryRun });
     console.log(`[PlaylistGenerator] Generating personal mixes for user: ${userId}`);
     const ownerId = toObjectId(userId);
     const today = getTodayStart();
