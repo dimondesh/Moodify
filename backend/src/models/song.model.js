@@ -1,5 +1,6 @@
 // backend/src/models/song.model.js
 import mongoose from "mongoose";
+import { registerSongHooks } from "./hooks/entityEmbedding.hooks.js";
 import { imagesField } from "./schemas/imageVariants.schema.js";
 import { SongMix } from "./songMix.model.js";
 import { SongFeatures } from "./songFeatures.model.js";
@@ -167,7 +168,6 @@ async function dropSongAnalysis() {
 songSchema.pre("deleteMany", dropSongAnalysis);
 songSchema.pre("findOneAndDelete", dropSongAnalysis);
 
-export const Song = mongoose.model("Song", songSchema);
+registerSongHooks(songSchema);
 
-import { registerEntityEmbeddingHooks } from "./hooks/entityEmbedding.hooks.js";
-registerEntityEmbeddingHooks();
+export const Song = mongoose.model("Song", songSchema);

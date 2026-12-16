@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { registerPlaylistHooks } from "./hooks/entityEmbedding.hooks.js";
 import { CDN_DEFAULT_ALBUM_COVER } from "../constants/cdn.js";
 import { imagesField } from "./schemas/imageVariants.schema.js";
 import { localizedNamesSchema } from "./schemas/localizedNames.schema.js";
@@ -66,7 +67,6 @@ playlistSchema.index({ madeFor: 1, type: 1 });
 playlistSchema.index({ type: 1, isPublic: 1 });
 playlistSchema.index({ title: "text" });
 
-export const Playlist = mongoose.model("Playlist", playlistSchema);
+registerPlaylistHooks(playlistSchema);
 
-import { registerEntityEmbeddingHooks } from "./hooks/entityEmbedding.hooks.js";
-registerEntityEmbeddingHooks();
+export const Playlist = mongoose.model("Playlist", playlistSchema);

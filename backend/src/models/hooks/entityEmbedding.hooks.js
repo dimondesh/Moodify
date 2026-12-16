@@ -1,8 +1,4 @@
-import mongoose from "mongoose";
 import { EMBEDDING_DIM } from "../../constants/embedding.js";
-
-let songHooksRegistered = false;
-let playlistHooksRegistered = false;
 
 const hooksEnabled = () => process.env.SKIP_EMBEDDING_HOOKS !== "1";
 
@@ -94,27 +90,47 @@ const refreshSongRelatedEmbeddings = async (songDoc, previousArtistIds = []) => 
   await Promise.all(tasks);
 };
 
-function registerSongHooks(songSchema) {
+/** One recompute per album, artist and playlist, however many songs went. */
+const refreshDeletedSongs = async (songs) => {
+  const { Playlist } = await import("../playlist.model.js");
+  const { updateAlbumEmbedding, updateArtistEmbedding, updatePlaylistEmbedding } =
+    await import("../../lib/recommendations/recommendation.service.js");
+
+  const unique = (ids) => [...new Set(ids.filter(Boolean).map(String))];
+  const playlists = await Playlist.find({
+    songs: { $in: songs.map((s) => s._id) },
+  })
+    .select("_id")
+    .lean();
+
+  await Promise.all([
+    ...unique(songs.map((s) => s.albumId)).map(updateAlbumEmbedding),
+    ...unique(songs.flatMap((s) => s.artist || [])).map(updateArtistEmbedding),
+    ...playlists.map((p) => updatePlaylistEmbedding(p._id)),
+  ]);
+};
+
+/** Must run before `mongoose.model()`: a compiled model ignores later hooks. */
+export function registerSongHooks(songSchema) {
+  // isModified() is already reset in post("save"), so read it here.
   songSchema.pre("save", async function () {
     this._wasNew = this.isNew;
+    this._albumChanged = this.isModified("albumId");
+    this._refreshRelated = songSaveShouldRefreshRelated(this);
+    this._previousAlbumId = null;
+    this._previousArtistIds = [];
     if (this.isNew) return;
 
-    const needsPrior =
-      this.isModified("albumId") || this.isModified("artist");
-
-    if (!needsPrior) return;
+    const artistChanged = this.isModified("artist");
+    if (!this._albumChanged && !artistChanged) return;
 
     const prior = await this.constructor
       .findById(this._id)
       .select("albumId artist")
       .lean();
 
-    if (this.isModified("albumId")) {
-      this._previousAlbumId = prior?.albumId ?? null;
-    }
-    if (this.isModified("artist")) {
-      this._previousArtistIds = prior?.artist ?? [];
-    }
+    if (this._albumChanged) this._previousAlbumId = prior?.albumId ?? null;
+    if (artistChanged) this._previousArtistIds = prior?.artist ?? [];
   });
 
   songSchema.post("save", function () {
@@ -122,12 +138,12 @@ function registerSongHooks(songSchema) {
     // Avoids racing a null entity embedding write over the follow-up refresh.
     if (this._wasNew && !hasValidSongEmbedding(this)) return;
 
-    if (this.isModified("albumId")) {
+    if (this._albumChanged) {
       refreshAlbumEmbedding(this.albumId);
       refreshAlbumEmbedding(this._previousAlbumId);
     }
 
-    if (songSaveShouldRefreshRelated(this)) {
+    if (this._refreshRelated) {
       fireAndForget(refreshSongRelatedEmbeddings(this, this._previousArtistIds));
     }
   });
@@ -137,6 +153,20 @@ function registerSongHooks(songSchema) {
     fireAndForget(refreshSongRelatedEmbeddings(this));
   });
 
+  // The matching songs are gone by post time, so collect their relations first.
+  songSchema.pre("deleteMany", async function () {
+    if (!hooksEnabled()) return;
+    this._deletedSongs = await this.model
+      .find(this.getFilter())
+      .select("albumId artist")
+      .lean();
+  });
+
+  songSchema.post("deleteMany", function () {
+    if (!this._deletedSongs?.length) return;
+    fireAndForget(refreshDeletedSongs(this._deletedSongs));
+  });
+
   songSchema.post("findOneAndDelete", function (doc) {
     if (!doc) return;
     refreshAlbumEmbedding(doc.albumId);
@@ -144,9 +174,14 @@ function registerSongHooks(songSchema) {
   });
 }
 
-function registerPlaylistHooks(playlistSchema) {
+/** Must run before `mongoose.model()`, like `registerSongHooks`. */
+export function registerPlaylistHooks(playlistSchema) {
+  playlistSchema.pre("save", function () {
+    this._songsChanged = this.isModified("songs");
+  });
+
   playlistSchema.post("save", function () {
-    if (this.isModified("songs")) {
+    if (this._songsChanged) {
       refreshPlaylistEmbedding(this._id);
     }
   });
@@ -157,16 +192,4 @@ function registerPlaylistHooks(playlistSchema) {
       refreshPlaylistEmbedding(doc._id);
     }
   });
-}
-
-export function registerEntityEmbeddingHooks() {
-  if (mongoose.models.Song && !songHooksRegistered) {
-    songHooksRegistered = true;
-    registerSongHooks(mongoose.models.Song.schema);
-  }
-
-  if (mongoose.models.Playlist && !playlistHooksRegistered) {
-    playlistHooksRegistered = true;
-    registerPlaylistHooks(mongoose.models.Playlist.schema);
-  }
 }
