@@ -304,7 +304,7 @@ export async function rebuildEmbeddingMap(entityRaw, { force = false } = {}) {
       sourceFingerprint: fingerprint,
       updatedAt,
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
 
   return { entity, rebuilt: true, count: points.length };

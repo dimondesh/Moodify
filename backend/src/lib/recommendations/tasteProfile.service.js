@@ -91,7 +91,7 @@ export const completeTasteOnboarding = async (userId, artistIds) => {
   const user = await User.findByIdAndUpdate(
     userId,
     { $set: { tasteVector } },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   enqueueHomeFeedGeneration(userId);

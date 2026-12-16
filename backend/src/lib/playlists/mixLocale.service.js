@@ -242,6 +242,6 @@ export const localizeNewMixSource = async (Model, doc) => {
   return Model.findByIdAndUpdate(
     doc._id,
     { $set: { localizedNames } },
-    { new: true },
+    { returnDocument: "after" },
   );
 };

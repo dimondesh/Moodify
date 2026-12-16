@@ -75,7 +75,7 @@ const upsertSystemPlaylist = async (filter, data) => {
         lastGeneratedAt: data.lastGeneratedAt ?? new Date(),
       },
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
 
   if (playlist && data.songs?.length) {

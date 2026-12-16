@@ -306,7 +306,7 @@ export const generateHubs = async () => {
     const hub = await Hub.findOneAndUpdate(
       { categoryType: plan.categoryType, categoryId: plan.categoryId },
       { $set: { ...plan, accentColor: pickAccentColor(plan.categoryId), previewCovers, generatedAt } },
-      { upsert: true, setDefaultsOnInsert: true, new: true },
+      { upsert: true, setDefaultsOnInsert: true, returnDocument: "after" },
     );
     kept.push(hub._id);
   }

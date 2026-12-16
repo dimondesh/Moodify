@@ -347,7 +347,7 @@ const PlaylistDetailsPage = () => {
     currentPlaylist.songs?.reduce((acc, song) => acc + song.duration, 0) || 0;
   const formattedDuration = formatPlaylistTotalDuration(
     totalDurationSeconds,
-    t,
+    (key, options) => String(t(key, { ...options })),
   );
   const isLikedSongsPlaylist = currentPlaylist.type === "LIKED_SONGS";
   const isCurrentPlaylistPlaying =

@@ -213,7 +213,7 @@ export const updateUserProfile = async (req, res, next) => {
     }
 
     const updatedUser = await User.findByIdAndUpdate(userId, updateDataMongo, {
-      new: true,
+      returnDocument: "after",
     }).select("-email -passwordHash");
 
     res
@@ -251,7 +251,7 @@ export const updateUserPrivacy = async (req, res, next) => {
     const updatedUser = await User.findByIdAndUpdate(
       userId,
       { isAnonymous },
-      { new: true },
+      { returnDocument: "after" },
     );
     const { io, userSockets, userActivities } = req;
     const userIdStr = userId.toString();
@@ -562,7 +562,7 @@ export const addRecentSearch = async (req, res, next) => {
     await RecentSearch.findOneAndUpdate(
       { user: userId, item: itemId, itemType: itemType },
       { updatedAt: new Date() },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
     );
 
     const searches = await RecentSearch.find({ user: userId })
@@ -832,7 +832,7 @@ export const updateRecentlyListenedArtistsPrivacy = async (req, res, next) => {
     const updatedUser = await User.findByIdAndUpdate(
       userId,
       { showRecentlyListenedArtists },
-      { new: true },
+      { returnDocument: "after" },
     ).select("showRecentlyListenedArtists");
 
     res.status(200).json({

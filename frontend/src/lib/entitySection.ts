@@ -17,7 +17,7 @@ export {
 const translator =
   (t: TFunction | undefined): shared.Translate =>
   (key, options) =>
-    String(t ? t(key, options) : i18n.t(key, options));
+    String(t ? t(key, { ...options }) : i18n.t(key, { ...options }));
 
 /** Without `t` the liked-songs playlist keeps its stored title. */
 export function getPlaylistDisplayTitle(

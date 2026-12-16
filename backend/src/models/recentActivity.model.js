@@ -99,23 +99,19 @@ const hasLocalizedTitle = (localizedNames) =>
     localizedNames?.uk?.trim()
   );
 
-recentActivitySchema.pre("validate", function (next) {
+recentActivitySchema.pre("validate", function () {
   const { entityType, snapshot } = this;
-  if (!snapshot) return next();
+  if (!snapshot) return;
 
   const hasTitle = !!snapshot.title?.trim();
 
   if (entityType === "Playlist") {
     if (!hasTitle && !hasLocalizedTitle(snapshot.localizedNames)) {
-      return next(
-        new Error("Playlist snapshot requires title or localizedNames"),
-      );
+      throw new Error("Playlist snapshot requires title or localizedNames");
     }
   } else if (!hasTitle) {
-    return next(new Error("Snapshot requires title"));
+    throw new Error("Snapshot requires title");
   }
-
-  next();
 });
 
 recentActivitySchema.index(

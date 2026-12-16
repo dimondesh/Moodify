@@ -20,7 +20,7 @@ export function buildLibraryItems({
 }: BuildLibraryItemsInput): LibraryItem[] {
   return shared.buildLibraryItems({
     ...input,
-    t: (key, options) => String(t(key, options)),
+    t: (key, options) => String(t(key, { ...options })),
     likedImages: CDN_LIKED_PLAYLIST_IMAGES,
   });
 }
@@ -32,7 +32,7 @@ export function transformDownloadedItems(
 ): LibraryItem[] {
   return shared.transformDownloadedItems(
     items,
-    (key, options) => String(t(key, options)),
+    (key, options) => String(t(key, { ...options })),
     lang,
   );
 }
