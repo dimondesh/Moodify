@@ -21,6 +21,7 @@ import { playFromList } from '@/lib/play';
 import { addSongToPlaylist } from '@/lib/playlists';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Glass, LIQUID_GLASS, glassStyles } from '@/components/Glass';
 
 type View_ =
   | { kind: 'root' }
@@ -285,6 +286,7 @@ export default function PlaylistAddSongsScreen() {
           <View style={styles.side} />
         ) : (
           <IconButton
+            glass
             testID="discover-back"
             icon={icons.back}
             label={t('pages.playlist.discover.back')}
@@ -294,9 +296,11 @@ export default function PlaylistAddSongsScreen() {
         <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
           {view.kind === 'root' ? t('pages.playlist.actions.addSong') : view.title}
         </Text>
-        <Pressable testID="discover-done" accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
-          <Text style={styles.done}>{t('player.done')}</Text>
-        </Pressable>
+        <Glass interactive style={glassStyles.capsule}>
+          <Pressable testID="discover-done" accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
+            <Text style={styles.done}>{t('player.done')}</Text>
+          </Pressable>
+        </Glass>
       </View>
       {view.kind === 'root' ? (
         <TextInput
@@ -347,7 +351,13 @@ const styles = StyleSheet.create({
   },
   side: { width: 44, height: 44 },
   title: { ...typography.heading, fontSize: 17, color: colors.foreground, flex: 1, textAlign: 'center' },
-  done: { ...typography.label, color: colors.primary, minWidth: 44, textAlign: 'right' },
+  done: {
+    ...typography.label,
+    color: colors.primary,
+    minWidth: 44,
+    textAlign: 'right',
+    ...(LIQUID_GLASS && { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }),
+  },
   input: {
     height: 44,
     fontSize: 16,

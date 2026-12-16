@@ -19,6 +19,7 @@ import { albumPlaybackContext } from '@/lib/play';
 import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const discOf = (song: Song) => song.discNumber ?? 1;
 
@@ -105,6 +106,7 @@ function Header({ album, scrollY }: { album: Album; scrollY: SharedValue<number>
 }
 
 export default function AlbumScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const { id, play } = useLocalSearchParams<{ id: string; play?: string }>();
   const query = useAlbum(id);
@@ -150,7 +152,7 @@ export default function AlbumScreen() {
         testID="album-songs"
         data={album.songs}
         keyExtractor={(song) => song._id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
         // The header gradient overflows its cell; clipping would cut it off.
         removeClippedSubviews={false}
         scrollEventThrottle={16}

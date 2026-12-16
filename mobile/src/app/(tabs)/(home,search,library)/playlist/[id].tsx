@@ -45,6 +45,7 @@ import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useMenuSheetStore, type MenuItem } from '@/stores/useMenuSheetStore';
 import { colors, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const KIND_LABELS: Partial<Record<PlaylistKind, string>> = {
   GENRE_MIX: 'sidebar.subtitle.dailyMix',
@@ -239,6 +240,7 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
 }
 
 function PlaylistContent({ playlist }: { playlist: Playlist }) {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const { userId, title, editable, context } = usePlaylistPage(playlist);
   const mixId = userId && isGeneratedPlaylistType(playlist.type) ? playlist._id : undefined;
@@ -268,7 +270,7 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
         data={songs}
         // A playlist may hold a track twice.
         keyExtractor={(song, index) => `${song._id}-${index}`}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
         // The header gradient overflows its cell; clipping would cut it off.
         removeClippedSubviews={false}
         scrollEventThrottle={16}

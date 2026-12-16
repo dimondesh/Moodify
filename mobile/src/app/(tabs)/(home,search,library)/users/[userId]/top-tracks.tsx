@@ -8,9 +8,11 @@ import { LoadingState, MessageState } from '@/components/States';
 import { useTopTracks } from '@/hooks/queries';
 import { playFromList } from '@/lib/play';
 import { colors, spacing } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 /** A user's most played tracks this month; the profile links here (phase 3c). */
 export default function TopTracksScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const query = useTopTracks(userId);
@@ -31,7 +33,7 @@ export default function TopTracksScreen() {
           testID="top-tracks"
           data={tracks}
           keyExtractor={(song, index) => `${song._id}-${index}`}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
           renderItem={({ item, index }) => (
             <SongRow
               song={item}

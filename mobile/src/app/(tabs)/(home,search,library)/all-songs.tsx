@@ -15,6 +15,7 @@ import { usePlayerStore } from '@/player/usePlayerStore';
 import { usePageDataStore } from '@/stores/usePageDataStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, spacing } from '@/theme';
+import { LIQUID_GLASS, useTabBarInset } from '@/components/Glass';
 
 /** Card opens the album, the round button plays — as on the web. */
 function SongCard({
@@ -47,13 +48,14 @@ function SongCard({
         accessibilityLabel={`${t(playing ? 'mobile.pause' : 'mobile.play')}: ${song.title}`}
         onPress={() => playFromList(songs, index)}
         style={({ pressed }) => [styles.play, { top: size - 48 }, pressed && styles.pressed]}>
-        <Icon name={playing ? icons.pause : icons.play} color="#000" size={18} />
+        <Icon name={playing ? icons.pause : icons.play} color={LIQUID_GLASS ? colors.primaryForeground : '#000'} size={18} />
       </Pressable>
     </View>
   );
 }
 
 export default function AllSongsScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const { key } = useLocalSearchParams<{ key?: string }>();
   const page = usePageDataStore((s) => s.pages[key ?? '']);
@@ -70,7 +72,7 @@ export default function AllSongsScreen() {
         numColumns={2}
         keyExtractor={(song, index) => `${song._id}-${index}`}
         columnWrapperStyle={styles.columns}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
         renderItem={({ index }) => (
           <SongCard songs={songs} index={index} size={size} artists={artists} />
         )}
@@ -90,7 +92,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.foreground,
+    backgroundColor: LIQUID_GLASS ? colors.primary : colors.foreground,
     alignItems: 'center',
     justifyContent: 'center',
   },

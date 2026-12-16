@@ -12,6 +12,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Icon, icons } from './Icon';
+import { Glass, LIQUID_GLASS, glassStyles } from '@/components/Glass';
 
 /** The icon button the field grows out of. */
 const BUTTON = 44;
@@ -61,7 +62,10 @@ export function HeaderSearch({
       [0, 1],
       [rowWidth - origin - BUTTON, cancelWidth + spacing.md],
     ),
-    backgroundColor: interpolateColor(progress.get(), [0, 1], ['transparent', colors.card]),
+    // With glass the field's own surface is the glass under its content.
+    backgroundColor: LIQUID_GLASS
+      ? 'transparent'
+      : interpolateColor(progress.get(), [0, 1], ['transparent', colors.card]),
   }));
   // 24 pt in the button, 18 pt in the field.
   const glyph = useAnimatedStyle(() => ({
@@ -75,6 +79,9 @@ export function HeaderSearch({
   return (
     <View style={styles.row} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
       <Animated.View style={[styles.field, ready ? field : styles.hidden]}>
+        {LIQUID_GLASS && ready ? (
+          <Glass style={[StyleSheet.absoluteFill, glassStyles.capsule]} />
+        ) : null}
         <Animated.View style={glyph}>
           <Icon name={icons.search} size={18} color={colors.foreground} />
         </Animated.View>

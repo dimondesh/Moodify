@@ -35,7 +35,8 @@ import { kvStorage } from '@/lib/storage';
 import { useNetworkStore } from '@/offline/network';
 import { useOfflineStore } from '@/offline/useOfflineStore';
 import { useMyPlaylists } from '@/player/hooks';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
+import { Glass, glassStyles, useTabBarInset } from '@/components/Glass';
 
 const VIEW_KEY = 'moodify-library-view';
 const COLUMNS = 3;
@@ -47,6 +48,7 @@ const FILTERS: { key: EntityTypeFilter; label: string }[] = [
 ];
 
 export default function LibraryScreen() {
+  const tabBar = useTabBarInset();
   const { t, i18n } = useTranslation();
   const translate = useTranslate();
   const { width } = useWindowDimensions();
@@ -166,7 +168,7 @@ export default function LibraryScreen() {
           : undefined
       }
       right={
-        <View style={styles.headerButtons}>
+        <Glass style={[styles.headerButtons, glassStyles.capsule]}>
           <IconButton
             testID="library-view"
             icon={grid ? icons.queue : icons.grid}
@@ -194,7 +196,7 @@ export default function LibraryScreen() {
               />
             </Animated.View>
           </View>
-        </View>
+        </Glass>
       }>
       <ScrollView
         horizontal
@@ -204,15 +206,21 @@ export default function LibraryScreen() {
         {FILTERS.filter((f) => !offline || f.key === 'downloaded').map(({ key, label }) => {
           const selected = filter === key;
           return (
-            <Pressable
+            <Glass
               key={key}
+              interactive
+              tint={selected ? colors.foreground : undefined}
+              style={glassStyles.capsule}
+              flat={{ backgroundColor: selected ? colors.foreground : colors.card }}>
+            <Pressable
               testID={`filter-${key}`}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               onPress={() => setFilter(selected ? null : key)}
-              style={[styles.chip, selected && styles.chipSelected]}>
+              style={styles.chip}>
               <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{t(label)}</Text>
             </Pressable>
+            </Glass>
           );
         })}
       </ScrollView>
@@ -227,7 +235,7 @@ export default function LibraryScreen() {
           numColumns={grid ? COLUMNS : 1}
           columnWrapperStyle={grid ? styles.columns : undefined}
           keyExtractor={(item) => `${item.type}-${item._id}`}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) =>
@@ -288,10 +296,7 @@ const styles = StyleSheet.create({
     height: 34,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    borderRadius: radius.full,
-    backgroundColor: colors.card,
   },
-  chipSelected: { backgroundColor: colors.foreground },
   chipText: { ...typography.label, fontSize: 13, color: colors.foreground },
   chipTextSelected: { color: '#000' },
   list: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },

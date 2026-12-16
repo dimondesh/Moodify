@@ -7,15 +7,20 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activeLyricIndex, parseLrc } from '@moodify/shared/lib/lyrics';
 import type { Song } from '@moodify/shared/types';
+import { Cover } from '@/components/Cover';
+import { Icon, icons, type IconName } from '@/components/Icon';
+import { Backdrop } from '@/components/player/Backdrop';
+import { Glass, glassStyles, LIQUID_GLASS } from '@/components/Glass';
+import { InstrumentalChip } from '@/components/player/InstrumentalChip';
+import { SeekBar } from '@/components/player/SeekBar';
 import { Loader } from '@/components/Loader';
-import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
-import { useHeldValue } from '@/hooks/useHeldValue';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { artistNames } from '@/player/format';
+import { cycleRepeatMode, usePlayerControlsState } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 
 /** How long after the user's own scrolling the view starts following again. */
 const FOLLOW_AGAIN_MS = 3000;
@@ -28,6 +33,7 @@ function Lines({ song }: { song: Song }) {
   const offsets = useRef<{ y: number; height: number }[]>([]);
   const [height, setHeight] = useState(0);
   const [following, setFollowing] = useState(true);
+  const reducedMotion = useReducedMotion();
   // Lines are measured after the first render: scroll again once they are.
   const [contentHeight, setContentHeight] = useState(0);
   const resume = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -43,12 +49,12 @@ function Lines({ song }: { song: Song }) {
     resume.current = setTimeout(() => setFollowing(true), FOLLOW_AGAIN_MS);
   };
 
-  // Keep the sung line in the middle.
+  // Keep the sung line in the upper third.
   useEffect(() => {
     if (!following || !height) return;
     const frame = requestAnimationFrame(() => {
       const line = offsets.current[active];
-      const y = line ? line.y - height / 2 + line.height / 2 : 0;
+      const y = line ? line.y - height / 3 + line.height / 2 : 0;
       scroll.current?.scrollTo({ y: Math.max(0, y), animated: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -90,10 +96,133 @@ function Lines({ song }: { song: Song }) {
             setFollowing(true);
             usePlayerStore.getState().seekToTime(line.time);
           }}>
-          <Text style={[styles.line, index === active && styles.lineActive]}>{line.text}</Text>
+          {/* The sung line stands out; the others dim with the distance from it,
+              and stay readable while the user scrolls. */}
+          <Animated.Text
+            style={[
+              styles.line,
+              !reducedMotion && styles.lineMotion,
+              {
+                opacity:
+                  index === active
+                    ? 1
+                    : !following
+                      ? 0.6
+                      : Math.max(0.18, 0.48 - Math.abs(index - active) * 0.07),
+                transform: [{ scale: index === active ? 1 : 0.92 }],
+              },
+            ]}>
+            {line.text || '• • •'}
+          </Animated.Text>
         </Pressable>
       ))}
     </ScrollView>
+  );
+}
+
+function TransportButton({
+  icon,
+  label,
+  size,
+  disabled,
+  onPress,
+  testID,
+}: {
+  icon: IconName;
+  label: string;
+  size: number;
+  disabled?: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.control, (pressed || disabled) && styles.dimmed]}>
+      <Icon name={icon} size={size} color={colors.foreground} />
+    </Pressable>
+  );
+}
+
+/** Seek and transport, so the track is controlled without leaving the lyrics. */
+function Transport() {
+  const { t } = useTranslation();
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const controls = usePlayerControlsState();
+  const repeating = controls.repeatMode !== 'off';
+  const { togglePlay, playNext, playPrevious } = usePlayerStore.getState();
+  return (
+    <View style={styles.transport}>
+      <SeekBar />
+      {/* Laid out as the player's row, so the buttons don't move between the two;
+          instrumental takes shuffle's place, repeat keeps its own. */}
+      <View style={styles.controls}>
+        <InstrumentalChip round />
+        <TransportButton
+          testID="lyrics-previous"
+          icon={icons.previous}
+          size={28}
+          label={t('mobile.previous')}
+          disabled={controls.isPrevDisabled}
+          onPress={() => void playPrevious()}
+        />
+        {/* The same circle as the player's play button. */}
+        <Glass
+          interactive
+          tint="rgba(255,255,255,0.18)"
+          style={glassStyles.capsule}
+          flat={styles.playFlat}>
+          <Pressable
+            testID="lyrics-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
+            onPress={togglePlay}
+            style={({ pressed }) => [styles.play, pressed && !LIQUID_GLASS && styles.dimmed]}>
+            <Icon
+              name={isPlaying ? icons.pause : icons.play}
+              size={30}
+              color={LIQUID_GLASS ? colors.foreground : '#000'}
+            />
+          </Pressable>
+        </Glass>
+        <TransportButton
+          testID="lyrics-next"
+          icon={icons.next}
+          size={28}
+          label={t('mobile.next')}
+          disabled={controls.isNextDisabled}
+          onPress={() => void playNext()}
+        />
+        <Glass
+          interactive
+          tint={repeating ? colors.primary : undefined}
+          style={glassStyles.capsule}
+          flat={repeating ? styles.roundActive : styles.roundFlat}>
+          <Pressable
+            testID="lyrics-repeat"
+            accessibilityRole="button"
+            accessibilityLabel={t('player.toggleRepeat')}
+            accessibilityState={{ selected: repeating, disabled: controls.isAutoplayActive }}
+            disabled={controls.isAutoplayActive}
+            onPress={cycleRepeatMode}
+            style={({ pressed }) => [
+              styles.control,
+              (pressed || controls.isAutoplayActive) && styles.dimmed,
+            ]}>
+            <Icon
+              name={controls.repeatMode === 'one' ? icons.repeatOne : icons.repeat}
+              size={20}
+              color={colors.foreground}
+            />
+          </Pressable>
+        </Glass>
+      </View>
+    </View>
   );
 }
 
@@ -101,7 +230,6 @@ function Lines({ song }: { song: Song }) {
 export default function LyricsScreen() {
   const { t } = useTranslation();
   const song = usePlayerStore((s) => s.currentSong);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
   // Plain padding, not SafeAreaView: its insets would shift while dragging.
   const insets = useSafeAreaInsets();
   // The header drags the screen down; the lines scroll.
@@ -110,8 +238,6 @@ export default function LyricsScreen() {
   const [shown, setShown] = useState(song);
   if (song !== shown && (!song || !shown || song.lyrics !== undefined)) setShown(song);
 
-  const accent = useHeldValue(song?.coverAccentHex ?? undefined);
-  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (!song && router.canGoBack()) router.back();
@@ -121,18 +247,10 @@ export default function LyricsScreen() {
   return (
     <Animated.View
       style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
-      <Animated.View
-        style={[StyleSheet.absoluteFill, !reducedMotion && styles.accent, { backgroundColor: accent || colors.card }]}
-      />
-      <View style={[StyleSheet.absoluteFill, styles.shade]} />
+      <Backdrop song={shown} />
       <GestureDetector gesture={swipe.gesture}>
       <View style={styles.header}>
-        <IconButton
-          testID="lyrics-close"
-          icon={icons.chevronDown}
-          label={t('player.close')}
-          onPress={() => router.back()}
-        />
+        <Cover images={shown.images} size={52} rounded={radius.sm} />
         <View style={styles.titles}>
           <Text numberOfLines={1} style={styles.title}>
             {shown.title}
@@ -142,10 +260,11 @@ export default function LyricsScreen() {
           </Text>
         </View>
         <IconButton
-          testID="lyrics-toggle"
-          icon={isPlaying ? icons.pause : icons.play}
-          label={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
-          onPress={() => usePlayerStore.getState().togglePlay()}
+          glass
+          testID="lyrics-close"
+          icon={icons.chevronDown}
+          label={t('player.close')}
+          onPress={() => router.back()}
         />
       </View>
       </GestureDetector>
@@ -156,22 +275,45 @@ export default function LyricsScreen() {
       ) : (
         <Lines key={shown._id} song={shown} />
       )}
+      <Transport />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  // The colour flows from one track's to the next, as in the player.
-  accent: { transitionProperty: 'backgroundColor', transitionDuration: 600 },
-  shade: { backgroundColor: 'rgba(0,0,0,0.6)' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  titles: { flex: 1, alignItems: 'center' },
-  title: { ...typography.label, fontSize: 16, color: colors.foreground },
-  artist: { ...typography.caption, color: colors.mutedForeground },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.sm,
+  },
+  titles: { flex: 1, minWidth: 0 },
+  title: { ...typography.label, fontSize: 17, color: colors.foreground },
+  artist: { ...typography.body, fontSize: 15, color: 'rgba(255,255,255,0.6)' },
   lines: { paddingHorizontal: spacing.xl, paddingTop: spacing.xxl },
-  line: { fontSize: 28, lineHeight: 36, fontWeight: '700', color: 'rgba(255,255,255,0.3)', paddingVertical: 6 },
-  lineActive: { color: colors.foreground },
+  line: {
+    fontSize: 32,
+    lineHeight: 39,
+    fontWeight: '800',
+    color: colors.foreground,
+    paddingVertical: 10,
+    transformOrigin: 'left center',
+  },
+  lineMotion: {
+    transitionProperty: ['opacity', 'transform'],
+    transitionDuration: 350,
+    transitionTimingFunction: 'ease-out',
+  },
+  transport: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, gap: spacing.xl },
+  controls: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  control: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dimmed: { opacity: 0.5 },
+  roundFlat: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 22 },
+  roundActive: { backgroundColor: colors.primary, borderRadius: 22 },
+  play: { width: 68, height: 68, alignItems: 'center', justifyContent: 'center' },
+  playFlat: { backgroundColor: colors.foreground, borderRadius: 34 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
   emptyText: { ...typography.heading, fontSize: 24, color: colors.foreground, textAlign: 'center' },
 });

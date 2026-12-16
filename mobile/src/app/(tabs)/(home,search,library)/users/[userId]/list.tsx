@@ -9,6 +9,7 @@ import { useUserList } from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES, DEFAULT_PLAYLIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
 import { openArtist, openPlaylist, openUser, type UserListKind } from '@/lib/navigation';
 import { colors, spacing } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const TITLES: Record<UserListKind, string> = {
   followers: 'pages.profile.followersSection',
@@ -28,6 +29,7 @@ const KINDS = {
 
 /** Followers, following or public playlists of a user (web: DisplayListPage). */
 export default function UserListScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const { userId, kind } = useLocalSearchParams<{ userId: string; kind: UserListKind }>();
   const query = useUserList(userId, kind);
@@ -55,7 +57,7 @@ export default function UserListScreen() {
           testID="user-list"
           data={query.data ?? []}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
           renderItem={({ item }) => render(item)}
           ListEmptyComponent={
             query.isError ? (

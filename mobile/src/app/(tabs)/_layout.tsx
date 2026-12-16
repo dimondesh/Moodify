@@ -1,11 +1,55 @@
 import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
+import { LIQUID_GLASS } from '@/components/Glass';
 import { Icon, icons } from '@/components/Icon';
-import { MiniPlayer } from '@/components/player/MiniPlayer';
+import { AccessoryPlayer, MiniPlayer } from '@/components/player/MiniPlayer';
+import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors } from '@/theme';
 
-/** JS tabs (not native) so the mini player can sit above the tab bar. */
+/** The app's own icons (lucide, as in ./Icon) as images for the native tab bar. */
+const tabIcons = {
+  home: require('../../../assets/images/tabs/home.png'),
+  library: require('../../../assets/images/tabs/library.png'),
+  search: require('../../../assets/images/tabs/search.png'),
+};
+
 export default function TabsLayout() {
+  return LIQUID_GLASS ? <GlassTabs /> : <FlatTabs />;
+}
+
+/**
+ * The system's floating glass tab bar: it shrinks while scrolling down, and the
+ * mini player sits above it, then moves into its row. Search is its own button.
+ */
+function GlassTabs() {
+  const { t } = useTranslation();
+  const hasSong = usePlayerStore((s) => !!s.currentSong);
+  return (
+    <NativeTabs tintColor={colors.primary} minimizeBehavior="onScrollDown">
+      {hasSong ? (
+        <NativeTabs.BottomAccessory>
+          <AccessoryPlayer />
+        </NativeTabs.BottomAccessory>
+      ) : null}
+      <NativeTabs.Trigger name="(home)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon src={tabIcons.home} renderingMode="template" />
+        <NativeTabs.Trigger.Label>{t('bottomNav.home')}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(library)" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon src={tabIcons.library} renderingMode="template" />
+        <NativeTabs.Trigger.Label>{t('bottomNav.library')}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(search)" role="search" disableAutomaticContentInsets>
+        <NativeTabs.Trigger.Icon src={tabIcons.search} renderingMode="template" />
+        <NativeTabs.Trigger.Label>{t('bottomNav.search')}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
+}
+
+/** JS tabs (not native) so the mini player can sit above the tab bar. */
+function FlatTabs() {
   const { t } = useTranslation();
   return (
     <Tabs

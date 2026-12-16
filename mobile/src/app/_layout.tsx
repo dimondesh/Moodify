@@ -16,6 +16,7 @@ import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { startChat } from '@/stores/useChatStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { colors, navigationTheme } from '@/theme';
+import { LIQUID_GLASS } from '@/components/Glass';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -37,7 +38,7 @@ const sheet = {
   presentation: 'formSheet' as const,
   sheetAllowedDetents: 'fitToContents' as const,
   sheetGrabberVisible: true,
-  contentStyle: { backgroundColor: colors.card },
+  contentStyle: { backgroundColor: LIQUID_GLASS ? 'transparent' : colors.card },
 };
 
 export default function RootLayout() {

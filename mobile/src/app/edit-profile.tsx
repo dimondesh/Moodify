@@ -14,6 +14,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { colors, spacing, typography } from '@/theme';
+import { Glass, LIQUID_GLASS, glassStyles } from '@/components/Glass';
 
 const PHOTO = 128;
 
@@ -72,9 +73,11 @@ export default function EditProfileScreen() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
-          <Text style={styles.cancel}>{t('mobile.cancel')}</Text>
-        </Pressable>
+        <Glass interactive style={glassStyles.capsule}>
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
+            <Text style={styles.cancel}>{t('mobile.cancel')}</Text>
+          </Pressable>
+        </Glass>
         <Text
           accessibilityRole="header"
           numberOfLines={1}
@@ -119,9 +122,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.card },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  cancel: { ...typography.body, color: colors.foreground, minWidth: 60 },
+  cancel: {
+    ...typography.body,
+    color: colors.foreground,
+    minWidth: 60,
+    ...(LIQUID_GLASS && { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }),
+  },
   heading: { ...typography.heading, fontSize: 17, color: colors.foreground, flex: 1, textAlign: 'center' },
-  balance: { minWidth: 60 },
+  balance: { minWidth: LIQUID_GLASS ? 60 + spacing.lg * 2 : 60 },
   photo: { alignSelf: 'center', alignItems: 'center', gap: spacing.md },
   preview: { width: PHOTO, height: PHOTO, borderRadius: PHOTO / 2 },
   link: { ...typography.label, color: colors.primary },

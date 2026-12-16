@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, type PressableProps } from 'react-native';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Glass, LIQUID_GLASS, glassStyles } from '@/components/Glass';
 
 type Variant = 'primary' | 'secondary' | 'outline';
 
@@ -14,15 +15,17 @@ interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
 
 export function Button({ title, variant = 'primary', loading, disabled, icon, ...rest }: ButtonProps) {
   const isDisabled = disabled || loading;
-  return (
+  // Outline stays an outline; filled buttons become (tinted) glass.
+  const inGlass = LIQUID_GLASS && variant !== 'outline';
+  const button = (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.base,
-        styles[variant],
-        (pressed || isDisabled) && styles.dimmed,
+        !inGlass && styles[variant],
+        (isDisabled || (pressed && !inGlass)) && styles.dimmed,
       ]}
       {...rest}>
       {loading ? (
@@ -34,6 +37,16 @@ export function Button({ title, variant = 'primary', loading, disabled, icon, ..
         </>
       )}
     </Pressable>
+  );
+  return inGlass ? (
+    <Glass
+      interactive
+      tint={variant === 'primary' ? colors.primary : undefined}
+      style={glassStyles.capsule}>
+      {button}
+    </Glass>
+  ) : (
+    button
   );
 }
 

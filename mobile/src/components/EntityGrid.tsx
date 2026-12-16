@@ -5,6 +5,7 @@ import { useArtists } from '@/hooks/queries';
 import { spacing } from '@/theme';
 import { EntityCard } from './EntityCard';
 import { MessageState } from './States';
+import { useTabBarInset } from '@/components/Glass';
 
 const COLUMNS = 2;
 
@@ -15,6 +16,7 @@ export function useGridCardSize() {
 
 /** Two-column grid of mixed entities. */
 export function EntityGrid({ items, emptyMessage }: { items: DisplayItem[]; emptyMessage: string }) {
+  const tabBar = useTabBarInset();
   const { data: artists = [] } = useArtists();
   const size = useGridCardSize();
   return (
@@ -24,7 +26,7 @@ export function EntityGrid({ items, emptyMessage }: { items: DisplayItem[]; empt
       numColumns={COLUMNS}
       keyExtractor={(item) => `${item.itemType}-${item._id}`}
       columnWrapperStyle={styles.columns}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
       renderItem={({ item }) => <EntityCard item={item} size={size} artists={artists} />}
       ListEmptyComponent={<MessageState message={emptyMessage} />}
     />

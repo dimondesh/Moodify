@@ -13,8 +13,10 @@ import { isStrongPassword } from '@/lib/password';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { colors, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 export default function ChangePasswordScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const [oldPassword, setOldPassword] = useState('');
@@ -80,7 +82,7 @@ export default function ChangePasswordScreen() {
     <View style={styles.screen}>
       <StackHeader title={t('changePassword.title')} />
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
         <View style={styles.intro}>

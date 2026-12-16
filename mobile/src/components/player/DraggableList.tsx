@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -24,6 +24,9 @@ const EDGE = 90;
 const EDGE_SPEED = 700; // px per second
 
 type Slots = Record<string, number>;
+
+/** Rows are mounted in blocks around the viewport, so scrolling re-renders rarely. */
+const BLOCK = 8;
 
 const slotsOf = (keys: string[]): Slots => Object.fromEntries(keys.map((key, i) => [key, i]));
 
@@ -70,7 +73,8 @@ type Autoscroll = Pick<ReturnType<typeof useDragAutoscroll>, 'offset' | 'finger'
 /**
  * Fixed-height rows reordered by dragging their handle; the drag runs on the
  * UI thread and `onMove(from, to)` is called once, on release. Rows are laid
- * out absolutely, so the list must not be huge (the queue screen is fine).
+ * out absolutely, and only those near the viewport are mounted: a whole
+ * playlist at once takes over a second to open.
  *
  * Row positions live in `slots` on the UI thread, not in React layout: the drop
  * applies the new order there at once, so the old one never flashes while
@@ -94,7 +98,7 @@ export function DraggableList<T>({
   autoscroll: Autoscroll;
   testID?: string;
 }) {
-  const { finger } = autoscroll;
+  const { finger, offset } = autoscroll;
   const keys = items.map(keyOf);
   const order = keys.join('\n');
   const slots = useSharedValue(slotsOf(keys));
@@ -102,6 +106,31 @@ export function DraggableList<T>({
   const hover = useSharedValue(-1);
   const [drops, setDrops] = useState(0);
   const listRef = useAnimatedRef<Animated.View>();
+  const { height: windowHeight } = useWindowDimensions();
+  /** Where the list starts inside the scroll content; unknown until laid out. */
+  const top = useSharedValue<number | null>(null);
+  const [first, setFirst] = useState(0);
+  // Stays mounted while the autoscroll carries its own place out of range.
+  const [held, setHeld] = useState<string | null>(null);
+  const shown = Math.ceil(windowHeight / rowHeight) + 2 * BLOCK;
+
+  useAnimatedReaction(
+    () => {
+      const start = top.get();
+      if (start === null) return 0;
+      const block = Math.floor((offset.get() - start) / rowHeight / BLOCK);
+      return Math.max(0, (block - 1) * BLOCK);
+    },
+    (next, previous) => {
+      if (next !== previous) scheduleOnRN(setFirst, next);
+    },
+  );
+  useAnimatedReaction(
+    () => active.get(),
+    (next, previous) => {
+      if (next !== previous) scheduleOnRN(setHeld, next);
+    },
+  );
 
   // `drops` re-syncs even when `onMove` left the order as it was, so a refused move slides back.
   useLayoutEffect(() => {
@@ -120,8 +149,14 @@ export function DraggableList<T>({
   };
 
   return (
-    <Animated.View ref={listRef} collapsable={false} testID={testID} style={{ height: items.length * rowHeight }}>
-      {items.map((item, index) => (
+    <Animated.View
+      ref={listRef}
+      collapsable={false}
+      testID={testID}
+      onLayout={(e) => top.set(e.nativeEvent.layout.y)}
+      style={{ height: items.length * rowHeight }}>
+      {items.map((item, index) =>
+        (index >= first && index < first + shown) || keys[index] === held ? (
         <DragRow
           key={keys[index]}
           id={keys[index]}
@@ -136,7 +171,8 @@ export function DraggableList<T>({
           listRef={listRef}
           render={(handle) => renderRow(item, index, handle)}
         />
-      ))}
+        ) : null,
+      )}
     </Animated.View>
   );
 }
@@ -257,7 +293,9 @@ function DragRow({
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: y.get() }],
     zIndex: lifted.get() > 0 ? 10 : 0,
-    opacity: 1 - 0.1 * lifted.get(),
+    // Rows are see-through: the held one gets a surface over the ones it crosses.
+    backgroundColor: lifted.get() > 0 ? 'rgba(58,58,58,0.95)' : 'transparent',
+    borderRadius: 14,
   }));
 
   const handle = (child: ReactNode) => (

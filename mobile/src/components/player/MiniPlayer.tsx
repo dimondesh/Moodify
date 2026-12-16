@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
@@ -24,15 +25,80 @@ const Progress = memo(function Progress() {
   );
 });
 
+/** Title and artist, swiped sideways to change the track. */
+function Tracks() {
+  const song = usePlayerStore((s) => s.currentSong);
+  const showSparkles = useShowSparkles();
+  const { isNextDisabled } = usePlayerControlsState();
+  const [textWidth, setTextWidth] = useState(0);
+  return (
+    <View style={styles.text} onLayout={(e) => setTextWidth(e.nativeEvent.layout.width)}>
+      <TrackCarousel
+        testID="mini-player-track"
+        step={textWidth}
+        canNext={!isNextDisabled}
+        style={styles.carousel}
+        renderItem={(item) => (
+          <View style={styles.slide}>
+            <Text numberOfLines={1} style={styles.title}>
+              {item.title}
+            </Text>
+            <View style={styles.artistRow}>
+              {showSparkles && item._id === song?._id ? (
+                <Icon name={icons.sparkles} color={colors.primary} size={12} />
+              ) : null}
+              <Text numberOfLines={1} style={styles.artist}>
+                {artistNames(item)}
+              </Text>
+            </View>
+          </View>
+        )}
+      />
+    </View>
+  );
+}
+
+/**
+ * The mini player inside the glass tab bar's accessory (iOS 26). The system
+ * draws the glass and mounts one copy above the bar and one inside its row.
+ */
+export function AccessoryPlayer() {
+  const { t } = useTranslation();
+  const inline = NativeTabs.BottomAccessory.usePlacement() === 'inline';
+  const song = usePlayerStore((s) => s.currentSong);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
+  if (!song) return null;
+
+  return (
+    <Pressable
+      testID="mini-player"
+      accessibilityRole="button"
+      accessibilityLabel={`${song.title}, ${artistNames(song)}`}
+      onPress={() => router.push('/player')}
+      style={styles.accessory}>
+      <Cover images={song.images} size={inline ? 30 : 34} rounded={radius.sm} />
+      <Tracks />
+      {inline ? null : <LikeButton song={song} size={26} />}
+      <Pressable
+        testID="mini-player-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
+        hitSlop={8}
+        onPress={togglePlay}
+        style={styles.accessoryToggle}>
+        <Icon name={isPlaying ? icons.pause : icons.play} color={colors.foreground} size={20} />
+      </Pressable>
+    </Pressable>
+  );
+}
+
 /** Above the tab bar while a song is loaded (web: compact footer player). Tap opens /player, swiping the title changes the track. */
 export function MiniPlayer() {
   const { t } = useTranslation();
   const song = usePlayerStore((s) => s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-  const showSparkles = useShowSparkles();
-  const { isNextDisabled } = usePlayerControlsState();
-  const [textWidth, setTextWidth] = useState(0);
   if (!song) return null;
 
   return (
@@ -45,29 +111,7 @@ export function MiniPlayer() {
         style={[styles.bar, { backgroundColor: song.coverAccentHex || colors.card }]}>
         <View style={styles.shade} />
         <Cover images={song.images} size={40} rounded={radius.md} />
-        <View style={styles.text} onLayout={(e) => setTextWidth(e.nativeEvent.layout.width)}>
-          <TrackCarousel
-            testID="mini-player-track"
-            step={textWidth}
-            canNext={!isNextDisabled}
-            style={styles.carousel}
-            renderItem={(item) => (
-              <View style={styles.slide}>
-                <Text numberOfLines={1} style={styles.title}>
-                  {item.title}
-                </Text>
-                <View style={styles.artistRow}>
-                  {showSparkles && item._id === song._id ? (
-                    <Icon name={icons.sparkles} color={colors.primary} size={12} />
-                  ) : null}
-                  <Text numberOfLines={1} style={styles.artist}>
-                    {artistNames(item)}
-                  </Text>
-                </View>
-              </View>
-            )}
-          />
-        </View>
+        <Tracks />
         <LikeButton song={song} size={26} />
         <Pressable
           testID="mini-player-toggle"
@@ -85,6 +129,15 @@ export function MiniPlayer() {
 }
 
 const styles = StyleSheet.create({
+  accessory: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.sm,
+  },
+  accessoryToggle: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   outer: { paddingHorizontal: spacing.xs, paddingBottom: spacing.xs, backgroundColor: 'transparent' },
   bar: {
     height: MINI_PLAYER_HEIGHT,

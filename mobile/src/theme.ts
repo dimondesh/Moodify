@@ -1,4 +1,5 @@
 import { DarkTheme, type Theme } from 'expo-router';
+import { LIQUID_GLASS } from '@/lib/appearance';
 
 /** Same tokens as the web app (frontend/src/index.css, :root / .dark). */
 export const colors = {
@@ -29,7 +30,10 @@ export const fadeGradient = (color: string) =>
   `linear-gradient(to bottom, ${FADE.map((alpha, i) => `${color}${alpha} ${i * 10}%`).join(', ')})`;
 
 /** --radius: 0.5rem, with the web's sm/md/xl offsets. */
-export const radius = { sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const;
+// iOS 26 rounds everything more, to sit inside its glass shapes.
+export const radius = LIQUID_GLASS
+  ? ({ sm: 8, md: 14, lg: 18, xl: 26, full: 999 } as const)
+  : ({ sm: 4, md: 6, lg: 8, xl: 12, full: 999 } as const);
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 

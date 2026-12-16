@@ -6,18 +6,22 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { applyQueueDragReorder, getQueueSections } from '@moodify/shared/lib/queueDisplay';
 import type { Song } from '@moodify/shared/types';
+import { IconButton } from '@/components/IconButton';
 import { Cover } from '@/components/Cover';
-import { Icon, icons } from '@/components/Icon';
+import { Glass, glassStyles } from '@/components/Glass';
+import { Icon, icons, type IconName } from '@/components/Icon';
 import { DraggableList, useDragAutoscroll } from '@/components/player/DraggableList';
+import { useHeldValue } from '@/hooks/useHeldValue';
 import { artistNames } from '@/player/format';
+import { cycleRepeatMode, usePlayerControlsState } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fadeGradient, radius, spacing, typography } from '@/theme';
 
-const ROW_HEIGHT = 60;
+const ROW_HEIGHT = 64;
+const FAINT = 'rgba(255,255,255,0.5)';
 
 function QueueRow({
   song,
-  isCurrent,
   handle,
   onPlay,
   onRemove,
@@ -25,49 +29,77 @@ function QueueRow({
   reorderLabel,
 }: {
   song: Song;
-  isCurrent?: boolean;
-  handle?: (child: ReactNode) => ReactNode;
-  onPlay?: () => void;
-  onRemove?: () => void;
+  handle: (child: ReactNode) => ReactNode;
+  onPlay: () => void;
+  onRemove: () => void;
   removeLabel: string;
   reorderLabel: string;
 }) {
   return (
-    <View style={[styles.row, isCurrent && styles.currentRow]} testID={`queue-row-${song._id}`}>
-      <Pressable
-        style={styles.rowMain}
-        disabled={!onPlay}
-        onPress={onPlay}
-        accessibilityRole="button"
-        accessibilityLabel={`${song.title}, ${artistNames(song)}`}>
-        <Cover images={song.images} size={44} />
-        <View style={styles.rowText}>
-          <Text numberOfLines={1} style={[styles.rowTitle, isCurrent && styles.current]}>
-            {song.title}
-          </Text>
-          <Text numberOfLines={1} style={styles.rowArtist}>
-            {artistNames(song)}
-          </Text>
-        </View>
-      </Pressable>
-      {onRemove ? (
+      <View style={styles.row} testID={`queue-row-${song._id}`}>
         <Pressable
-          hitSlop={8}
+          style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
+          onPress={onPlay}
+          accessibilityRole="button"
+          accessibilityLabel={`${song.title}, ${artistNames(song)}`}>
+          <Cover images={song.images} size={48} rounded={radius.sm} />
+          <View style={styles.rowText}>
+            <Text numberOfLines={1} style={styles.rowTitle}>
+              {song.title}
+            </Text>
+            <Text numberOfLines={1} style={styles.rowArtist}>
+              {artistNames(song)}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
           onPress={onRemove}
           accessibilityRole="button"
           accessibilityLabel={removeLabel}
-          style={styles.iconButton}>
-          <Icon name={icons.close} color={colors.mutedForeground} size={20} />
+          style={styles.handle}>
+          <Icon name={icons.close} color={FAINT} size={18} />
         </Pressable>
-      ) : null}
-      {handle
-        ? handle(
-            <View style={styles.iconButton} accessibilityLabel={reorderLabel}>
-              <Icon name={icons.dragHandle} color={colors.mutedForeground} size={20} />
-            </View>,
-          )
-        : null}
-    </View>
+        {handle(
+          <View style={styles.handle} accessibilityLabel={reorderLabel}>
+            <Icon name={icons.dragHandle} color={FAINT} size={20} />
+          </View>,
+        )}
+      </View>
+  );
+}
+
+function ModeButton({
+  icon,
+  label,
+  active,
+  disabled,
+  onPress,
+  testID,
+}: {
+  icon: IconName;
+  label: string;
+  active: boolean;
+  disabled: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Glass
+      interactive
+      tint={active ? colors.primary : undefined}
+      style={[glassStyles.capsule, styles.mode]}
+      flat={active ? styles.modeActive : styles.modeFlat}>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: active, disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={[styles.modeButton, disabled && styles.pressed]}>
+        <Icon name={icon} size={20} color={colors.foreground} />
+      </Pressable>
+    </Glass>
   );
 }
 
@@ -87,6 +119,8 @@ export default function QueueScreen() {
   const context = usePlayerStore((s) => s.currentPlaybackContext);
   const isShuffle = shuffleMode !== 'off';
   const { scrollRef, onContentSizeChange, ...autoscroll } = useDragAutoscroll();
+  const controls = usePlayerControlsState();
+  const accent = useHeldValue(currentSong?.coverAccentHex ?? undefined);
 
   const sections = useMemo(
     () =>
@@ -117,7 +151,6 @@ export default function QueueScreen() {
     ],
   );
 
-  const total = (sections.current ? 1 : 0) + sections.userAdded.length + sections.upcoming.length;
   const upcomingLabel = context?.entityTitle
     ? t('player.queue.nextFrom', { title: context.entityTitle })
     : t('player.queue.upNext');
@@ -141,7 +174,8 @@ export default function QueueScreen() {
     });
   };
 
-  const { setCurrentSong, removeFromQueue, clearUserQueue } = usePlayerStore.getState();
+  const { setCurrentSong, removeFromQueue, clearUserQueue, toggleShuffle } =
+    usePlayerStore.getState();
   const rowLabels = { removeLabel: t('player.queue.removeFromQueue'), reorderLabel: t('mobile.reorder') };
 
   const renderDraggable = (list: Song[], testID: string) => (
@@ -164,31 +198,75 @@ export default function QueueScreen() {
     />
   );
 
+  const shuffleLabel =
+    controls.shuffleMode === 'smart'
+      ? t('player.smartShuffle')
+      : controls.shuffleMode === 'regular'
+        ? t('player.shuffleOn')
+        : t('player.shuffleOff');
+  const song = sections.current;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      {/* The cover's colour fading into the background, as on the entity pages. */}
+      {accent ? (
+        <View
+          pointerEvents="none"
+          style={[styles.glow, { experimental_backgroundImage: fadeGradient(accent) }]}
+        />
+      ) : null}
       <View style={styles.header}>
-        <Pressable
+        {song ? (
+          <View style={styles.nowPlaying} testID={`queue-row-${song._id}`} accessible>
+            <Cover images={song.images} size={64} rounded={radius.md} />
+            <View style={styles.rowText}>
+              <Text numberOfLines={1} style={styles.nowTitle}>
+                {song.title}
+              </Text>
+              <Text numberOfLines={1} style={styles.nowArtist}>
+                {artistNames(song)}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <Text accessibilityRole="header" style={[styles.nowTitle, styles.rowText]}>
+            {t('player.queue.title')}
+          </Text>
+        )}
+        <IconButton
+          glass
           testID="queue-close"
-          hitSlop={8}
+          icon={icons.chevronDown}
+          label={t('player.close')}
           onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel={t('player.close')}
-          style={styles.iconButton}>
-          <Icon name={icons.chevronDown} />
-        </Pressable>
-        <Text style={styles.headerTitle}>{`${t('player.queue.title')} (${total})`}</Text>
-        <View style={styles.iconButton} />
+        />
       </View>
 
-      {!sections.current ? (
+      {!song ? (
         <Text style={styles.empty}>{t('player.queue.empty')}</Text>
       ) : (
         <Animated.ScrollView
           ref={scrollRef}
           onContentSizeChange={onContentSizeChange}
           contentContainerStyle={styles.content}>
-          <Text style={styles.section}>{t('player.queue.nowPlaying')}</Text>
-          <QueueRow song={sections.current} isCurrent {...rowLabels} />
+          <View style={styles.modes}>
+            <ModeButton
+              testID="queue-shuffle"
+              icon={controls.shuffleMode === 'smart' ? icons.smartShuffle : icons.shuffle}
+              label={shuffleLabel}
+              active={controls.shuffleMode !== 'off'}
+              disabled={controls.isAutoplayActive}
+              onPress={toggleShuffle}
+            />
+            <ModeButton
+              testID="queue-repeat"
+              icon={controls.repeatMode === 'one' ? icons.repeatOne : icons.repeat}
+              label={t('player.toggleRepeat')}
+              active={controls.repeatMode !== 'off'}
+              disabled={controls.isAutoplayActive}
+              onPress={cycleRepeatMode}
+            />
+          </View>
 
           {sections.userAdded.length > 0 ? (
             <>
@@ -200,6 +278,15 @@ export default function QueueScreen() {
               </View>
               {renderDraggable(sections.userAdded, 'queue-user')}
             </>
+          ) : null}
+
+          {/* Repeat one: the queue has no "next", so say why it's empty. */}
+          {controls.repeatMode === 'one' && sections.upcoming.length === 0 ? (
+            <View testID="queue-repeat-one" style={styles.hint}>
+              <Icon name={icons.repeatOne} color={FAINT} size={32} />
+              <Text style={styles.hintTitle}>{t('mobile.repeatOneTitle')}</Text>
+              <Text style={styles.hintText}>{t('mobile.repeatOneHint')}</Text>
+            </View>
           ) : null}
 
           {sections.upcoming.length > 0 ? (
@@ -217,44 +304,55 @@ export default function QueueScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.card },
+  safe: { flex: 1, backgroundColor: colors.background },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360, opacity: 0.7 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.md,
   },
-  headerTitle: { ...typography.label, fontSize: 16, flex: 1, textAlign: 'center', color: colors.foreground },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
+  nowPlaying: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 0 },
+  nowTitle: { ...typography.heading, fontSize: 19, color: colors.foreground },
+  nowArtist: { ...typography.body, color: 'rgba(255,255,255,0.65)' },
+  content: { paddingBottom: spacing.xxl },
+  modes: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.xl },
+  mode: { flex: 1 },
+  modeFlat: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  modeActive: { backgroundColor: colors.primary },
+  modeButton: { height: 44, alignItems: 'center', justifyContent: 'center' },
   section: {
-    ...typography.label,
+    ...typography.heading,
+    fontSize: 18,
     color: colors.foreground,
+    paddingHorizontal: spacing.xl,
     marginTop: spacing.xl,
     marginBottom: spacing.sm,
   },
-  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  clear: { ...typography.caption, color: colors.mutedForeground, fontWeight: '600' },
+  sectionRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  clear: {
+    ...typography.label,
+    color: colors.primary,
+    paddingHorizontal: spacing.xl,
+    marginBottom: spacing.sm,
+  },
   row: {
     height: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    // Opaque, so a dragged row doesn't print over the ones it crosses.
-    backgroundColor: colors.card,
+    paddingLeft: spacing.xl,
+    paddingRight: spacing.md,
   },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 0 },
   rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { ...typography.body, fontSize: 15, fontWeight: '600', color: colors.foreground },
-  current: { color: colors.primary },
-  currentRow: {
-    backgroundColor: colors.primaryTint,
-    borderRadius: radius.md,
-    marginHorizontal: -spacing.sm,
-    paddingHorizontal: spacing.sm,
-  },
-  rowArtist: { ...typography.caption, color: colors.mutedForeground },
-  iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { ...typography.body, fontSize: 16, fontWeight: '600', color: colors.foreground },
+  rowArtist: { ...typography.caption, color: FAINT },
+  handle: { width: 36, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  hint: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xxl, paddingTop: 64 },
+  hintTitle: { ...typography.heading, fontSize: 18, textAlign: 'center', color: colors.foreground },
+  hintText: { ...typography.body, textAlign: 'center', color: FAINT },
+  pressed: { opacity: 0.5 },
   empty: { ...typography.body, color: colors.mutedForeground, textAlign: 'center', marginTop: spacing.xxl },
 });

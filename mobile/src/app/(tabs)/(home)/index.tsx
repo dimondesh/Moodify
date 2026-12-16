@@ -14,6 +14,7 @@ import { useNetworkStore } from '@/offline/network';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const FEATURED = new Set<HomeSectionId>(['quickPicks', 'trendingSongs']);
 const ALBUMS = new Set<HomeSectionId>(['trendingAlbums', 'albumsYouMightLike']);
@@ -74,6 +75,7 @@ function FeaturedGrid({ songs }: { songs: Song[] }) {
 }
 
 export default function HomeScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const home = useHomeBootstrap();
   const offline = useNetworkStore((s) => s.isOffline);
@@ -112,7 +114,7 @@ export default function HomeScreen() {
       ) : (
         <ScrollView
           testID="home-feed"
-          contentContainerStyle={styles.content}>
+          contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}>
           {home.isError && sections.length === 0 ? (
             <MessageState message={t('errors.loadingFailed')} onRetry={() => void home.refetch()} />
           ) : (

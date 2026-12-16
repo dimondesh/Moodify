@@ -22,6 +22,7 @@ import { openUser, type ShareType } from '@/lib/navigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useChatStore } from '@/stores/useChatStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Glass, LIQUID_GLASS } from '@/components/Glass';
 
 const TYPING_IDLE_MS = 2000;
 
@@ -133,6 +134,7 @@ export default function ConversationScreen() {
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top }]}>
         <IconButton
+          glass
           testID="back"
           icon={icons.back}
           label={t('mobile.back')}
@@ -184,6 +186,7 @@ export default function ConversationScreen() {
 
       <Text style={styles.typing}>{typing ? t('mobile.typing') : ''}</Text>
       <View style={[styles.inputRow, { paddingBottom: insets.bottom + spacing.sm }]}>
+        <Glass style={styles.inputGlass}>
         <TextInput
           testID="chat-input"
           value={text}
@@ -195,7 +198,10 @@ export default function ConversationScreen() {
           selectionColor={colors.primary}
           style={styles.input}
         />
+        </Glass>
         <IconButton
+          glass
+          tint={colors.primary}
           testID="chat-send"
           icon={icons.send}
           size={20}
@@ -217,7 +223,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
     paddingBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: LIQUID_GLASS ? 0 : StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   partner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -231,7 +237,7 @@ const styles = StyleSheet.create({
     maxWidth: '82%',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: 16,
+    borderRadius: LIQUID_GLASS ? 22 : 16,
   },
   ownBubble: { backgroundColor: colors.primary },
   theirBubble: { backgroundColor: colors.secondary },
@@ -249,15 +255,15 @@ const styles = StyleSheet.create({
   },
   input: {
     ...typography.body,
-    flex: 1,
     minHeight: 44,
     maxHeight: 120,
     paddingHorizontal: spacing.lg,
     paddingTop: 11,
     paddingBottom: 11,
     borderRadius: 22,
-    backgroundColor: colors.card,
+    backgroundColor: LIQUID_GLASS ? 'transparent' : colors.card,
     color: colors.foreground,
   },
-  send: { borderRadius: radius.full, backgroundColor: colors.primary },
+  send: { borderRadius: radius.full, backgroundColor: LIQUID_GLASS ? 'transparent' : colors.primary },
+  inputGlass: { flex: 1, borderRadius: 22 },
 });

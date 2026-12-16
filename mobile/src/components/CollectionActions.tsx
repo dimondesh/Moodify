@@ -5,6 +5,7 @@ import { readEntityShufflePref, type EntityType } from '@moodify/shared/lib/enti
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing } from '@/theme';
 import { Icon, icons } from './Icon';
+import { Glass, LIQUID_GLASS, glassStyles } from './Glass';
 
 /** Play, shuffle and the page's own buttons under a collection header. */
 export function CollectionActions({
@@ -55,7 +56,9 @@ export function PlayCircle({
   size?: number;
 }) {
   const { t } = useTranslation();
-  return (
+  // In the top bar it fades with the bar, which glass does not survive.
+  const inGlass = LIQUID_GLASS && size === 48;
+  const button = (
     <Pressable
       testID={size === 48 ? 'collection-play' : 'bar-play'}
       accessibilityRole="button"
@@ -64,10 +67,22 @@ export function PlayCircle({
       style={({ pressed }) => [
         styles.play,
         { width: size, height: size, borderRadius: size / 2 },
-        pressed && styles.dimmed,
+        inGlass && styles.clear,
+        pressed && !inGlass && styles.dimmed,
       ]}>
-      <Icon name={playing ? icons.pause : icons.play} color="#000" size={size * 0.42} />
+      <Icon
+        name={playing ? icons.pause : icons.play}
+        color={LIQUID_GLASS ? colors.primaryForeground : '#000'}
+        size={size * 0.42}
+      />
     </Pressable>
+  );
+  return inGlass ? (
+    <Glass interactive tint={colors.primary} style={glassStyles.capsule}>
+      {button}
+    </Glass>
+  ) : (
+    button
   );
 }
 
@@ -128,10 +143,11 @@ function EntityShuffleButton({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   play: {
-    backgroundColor: colors.foreground,
+    backgroundColor: LIQUID_GLASS ? colors.primary : colors.foreground,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  clear: { backgroundColor: 'transparent' },
   playSlot: { marginRight: spacing.xs },
   button: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   dimmed: { opacity: 0.5 },

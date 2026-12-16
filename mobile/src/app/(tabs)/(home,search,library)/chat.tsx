@@ -9,6 +9,7 @@ import { LoadingState, MessageState } from '@/components/States';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useChatStore } from '@/stores/useChatStore';
 import { colors, spacing } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 function ChatRow({ user }: { user: User }) {
   const { t } = useTranslation();
@@ -29,6 +30,7 @@ function ChatRow({ user }: { user: User }) {
 
 /** Conversations list (web: ChatPage's UsersList). */
 export default function ChatListScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const myId = useAuthStore((s) => s.user?.id);
   const { users, usersLoading, usersError, onlineUsers, fetchUsers } = useChatStore();
@@ -61,7 +63,7 @@ export default function ChatListScreen() {
           testID="chat-users"
           data={sorted}
           keyExtractor={(user) => user._id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + tabBar }]}
           renderItem={({ item }) => <ChatRow user={item} />}
           ListEmptyComponent={
             usersError ? (

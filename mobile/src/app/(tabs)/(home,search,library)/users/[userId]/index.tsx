@@ -28,6 +28,7 @@ import { artistNames } from '@/player/format';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, fadeGradient, radius, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const PLAYLIST_LIMIT = 10;
 const CARD = 128;
@@ -105,6 +106,7 @@ function Section({
 
 /** A user's page (web: ProfilePage, phone layout). */
 export default function ProfileScreen() {
+  const tabBar = useTabBarInset();
   const { t, i18n } = useTranslation();
   const translate = useTranslate();
   const insets = useSafeAreaInsets();
@@ -152,7 +154,7 @@ export default function ProfileScreen() {
       <Animated.ScrollView
         ref={scrollRef}
         testID="profile"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
         scrollEventThrottle={32}
         onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > NAME_HIDDEN)}>
         <View style={[styles.header, { paddingTop: insets.top + 52 }]}>

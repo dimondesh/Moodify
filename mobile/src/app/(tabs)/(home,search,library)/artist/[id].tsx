@@ -15,6 +15,7 @@ import { DEFAULT_ARTIST_IMAGES } from '@/lib/cdn';
 import { pickImageUrl } from '@/lib/images';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const albumItems = (albums: Album[]): DisplayItem[] =>
   albums.map((album) => ({ ...album, songs: [], itemType: 'album' as const }));
@@ -129,6 +130,7 @@ function ArtistContent({ artist, appearsOn }: { artist: Artist; appearsOn: Album
 }
 
 export default function ArtistScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const query = useArtist(id);
@@ -140,7 +142,7 @@ export default function ArtistScreen() {
       {artist ? (
         <ScrollView
           testID="artist-page"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
           scrollEventThrottle={32}
           onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > TOP_BAR_REVEAL)}>
           <ArtistContent artist={artist} appearsOn={query.data?.appearsOn ?? []} />

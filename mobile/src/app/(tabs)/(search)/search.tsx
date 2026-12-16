@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useGlobalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { getHubDisplayName, getPlaylistDisplayTitle, playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
 import { getArtistNames } from '@moodify/shared/lib/format';
@@ -27,6 +27,7 @@ import { DEFAULT_ARTIST_IMAGES, DEFAULT_USER_IMAGES } from '@/lib/cdn';
 import { openAlbum, openArtist, openHub, openPlaylist, openUser } from '@/lib/navigation';
 import { useNetworkStore } from '@/offline/network';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Glass, glassStyles, useTabBarInset } from '@/components/Glass';
 
 const DEBOUNCE_MS = 250;
 const PREVIEW = 5;
@@ -408,18 +409,24 @@ function SearchResults({ query }: { query: string }) {
         style={styles.tabs}
         contentContainerStyle={styles.tabsContent}>
         {tabs.map((key) => (
-          <Pressable
+          <Glass
             key={key}
+            interactive
+            tint={tab === key ? colors.foreground : undefined}
+            style={glassStyles.capsule}
+            flat={{ backgroundColor: tab === key ? colors.foreground : colors.card }}>
+          <Pressable
             testID={`search-tab-${key}`}
             accessibilityRole="button"
             accessibilityState={{ selected: tab === key }}
             hitSlop={6}
             onPress={() => setPicked(tab === key ? null : key)}
-            style={[styles.tab, tab === key && styles.tabActive]}>
+            style={styles.tab}>
             <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>
               {t(`searchpage.${key}`)}
             </Text>
           </Pressable>
+          </Glass>
         ))}
       </ScrollView>
       {renderTop()}
@@ -509,9 +516,12 @@ function SearchResults({ query }: { query: string }) {
 }
 
 export default function SearchScreen() {
+  const tabBar = useTabBarInset();
   const { t } = useTranslation();
   // `moodify://search?q=…` prefills the field.
-  const { q } = useLocalSearchParams<{ q?: string }>();
+  // Global params: native tabs don't hand a link's params to a mounted screen.
+  // They go away on the next page, which must not clear the field.
+  const { q } = useGlobalSearchParams<{ q?: string }>();
   const [input, setInput] = useState(q ?? '');
   const [query, setQuery] = useState(q ?? '');
   const [focused, setFocused] = useState(false);
@@ -520,7 +530,7 @@ export default function SearchScreen() {
   const offline = useNetworkStore((s) => s.isOffline);
 
   const [lastParam, setLastParam] = useState(q);
-  if (q !== lastParam) {
+  if (q !== undefined && q !== lastParam) {
     setLastParam(q);
     setInput(q ?? '');
     setQuery(q ?? '');
@@ -554,7 +564,7 @@ export default function SearchScreen() {
   return (
     <Screen title={t('bottomNav.search')} padded={false}>
       <View style={styles.searchRow}>
-        <View style={styles.field}>
+        <Glass style={styles.field} flat={styles.fieldFlat}>
           <Icon name={icons.search} size={18} color={colors.mutedForeground} />
           <TextInput
             testID="search-input"
@@ -583,7 +593,7 @@ export default function SearchScreen() {
               }}
             />
           ) : null}
-        </View>
+        </Glass>
         {focused ? (
           <Pressable
             accessibilityRole="button"
@@ -600,7 +610,7 @@ export default function SearchScreen() {
         ) : null}
       </View>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag">
         {input.trim() && input.trim() === submitted ? (
@@ -633,8 +643,8 @@ const styles = StyleSheet.create({
     height: 44,
     paddingLeft: spacing.md,
     borderRadius: radius.full,
-    backgroundColor: colors.card,
   },
+  fieldFlat: { backgroundColor: colors.card },
   input: { flex: 1, fontSize: 16, color: colors.foreground, height: 44 },
   cancel: { ...typography.body, color: colors.foreground },
   content: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
@@ -664,10 +674,7 @@ const styles = StyleSheet.create({
   tab: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-    backgroundColor: colors.card,
   },
-  tabActive: { backgroundColor: colors.foreground },
   tabText: { ...typography.label, color: colors.foreground },
   tabTextActive: { color: '#000' },
   topHeading: { marginBottom: spacing.md },

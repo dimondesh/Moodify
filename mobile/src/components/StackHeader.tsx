@@ -13,6 +13,7 @@ export function StackHeader({ title }: { title: string }) {
   return (
     <View style={[styles.bar, { paddingTop: insets.top }]}>
       <IconButton
+        glass
         testID="back"
         icon={icons.back}
         label={t('mobile.back')}

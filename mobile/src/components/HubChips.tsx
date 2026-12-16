@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
+import { Glass, glassStyles } from '@/components/Glass';
 
 /** One row of filter chips; tapping the selected one clears it (web: HubChips). */
 export function HubChips({
@@ -32,17 +33,23 @@ export function HubChips({
         // The chosen chip stays pressable even if it has become empty.
         const disabled = chip.disabled && !active;
         return (
-          <Pressable
+          <Glass
             key={chip.value ?? ''}
+            interactive
+            tint={active ? colors.foreground : undefined}
+            style={glassStyles.capsule}
+            flat={[styles.flat, active && styles.active]}>
+          <Pressable
             testID={`${testID}-${chip.value ?? 'all'}`}
             accessibilityRole="button"
             accessibilityState={{ selected: active, disabled }}
             disabled={disabled}
             hitSlop={6}
             onPress={() => onSelect(active ? null : chip.value)}
-            style={[styles.chip, active && styles.active, disabled && styles.disabled]}>
+            style={[styles.chip, disabled && styles.disabled]}>
             <Text style={[styles.text, active && styles.activeText]}>{chip.label}</Text>
           </Pressable>
+          </Glass>
         );
       })}
     </ScrollView>
@@ -55,9 +62,8 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(0,0,0,0.3)',
   },
+  flat: { backgroundColor: 'rgba(0,0,0,0.3)' },
   active: { backgroundColor: colors.foreground },
   disabled: { opacity: 0.4 },
   text: { ...typography.label, color: colors.foreground },

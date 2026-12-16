@@ -14,6 +14,7 @@ import { useHub } from '@/hooks/queries';
 import { useTranslate } from '@/hooks/useTranslate';
 import { openList } from '@/lib/navigation';
 import { colors, fadeGradient, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const REVEAL = 120;
 
@@ -115,6 +116,7 @@ function Sections({ data }: { data: HubDetailResponse }) {
 }
 
 export default function HubScreen() {
+  const tabBar = useTabBarInset();
   const { t, i18n } = useTranslation();
   const translate = useTranslate();
   const insets = useSafeAreaInsets();
@@ -139,7 +141,7 @@ export default function HubScreen() {
       {query.data && hub ? (
         <ScrollView
           testID="hub-page"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
           scrollEventThrottle={32}
           onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > REVEAL)}>
           <View

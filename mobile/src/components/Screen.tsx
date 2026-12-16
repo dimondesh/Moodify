@@ -36,12 +36,15 @@ export function Screen({
   const covered = useAnimatedStyle(() => ({
     opacity: progress ? Math.max(0, 1 - progress.get() * 2) : 1,
   }));
+  // The body comes first and is laid out under the header by `column-reverse`:
+  // the glass tab bar finds the list to minimize on only along first subviews.
   return (
     <View
       style={[
         styles.safe,
         { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
       ]}>
+      <View style={[styles.body, padded && styles.padded]}>{children}</View>
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <Animated.View
@@ -56,7 +59,6 @@ export function Screen({
           {overlay?.node}
         </View>
       </View>
-      <View style={[styles.body, padded && styles.padded]}>{children}</View>
     </View>
   );
 }
@@ -153,7 +155,7 @@ const styles = StyleSheet.create({
   titleSlot: { flex: 1, justifyContent: 'center' },
   wave: { position: 'absolute', left: 0, width: 110 },
   fade: { transitionProperty: 'opacity', transitionDuration: 500, transitionTimingFunction: 'ease-in-out' },
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1, flexDirection: 'column-reverse', backgroundColor: colors.background },
   header: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

@@ -18,6 +18,7 @@ import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
 import { Slider } from '@/components/Slider';
 import { StackHeader } from '@/components/StackHeader';
 import { TextField } from '@/components/TextField';
+import { LIQUID_GLASS, LIQUID_GLASS_SUPPORTED, setLiquidGlass } from '@/lib/appearance';
 import { deleteAccount, setAnonymous, setLanguage, setShowRecentArtists } from '@/lib/account';
 import { freeBytes } from '@/offline/db';
 import {
@@ -32,6 +33,7 @@ import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { colors, spacing, typography } from '@/theme';
+import { useTabBarInset } from '@/components/Glass';
 
 const LANGUAGES = [
   { value: 'ru', label: 'Русский' },
@@ -433,6 +435,7 @@ function DangerZone() {
 
 /** Web: SettingsPage. */
 export default function SettingsScreen() {
+  const tabBar = useTabBarInset();
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const hasPassword = user?.hasPassword ?? true;
@@ -453,7 +456,7 @@ export default function SettingsScreen() {
       <ScrollView
         ref={scrollRef}
         testID="settings"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
         <Section>
@@ -471,6 +474,20 @@ export default function SettingsScreen() {
             value={user?.isAnonymous ?? false}
             onChange={(value) => void setAnonymous(value)}
           />
+          {LIQUID_GLASS_SUPPORTED ? (
+            <SwitchRow
+              testID="settings-liquid-glass"
+              label="Liquid Glass"
+              description={t('mobile.liquidGlassDesc')}
+              value={LIQUID_GLASS}
+              onChange={(value) =>
+                Alert.alert('Liquid Glass', t('mobile.appearanceRestart'), [
+                  { text: t('mobile.cancel'), style: 'cancel' },
+                  { text: t('mobile.restart'), onPress: () => setLiquidGlass(value) },
+                ])
+              }
+            />
+          ) : null}
           <SwitchRow
             testID="settings-reduce-motion"
             label={t('settings.reduceMotion')}

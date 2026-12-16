@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { colors, spacing, typography } from '@/theme';
+import { colors, fadeGradient, spacing, typography } from '@/theme';
 import { icons } from './Icon';
 import { IconButton } from './IconButton';
+import { LIQUID_GLASS } from '@/components/Glass';
 
 /** Offset of `scrollY` after which the bar turns solid and shows the title. */
 export const TOP_BAR_REVEAL = 300;
@@ -33,17 +34,23 @@ export function CollectionTopBar({
   const shown = [fade, { opacity: solid ? 1 : 0 }];
   return (
     <View style={[styles.bar, { paddingTop: insets.top }]} pointerEvents="box-none">
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.solid, shown]}>
-        {accent ? (
+      {/* With glass, content fades out under the bar instead of hitting a solid one. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, LIQUID_GLASS ? styles.edge : styles.solid, shown]}>
+        {accent && !LIQUID_GLASS ? (
           <View style={[StyleSheet.absoluteFill, styles.tint, { backgroundColor: accent }]} />
         ) : null}
       </Animated.View>
       <View>
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.circle, fade, { opacity: solid ? 0 : 1 }]}
-        />
+        {LIQUID_GLASS ? null : (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.circle, fade, { opacity: solid ? 0 : 1 }]}
+          />
+        )}
         <IconButton
+          glass
           testID="back"
           icon={icons.back}
           label={t('mobile.back')}
@@ -78,6 +85,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xs,
   },
   solid: { backgroundColor: colors.background },
+  edge: { experimental_backgroundImage: fadeGradient(colors.background) },
   tint: { opacity: 0.6 },
   circle: { borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.35)' },
   fade: { transitionProperty: 'opacity', transitionDuration: 220 },

@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInUp, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeOut, SlideInUp, SlideOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToastStore } from '@/stores/useToastStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Glass, LIQUID_GLASS } from '@/components/Glass';
 
 /** Toasts at the top of the screen, over everything (root layout). */
 export function Toaster() {
@@ -15,10 +16,12 @@ export function Toaster() {
         <Animated.View
           key={t.id}
           pointerEvents={t.action ? 'auto' : 'none'}
-          entering={FadeInUp.duration(180)}
-          exiting={FadeOut.duration(180)}
-          testID="toast"
-          style={[styles.toast, t.kind === 'error' && styles.error]}>
+          entering={LIQUID_GLASS ? SlideInUp.duration(220) : FadeInUp.duration(180)}
+          exiting={LIQUID_GLASS ? SlideOutUp.duration(220) : FadeOut.duration(180)}
+          testID="toast">
+          <Glass
+            style={[styles.toast, t.kind === 'error' && styles.error]}
+            flat={styles.toastFlat}>
           <Text style={styles.text}>{t.message}</Text>
           {t.action ? (
             <Pressable
@@ -32,6 +35,7 @@ export function Toaster() {
               <Text style={styles.action}>{t.action.label}</Text>
             </Pressable>
           ) : null}
+          </Glass>
         </Animated.View>
       ))}
     </View>
@@ -41,7 +45,6 @@ export function Toaster() {
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: spacing.lg, right: spacing.lg, gap: spacing.sm },
   toast: {
-    backgroundColor: '#262626',
     borderRadius: radius.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -52,6 +55,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.md,
   },
+  toastFlat: { backgroundColor: '#262626' },
   error: { borderColor: colors.destructive },
   text: { ...typography.label, color: colors.foreground, textAlign: 'center', flexShrink: 1 },
   action: { ...typography.label, color: colors.primary },

@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import { GestureDetector, useNativeGesture } from 'react-native-gesture-handler'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, icons, type IconName } from '@/components/Icon';
+import { InstrumentalChip } from '@/components/player/InstrumentalChip';
 import { CoverCarousel } from '@/components/player/CoverCarousel';
 import { LyricsPreview } from '@/components/player/LyricsPreview';
 import { LikeButton } from '@/components/player/LikeButton';
@@ -27,12 +27,10 @@ import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
-import { localPath } from '@/offline/db';
-import { useNetworkStore } from '@/offline/network';
-import { useOfflineStore } from '@/offline/useOfflineStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Glass, glassStyles, LIQUID_GLASS } from '@/components/Glass';
 
 function ControlButton({
   icon,
@@ -42,7 +40,9 @@ function ControlButton({
   size = 24,
   label,
   testID,
+  glass,
 }: {
+  glass?: boolean;
   icon: IconName;
   onPress: () => void;
   disabled?: boolean;
@@ -51,7 +51,8 @@ function ControlButton({
   label: string;
   testID?: string;
 }) {
-  return (
+  const inGlass = glass && LIQUID_GLASS;
+  const button = (
     <Pressable
       testID={testID}
       accessibilityRole="button"
@@ -60,9 +61,16 @@ function ControlButton({
       disabled={disabled}
       hitSlop={8}
       onPress={onPress}
-      style={({ pressed }) => [styles.control, (pressed || disabled) && styles.dimmed]}>
+      style={({ pressed }) => [styles.control, (disabled || (pressed && !inGlass)) && styles.dimmed]}>
       <Icon name={icon} color={active ? colors.primary : colors.foreground} size={size} />
     </Pressable>
+  );
+  return inGlass ? (
+    <Glass interactive style={glassStyles.capsule}>
+      {button}
+    </Glass>
+  ) : (
+    button
   );
 }
 
@@ -76,15 +84,7 @@ export default function PlayerScreen() {
   const song = usePlayerStore((s) => s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const context = usePlayerStore((s) => s.currentPlaybackContext);
-  const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
-  const isInstrumentalLoading = usePlayerStore((s) => s.isInstrumentalLoading);
-  const offline = useNetworkStore((s) => s.isOffline);
-  const stemUrl = usePlayerStore((s) => s.currentSong?.instrumentalAudioUrl);
-  // Offline only a downloaded instrumental can play.
-  const stemOnDisk = useOfflineStore(() => Boolean(stemUrl && localPath(stemUrl)));
-  const stemBlocked = offline && !stemOnDisk;
-  const { togglePlay, playNext, playPrevious, toggleShuffle, toggleInstrumental } =
-    usePlayerStore.getState();
+  const { togglePlay, playNext, playPrevious, toggleShuffle } = usePlayerStore.getState();
   const controls = usePlayerControlsState();
   const showSparkles = useShowSparkles();
   const reverbEnabled = useAudioSettingsStore((s) => s.reverbEnabled);
@@ -146,7 +146,8 @@ export default function PlayerScreen() {
 
         <View style={styles.header}>
           <ControlButton
-            testID="player-close"
+            glass
+              testID="player-close"
             icon={icons.chevronDown}
             label={t('player.close')}
             onPress={() => router.back()}
@@ -160,7 +161,8 @@ export default function PlayerScreen() {
             {headerTitle.toUpperCase()}
           </Text>
           <ControlButton
-            testID="player-more"
+            glass
+              testID="player-more"
             icon={icons.more}
             label={t('mobile.more')}
             onPress={() => openSongOptions(song)}
@@ -231,14 +233,24 @@ export default function PlayerScreen() {
               disabled={controls.isPrevDisabled}
               onPress={() => void playPrevious()}
             />
+            <Glass
+              interactive
+              tint="rgba(255,255,255,0.18)"
+              style={glassStyles.capsule}
+              flat={styles.playFlat}>
             <Pressable
               testID="player-toggle"
               accessibilityRole="button"
               accessibilityLabel={t(isPlaying ? 'mobile.pause' : 'mobile.play')}
               onPress={togglePlay}
-              style={({ pressed }) => [styles.playButton, pressed && styles.dimmed]}>
-              <Icon name={isPlaying ? icons.pause : icons.play} color="#000" size={30} />
+              style={({ pressed }) => [styles.playButton, pressed && !LIQUID_GLASS && styles.dimmed]}>
+              <Icon
+                name={isPlaying ? icons.pause : icons.play}
+                color={LIQUID_GLASS ? colors.foreground : '#000'}
+                size={30}
+              />
             </Pressable>
+            </Glass>
             <ControlButton
               testID="player-next"
               icon={icons.next}
@@ -260,35 +272,16 @@ export default function PlayerScreen() {
           {/* One block: the folded reverb row adds no gap. */}
           <View>
           <View style={styles.extras}>
-            <Pressable
-              testID="player-instrumental"
-              accessibilityRole="button"
-              accessibilityLabel={t(isInstrumentalLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
-              accessibilityState={{
-                selected: instrumentalMode && !stemBlocked,
-                busy: isInstrumentalLoading,
-                disabled: stemBlocked,
-              }}
-              disabled={stemBlocked}
-              onPress={() => void toggleInstrumental()}
-              style={({ pressed }) => [
-                styles.chip,
-                instrumentalMode && !stemBlocked && styles.chipActive,
-                (pressed || stemBlocked) && styles.dimmed,
-              ]}>
-              {isInstrumentalLoading ? (
-                <ActivityIndicator size="small" color={colors.foreground} />
-              ) : (
-                <Icon name={icons.instrumental} size={16} color={colors.foreground} />
-              )}
-              <Text style={styles.chipText}>
-                {t(isInstrumentalLoading ? 'mobile.generating' : 'player.instrumental')}
-              </Text>
-            </Pressable>
+            <InstrumentalChip />
             <SpeedChip open={panel === 'speed'} onPress={() => togglePanel('speed')} />
             {reverbEnabled ? (
               // Web: the Waves button next to the volume, a mix slider in its menu.
-              <Pressable
+              <Glass
+  interactive
+  tint={reverbActive ? colors.primary : undefined}
+  style={glassStyles.capsule}
+  flat={reverbActive ? styles.chipActive : styles.chipFlat}>
+<Pressable
                 testID="player-reverb"
                 accessibilityRole="button"
                 accessibilityLabel={t('player.reverb')}
@@ -297,14 +290,16 @@ export default function PlayerScreen() {
                 style={({ pressed }) => [
                   styles.chip,
                   styles.iconChip,
-                  reverbActive && styles.chipActive,
+                  
                   pressed && styles.dimmed,
                 ]}>
                 <Icon name={icons.reverb} size={16} color={colors.foreground} />
               </Pressable>
+</Glass>
             ) : null}
             <View style={styles.spacer} />
             <ControlButton
+              glass
               testID="player-queue"
               icon={icons.queue}
               label={t('player.queue.title')}
@@ -339,16 +334,22 @@ function SpeedChip({ open, onPress }: { open: boolean; onPress: () => void }) {
   const { t } = useTranslation();
   const rate = useAudioSettingsStore(selectPlaybackRate);
   return (
-    <Pressable
+    <Glass
+      interactive
+      tint={rate !== 1 ? colors.primary : undefined}
+      style={glassStyles.capsule}
+      flat={rate !== 1 ? styles.chipActive : styles.chipFlat}>
+<Pressable
       testID="player-speed"
       accessibilityRole="button"
       accessibilityLabel={t('settings.playbackSpeed')}
       accessibilityState={{ expanded: open }}
       onPress={onPress}
-      style={({ pressed }) => [styles.chip, rate !== 1 && styles.chipActive, pressed && styles.dimmed]}>
+      style={({ pressed }) => [styles.chip, pressed && !LIQUID_GLASS && styles.dimmed]}>
       <Icon name={icons.speed} size={16} color={colors.foreground} />
       <Text style={[styles.chipText, styles.rateText]}>{`${Number(rate.toFixed(2))}×`}</Text>
     </Pressable>
+    </Glass>
   );
 }
 
@@ -446,7 +447,6 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: colors.foreground,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -460,8 +460,9 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: spacing.md,
     borderRadius: radius.full,
-    backgroundColor: 'rgba(255,255,255,0.1)',
   },
+  chipFlat: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  playFlat: { backgroundColor: colors.foreground },
   chipActive: { backgroundColor: colors.primary },
   iconChip: { width: 36, paddingHorizontal: 0, justifyContent: 'center' },
   clip: { overflow: 'hidden' },
