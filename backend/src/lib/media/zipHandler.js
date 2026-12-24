@@ -81,6 +81,9 @@ export const extractZip = (zipFilePath, tempDir) => {
  * @returns {{songName: string, trackType: 'audio' | 'lrc'} | null}
  */
 export const parseTrackFileName = (filename) => {
+  // macOS ZIPs carry "__MACOSX/._<name>" metadata files with audio extensions.
+  if (path.basename(filename).startsWith("._")) return null;
+
   const baseName = path.basename(filename, path.extname(filename));
   const extension = path.extname(filename).toLowerCase();
 
