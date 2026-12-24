@@ -21,6 +21,9 @@ import { playFromList } from '@/lib/play';
 import { addSongToPlaylist } from '@/lib/playlists';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useBackButton } from '@/hooks/useBackButton';
+import { ClearButton } from '@/components/ClearButton';
+import { useModalTopInset } from '@/components/FormScrollView';
 import { Glass, LIQUID_GLASS, glassStyles } from '@/components/Glass';
 
 type View_ =
@@ -259,6 +262,7 @@ function AlbumView({ ctx, id, title }: { ctx: Ctx; id: string; title: string }) 
 
 /** Find tracks for a playlist (web: PlaylistDiscoverSection). */
 export default function PlaylistAddSongsScreen() {
+  const top = useModalTopInset();
   const { t } = useTranslation();
   // `q` prefills the field, as on the search tab.
   const { id, q } = useLocalSearchParams<{ id: string; q?: string }>();
@@ -267,6 +271,8 @@ export default function PlaylistAddSongsScreen() {
   const [query, setQuery] = useState(q ?? '');
   const [stack, setStack] = useState<View_[]>([{ kind: 'root' }]);
   const view = stack[stack.length - 1];
+  const up = () => setStack((s) => s.slice(0, -1));
+  useBackButton(stack.length > 1, up);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim()), 300);
@@ -281,7 +287,7 @@ export default function PlaylistAddSongsScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.top}>
+      <View style={[styles.top, { paddingTop: spacing.lg + top }]}>
         {view.kind === 'root' ? (
           <View style={styles.side} />
         ) : (
@@ -290,7 +296,7 @@ export default function PlaylistAddSongsScreen() {
             testID="discover-back"
             icon={icons.back}
             label={t('pages.playlist.discover.back')}
-            onPress={() => setStack((s) => s.slice(0, -1))}
+            onPress={up}
           />
         )}
         <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
@@ -303,6 +309,7 @@ export default function PlaylistAddSongsScreen() {
         </Glass>
       </View>
       {view.kind === 'root' ? (
+        <View style={styles.field}>
         <TextInput
           testID="discover-input"
           value={input}
@@ -315,6 +322,8 @@ export default function PlaylistAddSongsScreen() {
           clearButtonMode="while-editing"
           style={styles.input}
         />
+        <ClearButton value={input} onClear={() => setInput('')} />
+        </View>
       ) : null}
       <ScrollView
         // A new view starts at the top.
@@ -358,14 +367,19 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     ...(LIQUID_GLASS && { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }),
   },
-  input: {
-    height: 44,
-    fontSize: 16,
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginHorizontal: spacing.lg,
     marginBottom: spacing.xs,
-    paddingHorizontal: spacing.lg,
     borderRadius: radius.full,
     backgroundColor: colors.secondary,
+  },
+  input: {
+    flex: 1,
+    height: 44,
+    fontSize: 16,
+    paddingHorizontal: spacing.lg,
     color: colors.foreground,
   },
   content: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },

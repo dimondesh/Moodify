@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -9,6 +9,7 @@ import { mapBackendUser } from '@moodify/shared/lib/authUser';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
+import { FormScrollView, useModalTopInset } from '@/components/FormScrollView';
 import { TextField } from '@/components/TextField';
 import { queryClient } from '@/lib/queryClient';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -20,6 +21,7 @@ const PHOTO = 128;
 
 /** Name and photo (web: EditProfileDialog). */
 export default function EditProfileScreen() {
+  const top = useModalTopInset();
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const [fullName, setFullName] = useState(user?.fullName ?? '');
@@ -67,11 +69,9 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <ScrollView
+    <FormScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets>
+      contentContainerStyle={[styles.content, { paddingTop: spacing.lg + top }]}>
       <View style={styles.header}>
         <Glass interactive style={glassStyles.capsule}>
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
@@ -114,7 +114,7 @@ export default function EditProfileScreen() {
         disabled={!fullName.trim()}
         onPress={() => void save()}
       />
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

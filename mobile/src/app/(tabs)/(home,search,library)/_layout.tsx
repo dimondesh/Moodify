@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PUSH_ANIMATION } from '@/lib/transitions';
 import { colors } from '@/theme';
 
 /** One stack per tab over the same album/artist routes; each starts at its tab screen. */
@@ -14,7 +15,13 @@ export default function TabStackLayout() {
   // bar and mini player (useTabBarInset).
   return (
     <SafeAreaProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+          animation: PUSH_ANIMATION,
+        }}
+      />
     </SafeAreaProvider>
   );
 }

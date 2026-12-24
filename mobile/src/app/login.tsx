@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BackHandler,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -498,9 +497,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <View style={styles.topBar}>
           {step !== 'email' ? (
             <IconButton testID="login-back" icon={icons.back} label={t('mobile.back')} onPress={back} />
@@ -560,7 +557,14 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   topBar: { height: 44, paddingHorizontal: spacing.sm, alignItems: 'flex-start' },
-  content: { flexGrow: 1, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  content: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    // As tall as the top bar: the form is centred on the screen, not under the bar.
+    paddingBottom: 44 + spacing.md,
+  },
   logo: { width: 48, height: 48, alignSelf: 'center', marginBottom: spacing.xl },
   header: { alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xl },
   title: { ...typography.title, color: colors.foreground, textAlign: 'center' },

@@ -8,11 +8,13 @@ import { colors } from '@/theme';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-const FPS = 60;
+// Android only: iOS draws natively. Here every frame costs the JS and the UI
+// thread, hence half the frames and points of a 60 fps, 1 pt line.
+const FPS = 30;
 /** Reduce Motion (in-app or OS): half the redraws, as the web. */
-const REDUCED_MOTION_FPS = 30;
-/** One point per this many pt: the line can't show more detail than that. */
-const PT_PER_POINT = 1;
+const REDUCED_MOTION_FPS = 15;
+/** One point per this many pt. */
+const PT_PER_POINT = 2;
 /** The recent peak `fit` scales to falls by half in this many ms. */
 const PEAK_HALF_LIFE_MS = 400;
 /** Near silence stays near flat instead of blowing noise up. */
@@ -27,8 +29,8 @@ const flatLine = (width: number, height: number) => `M0 ${height / 2}H${width}`;
  * Cost: the loop runs only while `active` (the host passes "visible and
  * playing"); otherwise nothing ticks and the last shape stays, so the host
  * can fade it out without it snapping to a flat line first. Each frame the JS
- * thread reads the samples and builds a short path (one point per pt of
- * width, x positions precomputed); it reaches the native view through a
+ * thread reads the samples and builds a short path (one point per 2 pt
+ * of width, x positions precomputed); it reaches the native view through a
  * shared value, without a React render.
  */
 export function WaveAnalyzer({

@@ -1,0 +1,88 @@
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_close.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_close.xml
+index 66a611f..2024933 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_close.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_close.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <translate xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:duration="@android:integer/config_shortAnimTime"
++    android:duration="350"
++    android:interpolator="@android:interpolator/decelerate_cubic"
+     android:fromXDelta="-30%"
+     android:toXDelta="0%" />
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_open.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_open.xml
+index 1d92c95..4a86e0b 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_open.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_background_open.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <translate xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:duration="@android:integer/config_shortAnimTime"
++    android:duration="350"
++    android:interpolator="@android:interpolator/decelerate_cubic"
+     android:fromXDelta="0%"
+     android:toXDelta="-30%" />
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_close.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_close.xml
+index 1073ae6..72224f6 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_close.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_close.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <translate xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:duration="@android:integer/config_shortAnimTime"
+-    android:interpolator="@android:interpolator/accelerate_decelerate"
++    android:duration="350"
++    android:interpolator="@android:interpolator/decelerate_cubic"
+     android:fromXDelta="0%"
+     android:toXDelta="100%"/>
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_open.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_open.xml
+index e687584..5db11c3 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_open.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_ios_from_right_foreground_open.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <translate xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:duration="@android:integer/config_shortAnimTime"
+-    android:interpolator="@android:interpolator/accelerate_decelerate"
++    android:duration="350"
++    android:interpolator="@android:interpolator/decelerate_cubic"
+     android:fromXDelta="100%"
+     android:toXDelta="0%" />
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_no_animation_medium.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_no_animation_medium.xml
+index 560eda6..022097e 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_no_animation_medium.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_no_animation_medium.xml
+@@ -2,6 +2,6 @@
+ <alpha xmlns:android="http://schemas.android.com/apk/res/android"
+     android:fromAlpha="1.0"
+     android:toAlpha="1.0"
+-    android:duration="@android:integer/config_mediumAnimTime"
++    android:duration="350"
+     />  <!--Remember to change duration in the corresponding xml when modifying it-->
+ 
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_in_from_bottom.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_in_from_bottom.xml
+index 052fe15..2c5ba88 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_in_from_bottom.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_in_from_bottom.xml
+@@ -2,6 +2,7 @@
+ <translate xmlns:android="http://schemas.android.com/apk/res/android"
+     android:fromYDelta="100%"
+     android:toYDelta="0%"
+-    android:duration="@android:integer/config_mediumAnimTime" />  <!--we use
++    android:duration="350"
++    android:interpolator="@android:interpolator/decelerate_cubic" />  <!--we use
+         rns_no_animation_medium.xml as the other animation for this transition since we want both of
+         them to end at the same time. Remember to change duration in both files when modifying it-->
+diff --git a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_out_to_bottom.xml b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_out_to_bottom.xml
+index 6b75d25..253fe17 100644
+--- a/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_out_to_bottom.xml
++++ b/node_modules/react-native-screens/android/src/main/res/base/anim/rns_slide_out_to_bottom.xml
+@@ -2,6 +2,7 @@
+ <translate xmlns:android="http://schemas.android.com/apk/res/android"
+     android:fromYDelta="0%"
+     android:toYDelta="100%"
+-    android:duration="@android:integer/config_mediumAnimTime" />  <!--we use
++    android:duration="350"
++    android:interpolator="@android:interpolator/decelerate_cubic" />  <!--we use
+         rns_no_animation_medium.xml as the other animation for this transition since we want both of
+         them to end at the same time. Remember to change duration in both files when modifying it-->

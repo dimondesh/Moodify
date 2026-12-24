@@ -60,27 +60,30 @@ export function AccountDrawer({ enabled, children }: { enabled: boolean; childre
     // Also when the state did not change.
     progress.set(withSpring(toOpen ? 1 : 0, SPRING));
   };
-  const drag = {
-    activeOffsetX: [-10, 10] as [number, number],
-    failOffsetY: [-15, 15] as [number, number],
-    onActivate: () => {
-      'worklet';
-      startedAt.set(progress.get());
-    },
-    onUpdate: (e: { translationX: number }) => {
-      'worklet';
-      progress.set(Math.min(1, Math.max(0, startedAt.get() - e.translationX / width)));
-    },
-    onDeactivate: (e: { velocityX: number; canceled: boolean }) => {
-      'worklet';
-      const flung = !e.canceled && Math.abs(e.velocityX) > FLING;
-      scheduleOnRN(settle, flung ? e.velocityX < 0 : progress.get() > 0.5);
-    },
+  const activeOffsetX: [number, number] = [-10, 10];
+  const failOffsetY: [number, number] = [-15, 15];
+  const onActivate = () => {
+    'worklet';
+    startedAt.set(progress.get());
   };
-  const openSwipe = usePanGesture(drag);
-  const closeSwipe = usePanGesture(drag);
+  const onUpdate = (e: { translationX: number }) => {
+    'worklet';
+    progress.set(Math.min(1, Math.max(0, startedAt.get() - e.translationX / width)));
+  };
+  const onDeactivate = (e: { velocityX: number; canceled: boolean }) => {
+    'worklet';
+    const flung = !e.canceled && Math.abs(e.velocityX) > FLING;
+    scheduleOnRN(settle, flung ? e.velocityX < 0 : progress.get() > 0.5);
+  };
+  // Written out twice: the worklets plugin takes no spread here.
+  const openDrag = { activeOffsetX, failOffsetY, onActivate, onUpdate, onDeactivate };
+  // Only while open: on Android a detector gets touches even when its view has
+  // `pointerEvents="none"`, so these would open the drawer from any screen.
+  const closeDrag = { enabled: open, activeOffsetX, failOffsetY, onActivate, onUpdate, onDeactivate };
+  const openSwipe = usePanGesture(openDrag);
+  const closeSwipe = usePanGesture(closeDrag);
   // The menu itself drags too: one gesture object cannot serve two views.
-  const menuSwipe = usePanGesture(drag);
+  const menuSwipe = usePanGesture(closeDrag);
 
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -width * progress.get() }],

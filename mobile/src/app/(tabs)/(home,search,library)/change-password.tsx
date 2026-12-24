@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button';
@@ -7,6 +7,7 @@ import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { PasswordRules } from '@/components/PasswordRules';
 import { StackHeader } from '@/components/StackHeader';
+import { FormScrollView } from '@/components/FormScrollView';
 import { TextField } from '@/components/TextField';
 import { changePassword } from '@/lib/account';
 import { isStrongPassword } from '@/lib/password';
@@ -81,10 +82,8 @@ export default function ChangePasswordScreen() {
   return (
     <View style={styles.screen}>
       <StackHeader title={t('changePassword.title')} />
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets>
+      <FormScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}>
         <View style={styles.intro}>
           <Text style={styles.hint}>{t('changePassword.hint')}</Text>
           <IconButton
@@ -107,7 +106,7 @@ export default function ChangePasswordScreen() {
           disabled={!valid || !oldPassword || !confirmPassword}
           onPress={() => void submit()}
         />
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

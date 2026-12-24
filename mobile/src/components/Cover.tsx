@@ -1,9 +1,16 @@
 import { Image } from 'expo-image';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { ImageVariant } from '@moodify/shared/types';
 import { pickImageUrl } from '@/lib/images';
 import { colors, radius } from '@/theme';
 import { Icon, icons } from './Icon';
+
+// Android fades every image in, cached ones too: covers flashed grey on each
+// screen. Only downloads fade; the memory cache spares decoding them again.
+const loading =
+  Platform.OS === 'android'
+    ? ({ transition: { duration: 150, skipOnCacheHit: 'all' }, cachePolicy: 'memory-disk' } as const)
+    : { transition: 150 };
 
 /** Album/song cover: the best variant for `size` (points × 2 for retina), or a note placeholder. */
 export function Cover({
@@ -24,12 +31,14 @@ export function Cover({
   return (
     <View testID={testID} style={[styles.box, box, style]}>
       {uri ? (
+        // Keyed, not `recyclingKey`: on Android two quick changes of one image that hit the
+        // memory cache are applied in reverse order, leaving the previous track's cover.
         <Image
+          key={uri}
           source={{ uri }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
-          transition={150}
-          recyclingKey={uri}
+          {...loading}
         />
       ) : (
         <Icon name={icons.note} color={colors.mutedForeground} size={size * 0.4} />

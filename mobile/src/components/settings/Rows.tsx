@@ -80,6 +80,7 @@ export function SwitchRow({
           value={value}
           onValueChange={onChange}
           trackColor={{ true: colors.primary, false: colors.secondary }}
+          thumbColor="#fff"
         />
       }
     />

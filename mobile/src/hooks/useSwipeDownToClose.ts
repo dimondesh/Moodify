@@ -13,12 +13,16 @@ const close = () => router.back();
  * Drag a transparent modal down to close it. With a scroll view inside, pass its
  * native gesture and keep `scrollY` current: the screen moves only from the top.
  */
-export function useSwipeDownToClose(scroll?: ReturnType<typeof useNativeGesture>) {
+export function useSwipeDownToClose(
+  scroll?: ReturnType<typeof useNativeGesture>,
+  enabled = true,
+) {
   const dragY = useSharedValue(0);
   const scrollY = useSharedValue(0);
   /** Finger travel spent scrolling, before the list reached its top. */
   const skipped = useSharedValue(0);
   const gesture = usePanGesture({
+    enabled,
     // Downwards only: horizontal drags belong to the seek bar.
     activeOffsetY: 12,
     failOffsetX: [-20, 20],

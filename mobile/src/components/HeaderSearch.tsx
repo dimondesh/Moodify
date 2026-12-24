@@ -11,6 +11,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useBackButton } from '@/hooks/useBackButton';
+import { ClearButton } from './ClearButton';
 import { Icon, icons } from './Icon';
 import { Glass, LIQUID_GLASS, glassStyles } from '@/components/Glass';
 
@@ -54,6 +56,8 @@ export function HeaderSearch({
       }),
     );
   };
+
+  useBackButton(true, close);
 
   const field = useAnimatedStyle(() => ({
     left: interpolate(progress.get(), [0, 1], [origin, 0]),
@@ -100,6 +104,7 @@ export function HeaderSearch({
             style={styles.input}
           />
         </Animated.View>
+        <ClearButton value={value} onClear={() => onChangeText('')} />
       </Animated.View>
       <Animated.View
         onLayout={(e) => setCancelWidth(e.nativeEvent.layout.width)}

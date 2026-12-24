@@ -38,6 +38,7 @@
  * and Now Playing switch as the blend starts. No plan (no analysis, tempos too
  * far apart, album context, speed ≠ 1, repeat one…) → the crossfade setting.
  */
+import { Platform } from 'react-native';
 import { AudioManager, PlaybackNotificationManager } from 'react-native-audio-api';
 import {
   createListenTracker,
@@ -60,7 +61,7 @@ import { forgetFile, localPath } from '@/offline/db';
 import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
-import { hideNowPlaying, showNowPlaying } from './nowPlaying';
+import { hideNowPlaying, showNowPlaying, setUpRemoteControls } from './nowPlaying';
 import { crossfadeStart, planTrackTransition, STEM_FADE_SEC } from './transitions';
 import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
 import { usePlaybackStatus } from './usePlaybackStatus';
@@ -1088,6 +1089,8 @@ export function startPlayerController(): () => void {
       reconcileSource();
     }
     if (s.isPlaying !== prev.isPlaying) {
+      // Every time: another app may have taken the focus for good since.
+      if (s.isPlaying && Platform.OS === 'android') AudioManager.observeAudioInterruptions(true);
       reconcilePlaying();
       updateWaiting();
     }
@@ -1170,7 +1173,8 @@ export function startPlayerController(): () => void {
 
   // --- Audio session: interruptions (calls, Siri, other apps) and routes ---
   AudioManager.setSystemOptions({ ios: { category: 'playback', mode: 'default', options: [] } });
-  AudioManager.observeAudioInterruptions(true);
+  // On Android this takes the audio focus, which pauses other apps: only on play.
+  if (Platform.OS !== 'android') AudioManager.observeAudioInterruptions(true);
   const systemSubs = [
     AudioManager.addSystemEventListener('interruption', (e) => {
       log(`interruption ${e.type} shouldResume=${e.shouldResume}`);
@@ -1210,13 +1214,7 @@ export function startPlayerController(): () => void {
       get().seekToTime(e.value);
     }),
   ];
-  // The library enables ±15 s skip by default (podcast-style buttons instead
-  // of next/previous on iOS); a music player wants next/previous.
-  void PlaybackNotificationManager.enableControl('skipForward', false);
-  void PlaybackNotificationManager.enableControl('skipBackward', false);
-  void PlaybackNotificationManager.enableControl('nextTrack', true);
-  void PlaybackNotificationManager.enableControl('previousTrack', true);
-  void PlaybackNotificationManager.enableControl('seekTo', true);
+  setUpRemoteControls();
 
   engine.setRate(rate());
   engine.setVolume(get().masterVolume / 100);

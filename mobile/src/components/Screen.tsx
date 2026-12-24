@@ -163,7 +163,8 @@ const styles = StyleSheet.create({
   },
   titleRow: { height: ROW_HEIGHT },
   titleContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  title: { ...typography.title, color: colors.foreground },
+  // Fits the row: Android's default line is taller and gets its descenders cut.
+  title: { ...typography.title, lineHeight: ROW_HEIGHT, color: colors.foreground },
   body: { flex: 1 },
   padded: { paddingHorizontal: spacing.lg },
 });

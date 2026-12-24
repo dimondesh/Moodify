@@ -1,13 +1,13 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
+import { Sheet, SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
 import { useMenuSheetStore } from '@/stores/useMenuSheetStore';
 
 /** A collection's actions sheet. */
 export default function MenuSheet() {
   const { images, title, subtitle, items } = useMenuSheetStore();
   return (
-    <View style={sheetStyles.sheet}>
+    <Sheet>
       <SheetHeader images={images} title={title} subtitle={subtitle} />
       <View style={sheetStyles.body}>
         {items.map((item) => (
@@ -23,6 +23,6 @@ export default function MenuSheet() {
           />
         ))}
       </View>
-    </View>
+    </Sheet>
   );
 }

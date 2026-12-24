@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,6 +10,7 @@ import type { Playlist } from '@moodify/shared/types';
 import { Button } from '@/components/Button';
 import { Cover } from '@/components/Cover';
 import { LoadingState, MessageState } from '@/components/States';
+import { FormScrollView, useModalTopInset } from '@/components/FormScrollView';
 import { TextField } from '@/components/TextField';
 import { usePlaylist } from '@/hooks/queries';
 import { DEFAULT_PLAYLIST_IMAGES } from '@/lib/cdn';
@@ -26,6 +27,7 @@ const isDefaultCover = (url: string | undefined) =>
 
 /** Edit a playlist (web: PlaylistFormDialog). */
 function Form({ playlist }: { playlist: Playlist }) {
+  const top = useModalTopInset();
   const { t } = useTranslation();
   const [title, setTitle] = useState(playlist.title);
   const [description, setDescription] = useState(playlist.description ?? '');
@@ -79,11 +81,9 @@ function Form({ playlist }: { playlist: Playlist }) {
   };
 
   return (
-    <ScrollView
+    <FormScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets>
+      contentContainerStyle={[styles.content, { paddingTop: spacing.lg + top }]}>
       <View style={styles.header}>
         <Glass interactive style={glassStyles.capsule}>
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
@@ -157,6 +157,7 @@ function Form({ playlist }: { playlist: Playlist }) {
           value={isPublic}
           onValueChange={setIsPublic}
           trackColor={{ true: colors.primary, false: colors.secondary }}
+          thumbColor="#fff"
         />
       </View>
       <Button
@@ -166,7 +167,7 @@ function Form({ playlist }: { playlist: Playlist }) {
         disabled={!title.trim()}
         onPress={() => void save()}
       />
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen, Stack, ThemeProvider, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { LogBox } from 'react-native';
+import { LogBox, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { AccountDrawer } from '@/components/AccountDrawer';
@@ -15,6 +15,7 @@ import { startPlayerController } from '@/player/controller';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { startChat } from '@/stores/useChatStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { MODAL_ANIMATION, PUSH_ANIMATION } from '@/lib/transitions';
 import { colors, navigationTheme } from '@/theme';
 import { LIQUID_GLASS } from '@/components/Glass';
 
@@ -38,6 +39,8 @@ const sheet = {
   presentation: 'formSheet' as const,
   sheetAllowedDetents: 'fitToContents' as const,
   sheetGrabberVisible: true,
+  // Android's sheet is square without it; iOS picks its own.
+  sheetCornerRadius: Platform.OS === 'android' ? 24 : undefined,
   contentStyle: { backgroundColor: LIQUID_GLASS ? 'transparent' : colors.card },
 };
 
@@ -86,7 +89,11 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <AccountDrawer enabled={signedIn && !needsOnboarding}>
         <Stack
-          screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            animation: PUSH_ANIMATION,
+          }}>
           {/* New accounts pick their artists before anything else. */}
           <Stack.Protected guard={signedIn && needsOnboarding}>
             <Stack.Screen name="onboarding" />
@@ -99,10 +106,21 @@ export default function RootLayout() {
               name="player"
               options={{
                 presentation: 'transparentModal',
+                animation: MODAL_ANIMATION,
                 contentStyle: { backgroundColor: 'transparent' },
               }}
             />
-            <Stack.Screen name="queue" options={{ presentation: 'modal' }} />
+            {/* A native sheet on iOS; on Android the screen drags itself down, as the player. */}
+            <Stack.Screen
+              name="queue"
+              options={{
+                presentation: Platform.OS === 'android' ? 'transparentModal' : 'modal',
+                animation: MODAL_ANIMATION,
+                contentStyle: {
+                  backgroundColor: Platform.OS === 'android' ? 'transparent' : colors.background,
+                },
+              }}
+            />
             <Stack.Screen name="song-options" options={sheet} />
             <Stack.Screen name="menu" options={sheet} />
             {/* A list: fixed heights instead of fitting the content. */}
@@ -110,17 +128,18 @@ export default function RootLayout() {
               name="add-to-playlist"
               options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }}
             />
-            <Stack.Screen name="playlist-form" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="playlist-add-songs" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="playlist-form" options={{ presentation: 'modal', animation: MODAL_ANIMATION }} />
+            <Stack.Screen name="playlist-add-songs" options={{ presentation: 'modal', animation: MODAL_ANIMATION }} />
             <Stack.Screen
               name="lyrics"
               options={{
                 presentation: 'transparentModal',
+                animation: MODAL_ANIMATION,
                 contentStyle: { backgroundColor: 'transparent' },
               }}
             />
             <Stack.Screen name="track/[id]" />
-            <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="edit-profile" options={{ presentation: 'modal', animation: MODAL_ANIMATION }} />
             <Stack.Screen name="share" options={sheet} />
             {/* Over the tabs: the web also hides its bottom bar in a conversation. */}
             <Stack.Screen name="conversation/[userId]" />

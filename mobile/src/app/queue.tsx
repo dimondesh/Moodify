@@ -1,17 +1,20 @@
 import { useMemo, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { applyQueueDragReorder, getQueueSections } from '@moodify/shared/lib/queueDisplay';
 import type { Song } from '@moodify/shared/types';
+import { useModalTopInset } from '@/components/FormScrollView';
 import { IconButton } from '@/components/IconButton';
 import { Cover } from '@/components/Cover';
 import { Glass, glassStyles } from '@/components/Glass';
 import { Icon, icons, type IconName } from '@/components/Icon';
 import { DraggableList, useDragAutoscroll } from '@/components/player/DraggableList';
 import { useHeldValue } from '@/hooks/useHeldValue';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState } from '@/player/hooks';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -120,6 +123,11 @@ export default function QueueScreen() {
   const isShuffle = shuffleMode !== 'off';
   const { scrollRef, onContentSizeChange, ...autoscroll } = useDragAutoscroll();
   const controls = usePlayerControlsState();
+  // Plain padding, not SafeAreaView: its insets would shift while dragging.
+  const top = useModalTopInset();
+  const { bottom } = useSafeAreaInsets();
+  // Off on iOS: there the sheet itself is dragged.
+  const swipe = useSwipeDownToClose(undefined, Platform.OS === 'android');
   const accent = useHeldValue(currentSong?.coverAccentHex ?? undefined);
 
   const sections = useMemo(
@@ -207,7 +215,8 @@ export default function QueueScreen() {
   const song = sections.current;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <Animated.View
+      style={[styles.safe, { paddingTop: top, paddingBottom: bottom }, swipe.style]}>
       {/* The cover's colour fading into the background, as on the entity pages. */}
       {accent ? (
         <View
@@ -215,6 +224,7 @@ export default function QueueScreen() {
           style={[styles.glow, { experimental_backgroundImage: fadeGradient(accent) }]}
         />
       ) : null}
+      <GestureDetector gesture={swipe.gesture}>
       <View style={styles.header}>
         {song ? (
           <View style={styles.nowPlaying} testID={`queue-row-${song._id}`} accessible>
@@ -241,6 +251,7 @@ export default function QueueScreen() {
           onPress={() => router.back()}
         />
       </View>
+      </GestureDetector>
 
       {!song ? (
         <Text style={styles.empty}>{t('player.queue.empty')}</Text>
@@ -299,7 +310,7 @@ export default function QueueScreen() {
           ) : null}
         </Animated.ScrollView>
       )}
-    </SafeAreaView>
+    </Animated.View>
   );
 }
 

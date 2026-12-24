@@ -3,7 +3,7 @@ import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { icons } from '@/components/Icon';
-import { SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
+import { Sheet, SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
 import { openAlbum, openArtist, shareEntity } from '@/lib/navigation';
 import { removeSongFromPlaylist } from '@/lib/playlists';
 import { giveTrackFeedback } from '@/lib/trackFeedback';
@@ -62,7 +62,7 @@ export default function SongOptionsSheet() {
   };
 
   return (
-    <View style={sheetStyles.sheet}>
+    <Sheet>
       <SheetHeader images={song.images} title={song.title} subtitle={artistNames(song)} />
       <View style={sheetStyles.body}>
       {pickArtist ? (
@@ -155,6 +155,6 @@ export default function SongOptionsSheet() {
         </>
       )}
       </View>
-    </View>
+    </Sheet>
   );
 }

@@ -1,6 +1,7 @@
-import { BottomTabBar, Tabs } from 'expo-router/js-tabs';
+import { BottomTabBar, Tabs, type BottomTabBarButtonProps } from 'expo-router/js-tabs';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
+import { Platform, Pressable } from 'react-native';
 import { LIQUID_GLASS } from '@/components/Glass';
 import { Icon, icons } from '@/components/Icon';
 import { AccessoryPlayer, MiniPlayer } from '@/components/player/MiniPlayer';
@@ -48,6 +49,22 @@ function GlassTabs() {
   );
 }
 
+/** Android's default button spreads a grey ripple for almost a second on every tap. */
+function PlainTabButton(props: BottomTabBarButtonProps) {
+  return (
+    <Pressable
+      role={props.role}
+      aria-label={props['aria-label']}
+      aria-selected={props['aria-selected']}
+      testID={props.testID}
+      onPress={props.onPress}
+      onLongPress={props.onLongPress}
+      style={props.style}>
+      {props.children}
+    </Pressable>
+  );
+}
+
 /** JS tabs (not native) so the mini player can sit above the tab bar. */
 function FlatTabs() {
   const { t } = useTranslation();
@@ -65,6 +82,7 @@ function FlatTabs() {
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: { backgroundColor: colors.background, borderTopColor: colors.border },
         sceneStyle: { backgroundColor: colors.background },
+        tabBarButton: Platform.OS === 'android' ? (props) => <PlainTabButton {...props} /> : undefined,
       }}>
       <Tabs.Screen
         name="(home)"

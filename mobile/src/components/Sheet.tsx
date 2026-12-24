@@ -1,8 +1,33 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ImageVariant } from '@moodify/shared/types';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Cover } from './Cover';
 import { Icon, type IconName } from './Icon';
+
+const ANDROID = Platform.OS === 'android';
+
+/** What iOS sheets have built in: the grabber, and room for the system bar below. */
+export function SheetGrabber() {
+  return ANDROID ? <View pointerEvents="none" style={styles.grabber} /> : null;
+}
+
+export function useSheetBottomInset() {
+  const { bottom } = useSafeAreaInsets();
+  return ANDROID ? bottom : 0;
+}
+
+/** A sheet that fits its content. */
+export function Sheet({ children }: { children: ReactNode }) {
+  const bottom = useSheetBottomInset();
+  return (
+    <View style={[styles.sheet, { paddingBottom: spacing.sm + bottom }]}>
+      <SheetGrabber />
+      {children}
+    </View>
+  );
+}
 
 /**
  * The parts of every bottom sheet. `collapsable={false}` matters: with a
@@ -75,12 +100,21 @@ export function SheetItem({
 }
 
 export const sheetStyles = StyleSheet.create({
-  // No flex: a sheet with `fitToContents` sizes itself to this.
-  sheet: { paddingTop: spacing.xl, paddingBottom: spacing.sm },
   body: { paddingHorizontal: spacing.lg },
 });
 
 const styles = StyleSheet.create({
+  // No flex: a sheet with `fitToContents` sizes itself to this.
+  sheet: { paddingTop: spacing.xl },
+  grabber: {
+    position: 'absolute',
+    top: 8,
+    alignSelf: 'center',
+    width: 36,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+  },
   header: { paddingHorizontal: spacing.lg },
   entity: {
     flexDirection: 'row',

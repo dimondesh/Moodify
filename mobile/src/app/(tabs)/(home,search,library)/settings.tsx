@@ -17,6 +17,7 @@ import { IconButton } from '@/components/IconButton';
 import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
 import { Slider } from '@/components/Slider';
 import { StackHeader } from '@/components/StackHeader';
+import { FormScrollView } from '@/components/FormScrollView';
 import { TextField } from '@/components/TextField';
 import { LIQUID_GLASS, LIQUID_GLASS_SUPPORTED, setLiquidGlass } from '@/lib/appearance';
 import { deleteAccount, setAnonymous, setLanguage, setShowRecentArtists } from '@/lib/account';
@@ -453,12 +454,10 @@ export default function SettingsScreen() {
   return (
     <View style={styles.screen}>
       <StackHeader title={t('settings.title')} />
-      <ScrollView
+      <FormScrollView
         ref={scrollRef}
         testID="settings"
-        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets>
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}>
         <Section>
           <SelectRow
             testID="settings-language"
@@ -583,7 +582,7 @@ export default function SettingsScreen() {
             <Text style={styles.description}>AutoMix pair (dev)</Text>
           </Pressable>
         ) : null}
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

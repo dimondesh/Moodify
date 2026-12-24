@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { Icon, icons } from '@/components/Icon';
-import { SheetHeader, sheetStyles } from '@/components/Sheet';
+import { Sheet, SheetHeader } from '@/components/Sheet';
 import { LoadingState, MessageState } from '@/components/States';
 import { useSharedEntity } from '@/hooks/useSharedEntity';
 import { shareLink, type ShareType } from '@/lib/navigation';
@@ -41,7 +41,7 @@ export default function ShareSheet() {
   };
 
   return (
-    <View style={sheetStyles.sheet}>
+    <Sheet>
       <SheetHeader images={entity?.images} title={title || ' '} subtitle={subtitle || ' '} />
 
       {/* Not flattened: a ScrollView right under the sheet's root is taken by
@@ -99,7 +99,7 @@ export default function ShareSheet() {
           />
         )}
       </View>
-    </View>
+    </Sheet>
   );
 }
 

@@ -13,7 +13,7 @@ import type { Song } from '@moodify/shared/types';
 import { useTranslate } from '@/hooks/useTranslate';
 import { icons, Icon } from '@/components/Icon';
 import { MediaRow } from '@/components/MediaRow';
-import { SheetHeader, SheetItem } from '@/components/Sheet';
+import { SheetGrabber, SheetHeader, SheetItem, useSheetBottomInset } from '@/components/Sheet';
 import { LoadingState } from '@/components/States';
 import { useOwnedPlaylists } from '@/hooks/queries';
 import { LIKED_PLAYLIST_IMAGES } from '@/lib/cdn';
@@ -49,6 +49,7 @@ function Check({ checked, onPress }: { checked: boolean; onPress: () => void }) 
 
 function AddToPlaylist({ song }: { song: Song }) {
   const { t, i18n } = useTranslation();
+  const bottom = useSheetBottomInset();
   const translate = useTranslate();
   const owned = useOwnedPlaylists();
   const like = useSongLike(song._id);
@@ -88,12 +89,13 @@ function AddToPlaylist({ song }: { song: Song }) {
   return (
     <>
       <View collapsable={false} style={styles.top}>
+        <SheetGrabber />
         <SheetHeader images={song.images} title={song.title} subtitle={artistNames(song)} />
       </View>
       <FlatList
         data={playlists}
         keyExtractor={(p) => p._id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + bottom }]}
         ListHeaderComponent={
           <>
             <SheetItem

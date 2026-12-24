@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getHubDisplayName, getPlaylistDisplayTitle, playlistOwnerLabel } from '@moodify/shared/lib/entityDisplay';
 import { getArtistNames } from '@moodify/shared/lib/format';
 import type { Hub, ImageVariant, RecentSearchItem, Song } from '@moodify/shared/types';
+import { useBackButton } from '@/hooks/useBackButton';
 import { useTranslate } from '@/hooks/useTranslate';
 import { Cover } from '@/components/Cover';
 import { HeroCard, HeroLine } from '@/components/HeroCard';
@@ -544,6 +545,15 @@ export default function SearchScreen() {
     TextInput.State.currentlyFocusedInput()?.blur();
   };
 
+  const cancel = () => {
+    setInput('');
+    setQuery('');
+    setSubmitted('');
+    setFocused(false);
+    TextInput.State.currentlyFocusedInput()?.blur();
+  };
+  useBackButton(focused, cancel);
+
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim()), DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -598,13 +608,7 @@ export default function SearchScreen() {
           <Pressable
             accessibilityRole="button"
             hitSlop={10}
-            onPress={() => {
-              setInput('');
-              setQuery('');
-              setSubmitted('');
-              setFocused(false);
-              TextInput.State.currentlyFocusedInput()?.blur();
-            }}>
+            onPress={cancel}>
             <Text style={styles.cancel}>{t('mobile.cancel')}</Text>
           </Pressable>
         ) : null}
