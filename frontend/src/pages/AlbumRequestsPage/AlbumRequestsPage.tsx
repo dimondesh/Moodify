@@ -19,6 +19,7 @@ import {
   type AlbumRequest,
 } from "@moodify/shared/api/albumRequests";
 import { CoverImage } from "@/components/CoverImage";
+import { UnauthorizedPage } from "@/components/UnauthorizedPage";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -463,25 +464,18 @@ const AlbumRequestsPage = () => {
       <h1 className="text-2xl font-bold text-white sm:text-3xl">
         {t("albumRequests.title")}
       </h1>
-      {user ? (
-        <>
-          {open && (
-            <p className="mb-6 mt-2 text-zinc-400">{t("albumRequests.hint")}</p>
-          )}
-          <div className={cn(!open && "mt-2 flex justify-center")}>
-            {renderForm()}
-          </div>
-        </>
-      ) : (
-        <Link
-          to="/login"
-          className="mt-3 inline-block text-violet-400 hover:underline"
-        >
-          {t("albumRequests.loginPrompt")}
-        </Link>
+      {open && (
+        <p className="mb-6 mt-2 text-zinc-400">{t("albumRequests.hint")}</p>
       )}
+      <div className={cn(!open && "mt-2 flex justify-center")}>
+        {renderForm()}
+      </div>
     </div>
   );
+
+  if (!user) {
+    return <UnauthorizedPage description={t("albumRequests.loginPrompt")} />;
+  }
 
   const viewLabel = t(
     `albumRequests.${viewMode === "grid" ? "listView" : "gridView"}`,
@@ -493,7 +487,7 @@ const AlbumRequestsPage = () => {
         <title>{t("albumRequests.title")}</title>
       </Helmet>
       <div className="@container min-h-screen px-4 py-6 pb-40 sm:px-6 lg:pb-6">
-        {!user || requests?.length === 0 ? (
+        {requests?.length === 0 ? (
           renderEmpty()
         ) : (
           <>

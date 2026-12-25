@@ -543,6 +543,10 @@
       "noData": "Mix data not available.",
       "noMixes": "No mixes available in this category."
     },
+    "unauthorized": {
+      "title": "Sign in required",
+      "description": "Log in to see this page."
+    },
     "notFound": {
       "title": "Page not found",
       "description": "Looks like this track got lost in the shuffle. Let's get you back to the music.",
