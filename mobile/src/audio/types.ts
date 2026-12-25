@@ -163,6 +163,11 @@ export interface AudioEngine {
    * doesn't run.
    */
   setRate(rate: number): void;
+  /**
+   * Output silence while nothing plays: another device plays and iOS should
+   * show it in Control Center and let the app run in the background.
+   */
+  setKeepAlive(on: boolean): void;
   /** Seconds of the context clock (AutoMix timers). */
   readonly clock: number;
   /** 0..1, after the decks (master gain). */

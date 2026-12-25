@@ -65,9 +65,13 @@ import { hideNowPlaying, showNowPlaying, setUpRemoteControls } from './nowPlayin
 import { crossfadeStart, planTrackTransition, STEM_FADE_SEC } from './transitions';
 import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
 import { usePlaybackStatus } from './usePlaybackStatus';
+import { useConnectStore } from './useConnectStore';
 import { usePlayerStore } from './usePlayerStore';
+import { setBackgroundTimers } from '../../modules/background-timers';
 
 const POSITION_SYNC_MS = 500;
+/** Android: JS timers go on this long after a pause (or a change while paused). */
+const TIMERS_LINGER_MS = 10_000;
 /**
  * Prepare the next song this long after the current one starts: its data (an
  * API request) and its file opened on the standby deck, so a skip doesn't wait
@@ -144,7 +148,14 @@ export function startPlayerController(): () => void {
   if (started) return () => {};
   started = true;
   const engine = getAudioEngine();
-  const get = usePlayerStore.getState;
+  /**
+   * The player as this device's audio sees it: empty while another device
+   * plays (./connect), when the store only shows that device.
+   */
+  const get = (): PlayerStore => {
+    const s = usePlayerStore.getState();
+    return useConnectStore.getState().remote ? { ...s, currentSong: null, isPlaying: false } : s;
+  };
 
   /** What the engine has (or is about to have) open. */
   let loaded: { songId: string | null; url: string | null } = { songId: null, url: null };
@@ -231,7 +242,49 @@ export function startPlayerController(): () => void {
     return (mix.plan.exitAt - engine.snapshot().position) / r < lock;
   };
 
+  /** Position last given to the system while another device plays. */
+  let remoteShown = { position: 0, at: 0, speed: 0 };
+
+  /** Another device plays: the system shows it and its buttons control it. */
+  const showRemoteNowPlaying = () => {
+    const s = usePlayerStore.getState();
+    if (!s.currentSong) {
+      hideNowPlaying();
+      return;
+    }
+    remoteShown = {
+      position: s.currentTime,
+      at: Date.now(),
+      speed: s.isPlaying ? rate() : 0,
+    };
+    showNowPlaying({
+      song: s.currentSong,
+      instrumental: s.instrumentalMode && Boolean(s.currentSong.instrumentalAudioUrl),
+      isPlaying: s.isPlaying,
+      position: s.currentTime,
+      duration: s.duration,
+      rate: rate(),
+      instrumentalLabel: i18n.t('player.instrumental'),
+    });
+  };
+
+  let keepAlive = false;
+  /** iOS only: Android shows the notification of a silent app as well. */
+  const syncKeepAlive = () => {
+    const on =
+      Platform.OS === 'ios' &&
+      useConnectStore.getState().remote &&
+      usePlayerStore.getState().isPlaying;
+    if (on === keepAlive) return;
+    keepAlive = on;
+    engine.setKeepAlive(on);
+  };
+
   const refreshNowPlaying = () => {
+    if (useConnectStore.getState().remote) {
+      showRemoteNowPlaying();
+      return;
+    }
     const s = get();
     if (!s.currentSong) {
       hideNowPlaying();
@@ -503,8 +556,7 @@ export function startPlayerController(): () => void {
       loaded = { songId, url: null };
       updateWaiting();
       // The lock screen follows the skip right away too.
-      if (songId) refreshNowPlaying();
-      else hideNowPlaying();
+      refreshNowPlaying();
       return;
     }
     if (!songChanged && loaded.url === url) return;
@@ -1078,7 +1130,64 @@ export function startPlayerController(): () => void {
     if (loaded.url) handleOpenFailure(loaded.url, loadGen);
   });
 
+  const observeInterruptions = () => {
+    // Every time: another app may have taken the focus for good since.
+    if (Platform.OS === 'android') AudioManager.observeAudioInterruptions(true);
+  };
+
+  // Playback moved to another device (silence here) or came back.
+  const unsubConnect = useConnectStore.subscribe((s, prev) => {
+    if (s.remote === prev.remote) return;
+    resumeAfterInterruption = false;
+    if (!s.remote && get().isPlaying) observeInterruptions();
+    reconcileSource();
+    // Goes on from the other device's position.
+    if (!s.remote) reconcileSeek();
+    updateWaiting();
+    // After the local track, if any, has started: no gap in the background.
+    syncKeepAlive();
+    // The stop above leaves the audio output open: close it, unless kept on.
+    if (s.remote && !keepAlive) engine.setKeepAlive(false);
+    refreshNowPlaying();
+  });
+
+  const onRemotePlayerChange = (s: PlayerStore, prev: PlayerStore) => {
+    if (s.isPlaying !== prev.isPlaying) syncKeepAlive();
+    const { position, at, speed } = remoteShown;
+    const expected = position + ((Date.now() - at) / 1000) * speed;
+    if (
+      s.currentSong !== prev.currentSong ||
+      s.isPlaying !== prev.isPlaying ||
+      s.instrumentalMode !== prev.instrumentalMode ||
+      s.duration !== prev.duration ||
+      Math.abs(s.currentTime - expected) > 1.5
+    ) {
+      showRemoteNowPlaying();
+    }
+  };
+
+  // Android stops JS timers in the background: opening a track, the preload, the
+  // blends and the state for the other devices all need them.
+  let timersOff: ReturnType<typeof setTimeout> | null = null;
+  const keepTimers = () => {
+    if (Platform.OS !== 'android') return;
+    if (timersOff) clearTimeout(timersOff);
+    timersOff = null;
+    setBackgroundTimers(true);
+    if (usePlayerStore.getState().isPlaying) return;
+    timersOff = setTimeout(() => {
+      timersOff = null;
+      setBackgroundTimers(false);
+    }, TIMERS_LINGER_MS);
+  };
+
   const unsubPlayer = usePlayerStore.subscribe((s, prev) => {
+    // Any change but the position, which only moves while timers run.
+    if (s.currentTime === prev.currentTime || s.isPlaying !== prev.isPlaying) keepTimers();
+    if (useConnectStore.getState().remote) {
+      onRemotePlayerChange(s, prev);
+      return;
+    }
     const songChanged = s.currentSong?._id !== prev.currentSong?._id;
     if (
       songChanged ||
@@ -1089,8 +1198,7 @@ export function startPlayerController(): () => void {
       reconcileSource();
     }
     if (s.isPlaying !== prev.isPlaying) {
-      // Every time: another app may have taken the focus for good since.
-      if (s.isPlaying && Platform.OS === 'android') AudioManager.observeAudioInterruptions(true);
+      if (s.isPlaying) observeInterruptions();
       reconcilePlaying();
       updateWaiting();
     }
@@ -1184,6 +1292,7 @@ export function startPlayerController(): () => void {
       } else {
         if (e.shouldResume && resumeAfterInterruption) usePlayerStore.setState({ isPlaying: true });
         resumeAfterInterruption = false;
+        if (e.shouldResume && keepAlive) engine.setKeepAlive(true);
       }
     }),
     AudioManager.addSystemEventListener('routeChange', (e) => {
@@ -1198,10 +1307,12 @@ export function startPlayerController(): () => void {
   // --- Remote commands: lock screen, Control Center, headphones ---
   const remoteSubs = [
     PlaybackNotificationManager.addEventListener('playbackNotificationPlay', () => {
-      if (!get().isPlaying) get().togglePlay();
+      const s = usePlayerStore.getState();
+      if (!s.isPlaying) s.togglePlay();
     }),
     PlaybackNotificationManager.addEventListener('playbackNotificationPause', () => {
-      if (get().isPlaying) get().togglePlay();
+      const s = usePlayerStore.getState();
+      if (s.isPlaying) s.togglePlay();
     }),
     PlaybackNotificationManager.addEventListener('playbackNotificationNextTrack', () => {
       void get().playNext();
@@ -1227,6 +1338,8 @@ export function startPlayerController(): () => void {
     cancelRetry();
     cancelCrossfadeTimer();
     cancelAutomixTimer();
+    if (timersOff) clearTimeout(timersOff);
+    setBackgroundTimers(false);
     if (waitingTimer) clearTimeout(waitingTimer);
     if (preloadRetryTimer) clearTimeout(preloadRetryTimer);
     offEnded();
@@ -1234,6 +1347,7 @@ export function startPlayerController(): () => void {
     offPreloadFailed();
     offFollowFailed();
     unsubPlayer();
+    unsubConnect();
     unsubSettings();
     unsubAuth();
     systemSubs.forEach((sub) => sub?.remove());

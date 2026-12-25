@@ -10,6 +10,7 @@ import {
   NORMALIZATION_MODES,
   REVERB_ROOM_SIZES,
 } from '@moodify/shared/lib/audioEffects';
+import { selectRemoteDevice } from '@moodify/shared/player/connect';
 import { PLAYBACK_RATE_PRESETS, type PlaybackRatePreset } from '@moodify/shared/lib/playbackRate';
 import { Button } from '@/components/Button';
 import { Icon, icons } from '@/components/Icon';
@@ -30,6 +31,7 @@ import {
 } from '@/offline/useOfflineStore';
 import { CROSSFADE_MAX_SEC } from '@/player/transitions';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
+import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
@@ -150,10 +152,15 @@ function Crossfade() {
 
 const bandLabel = (freq: string) => (Number(freq) >= 1000 ? `${Number(freq) / 1000}k` : freq);
 
-/** Web: equalizer and reverb rows of the audio section (webAudioFxSupported is always true here). */
+/** False while Safari plays: it has no equalizer, reverb or normalization. */
+const useEffectsSupported = () =>
+  useConnectStore((s) => selectRemoteDevice(s)?.supportsEffects ?? true);
+
+/** Web: equalizer and reverb rows of the audio section. */
 function Effects() {
   const { t } = useTranslation();
   const s = useAudioSettingsStore();
+  if (!useEffectsSupported()) return null;
 
   return (
     <>
@@ -242,6 +249,7 @@ function Effects() {
 
 function NormalizationAndReset() {
   const { t } = useTranslation();
+  const effectsSupported = useEffectsSupported();
   const mode = useAudioSettingsStore((s) => s.normalizationMode);
   const wave = useAudioSettingsStore((s) => s.waveAnalyzerEnabled);
   const { setNormalizationMode, setWaveAnalyzerEnabled, resetAudioSettings } =
@@ -249,14 +257,16 @@ function NormalizationAndReset() {
 
   return (
     <>
-      <SelectRow
-        testID="settings-normalization"
-        label={t('settings.normalization')}
-        description={t('settings.normalizationDesc')}
-        value={mode}
-        options={NORMALIZATION_MODES.map((m) => ({ value: m, label: t(`settings.${m}`) }))}
-        onChange={setNormalizationMode}
-      />
+      {effectsSupported ? (
+        <SelectRow
+          testID="settings-normalization"
+          label={t('settings.normalization')}
+          description={t('settings.normalizationDesc')}
+          value={mode}
+          options={NORMALIZATION_MODES.map((m) => ({ value: m, label: t(`settings.${m}`) }))}
+          onChange={setNormalizationMode}
+        />
+      ) : null}
       <SwitchRow
         testID="settings-wave"
         label={t('settings.waveAnalyzer')}

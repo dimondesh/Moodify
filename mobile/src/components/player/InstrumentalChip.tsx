@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Glass, glassStyles } from '@/components/Glass';
 import { Icon, icons } from '@/components/Icon';
@@ -6,10 +6,10 @@ import { localPath } from '@/offline/db';
 import { useNetworkStore } from '@/offline/network';
 import { useOfflineStore } from '@/offline/useOfflineStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, radius } from '@/theme';
 
-/** Vocals on/off: a chip in the player, a round button (`round`) on the lyrics. */
-export function InstrumentalChip({ round }: { round?: boolean }) {
+/** Vocals on/off: a small round chip in the player, a `large` one on the lyrics. */
+export function InstrumentalChip({ large }: { large?: boolean }) {
   const { t } = useTranslation();
   const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
   const isLoading = usePlayerStore((s) => s.isInstrumentalLoading);
@@ -32,21 +32,17 @@ export function InstrumentalChip({ round }: { round?: boolean }) {
         accessibilityLabel={t(isLoading ? 'player.instrumentalGenerating' : 'player.instrumental')}
         accessibilityState={{ selected: active, busy: isLoading, disabled: blocked }}
         disabled={blocked}
+        hitSlop={4}
         onPress={() => void usePlayerStore.getState().toggleInstrumental()}
         style={({ pressed }) => [
           styles.chip,
-          round && styles.round,
+          large && styles.large,
           (pressed || blocked) && styles.dimmed,
         ]}>
         {isLoading ? (
           <ActivityIndicator size="small" color={colors.foreground} />
         ) : (
-          <Icon name={icons.instrumental} size={round ? 20 : 16} color={colors.foreground} />
-        )}
-        {round ? null : (
-          <Text style={styles.text}>
-            {t(isLoading ? 'mobile.generating' : 'player.instrumental')}
-          </Text>
+          <Icon name={icons.instrumental} size={large ? 20 : 16} color={colors.foreground} />
         )}
       </Pressable>
     </Glass>
@@ -55,16 +51,14 @@ export function InstrumentalChip({ round }: { round?: boolean }) {
 
 const styles = StyleSheet.create({
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    width: 36,
     height: 36,
-    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: radius.full,
   },
-  round: { width: 44, height: 44, paddingHorizontal: 0, justifyContent: 'center' },
+  large: { width: 44, height: 44 },
   flat: { backgroundColor: 'rgba(255,255,255,0.1)' },
   active: { backgroundColor: colors.primary },
   dimmed: { opacity: 0.5 },
-  text: { ...typography.label, fontSize: 13, color: colors.foreground },
 });

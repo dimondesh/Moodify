@@ -7,6 +7,7 @@ import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import LyricsPage from "@/pages/LyricsPage/LyricsPage";
+import { useConnectStore } from "@/stores/useConnectStore";
 import type { Song } from "@moodify/shared/types";
 
 interface DesktopFullScreenPlayerProps {
@@ -30,6 +31,7 @@ export function DesktopFullScreenPlayer({
 }: DesktopFullScreenPlayerProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const isRemote = useConnectStore((s) => s.remote);
   const openedAtPath = useRef(pathname);
 
   useEffect(() => {
@@ -58,7 +60,8 @@ export function DesktopFullScreenPlayer({
   return (
     <section
       aria-label={t("player.nowPlaying")}
-      className="fixed inset-x-0 top-0 bottom-20 isolate z-40 overflow-hidden animate-in fade-in slide-in-from-bottom-8 duration-300 ease-out"
+      // Above the playback bar, and the "listening on" line under it.
+      className={`fixed inset-x-0 top-0 ${isRemote ? "bottom-26" : "bottom-20"} isolate z-40 overflow-hidden animate-in fade-in slide-in-from-bottom-8 duration-300 ease-out`}
     >
       <CoverDominantBackdrop accentColor={accentColor} />
       <div className="relative z-10 grid h-full grid-cols-2 gap-10 px-10 xl:gap-16 xl:px-16">

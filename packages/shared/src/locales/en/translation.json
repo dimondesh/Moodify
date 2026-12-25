@@ -1,4 +1,15 @@
 {
+  "connect": {
+    "title": "Connect to a device",
+    "current": "Current device",
+    "thisDevice": "This device",
+    "others": "Select another device",
+    "listeningOn": "Listening on {{device}}",
+    "none": "Open Moodify on another device with the same account to control it from here",
+    "offline": "No connection: music plays on this device only",
+    "unreachable": "The device is not responding",
+    "volume": "Volume"
+  },
   "duration": {
     "hoursMinutes": "{{hours}} hr {{minutes}} min",
     "hoursOnly": "{{hours}} hr",
@@ -925,7 +936,6 @@
     "waitingForNetwork": "Download will start when you are online",
     "freeSpace": "{{size}} free on this device",
     "noDownloads": "Nothing downloaded yet",
-    "generating": "Generating…",
     "networkError": "Can't reach the server. Check your connection and try again.",
     "comingSoon": "Coming soon",
     "signedInAs": "Signed in as {{name}}",

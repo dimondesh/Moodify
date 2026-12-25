@@ -10,6 +10,7 @@ import { AccountButton } from './AccountButton';
 import { WaveAnalyzer } from './player/WaveAnalyzer';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
+import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 
 /** Tab screen shell: safe area, large title, content below. */
@@ -76,12 +77,14 @@ export function Screen({
 function TitleOrWave({ title }: { title: string }) {
   const hasSong = usePlayerStore((s) => !!s.currentSong);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  // Another device plays: there is no sound here to draw.
+  const remote = useConnectStore((s) => s.remote);
   const enabled = useAudioSettingsStore((s) => s.waveAnalyzerEnabled);
   const focused = useIsFocused();
   const moving = useStackTransition();
   const reducedMotion = useReducedMotion();
   const mounted = hasSong && enabled;
-  const showWave = mounted && isPlaying;
+  const showWave = mounted && isPlaying && !remote;
   // Not focused but still on screen while the stack slides it (push, swipe back).
   const active = showWave && (focused || moving);
   const overlay = OVERLAYS.has(usePathname().split('/')[1] ?? '');
@@ -137,6 +140,7 @@ const OVERLAYS = new Set([
   'player',
   'lyrics',
   'queue',
+  'devices',
   'song-options',
   'menu',
   'add-to-playlist',

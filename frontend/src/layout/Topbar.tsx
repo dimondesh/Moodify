@@ -48,6 +48,7 @@ import { getUserAvatarUrl } from "@/lib/cdn";
 import { useChatStore } from "@/stores/useChatStore";
 import { useAudioSettingsStore } from "@/lib/webAudio";
 import { webAudioFxSupported } from "@/lib/platform";
+import { useConnectStore } from "@/stores/useConnectStore";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 
 const Topbar = () => {
@@ -60,8 +61,11 @@ const Topbar = () => {
   const waveAnalyzerSetting = useAudioSettingsStore(
     (s) => s.waveAnalyzerEnabled,
   );
-  // Safari: the analyser node reads silence, so never show it there.
-  const waveAnalyzerEnabled = webAudioFxSupported && waveAnalyzerSetting;
+  const remote = useConnectStore((s) => s.remote);
+  // Safari: the analyser node reads silence, so never show it there. The same
+  // while another device plays.
+  const waveAnalyzerEnabled =
+    webAudioFxSupported && waveAnalyzerSetting && !remote;
   const { isPlaying } = usePlayerStore();
 
   const {

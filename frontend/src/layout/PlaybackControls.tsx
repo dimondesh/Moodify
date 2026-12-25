@@ -50,6 +50,7 @@ import {
   List,
   AudioLines,
   Loader2,
+  MonitorSpeaker,
 } from "lucide-react";
 import { Slider } from "../components/ui/slider";
 import {
@@ -59,6 +60,12 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { useChatStore } from "../stores/useChatStore";
+import { selectRemoteDevice } from "@moodify/shared/player/connect";
+import { useConnectStore } from "../stores/useConnectStore";
+import {
+  ConnectDevicesButton,
+  RemoteDeviceBar,
+} from "@/components/ConnectDevices";
 
 import { getArtistNames } from "@/lib/utils";
 import { useUIStore } from "@/stores/useUIStore";
@@ -464,7 +471,13 @@ const PlaybackControls = () => {
   const setIsMobileLyricsFullScreen = usePlayerStore(
     (s) => s.setIsMobileLyricsFullScreen,
   );
-  const masterVolume = usePlayerStore((s) => s.masterVolume);
+  const remoteDevice = useConnectStore(selectRemoteDevice);
+  const localVolume = usePlayerStore((s) => s.masterVolume);
+  const remoteVolume = useConnectStore((s) => s.volume);
+  const masterVolume = remoteDevice ? remoteVolume : localVolume;
+  const isVolumeFixed = remoteDevice !== null && !remoteDevice.supportsVolume;
+  /** The playing device's: this one may be Safari, or the other one. */
+  const reverbSupported = remoteDevice?.supportsEffects ?? webAudioFxSupported;
   const setMasterVolume = usePlayerStore((s) => s.setMasterVolume);
   const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
   const isInstrumentalLoading = usePlayerStore((s) => s.isInstrumentalLoading);
@@ -650,13 +663,16 @@ const PlaybackControls = () => {
 
   // Again after a reconnect: the server forgets a disconnected socket's song.
   const isSocketConnected = useChatStore((state) => state.isConnected);
+  const isRemote = remoteDevice !== null;
   useEffect(() => {
     const socket = useChatStore.getState().socket;
     if (socket) {
-      const songIdToSend = currentSong && isPlaying ? currentSong._id : null;
+      // The device that plays reports it.
+      const songIdToSend =
+        currentSong && isPlaying && !isRemote ? currentSong._id : null;
       socket.emit("update_activity", { songId: songIdToSend });
     }
-  }, [isPlaying, currentSong, isSocketConnected]);
+  }, [isPlaying, currentSong, isSocketConnected, isRemote]);
 
   const toggleMute = () => {
     if (masterVolume > 0) {
@@ -735,6 +751,12 @@ const PlaybackControls = () => {
                     <div className="truncate text-sm font-medium text-white">
                       {currentSong.title}
                     </div>
+                    {remoteDevice ? (
+                      <div className="flex min-w-0 items-center gap-1 text-xs text-[#a78bfa]">
+                        <MonitorSpeaker className="size-3.5 shrink-0" />
+                        <span className="truncate">{remoteDevice.name}</span>
+                      </div>
+                    ) : (
                     <div className="flex min-w-0 items-center gap-1 truncate text-xs text-zinc-400">
                       {showSparkles && (
                         <Sparkles
@@ -753,6 +775,7 @@ const PlaybackControls = () => {
                           : "Unknown Artist"}
                       </span>
                     </div>
+                    )}
                   </div>
                 </div>
 
@@ -977,7 +1000,7 @@ const PlaybackControls = () => {
 
                       <div className="flex items-center justify-between w-full pb-4 px-2">
                         <div className="flex items-center justify-start gap-2">
-                          {webAudioFxSupported && (
+                          {reverbSupported && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
@@ -1053,6 +1076,11 @@ const PlaybackControls = () => {
                         </div>
 
                         <div className="flex items-center gap-2 justify-end">
+                          <ConnectDevicesButton
+                            className="h-8 w-8"
+                            iconClassName="size-5"
+                            withVolume
+                          />
                           <ShareDialog
                             entityType="song"
                             entityId={currentSong._id}
@@ -1310,7 +1338,7 @@ const PlaybackControls = () => {
                 )}
               </Button>
 
-              {webAudioFxSupported && (
+              {reverbSupported && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -1353,6 +1381,11 @@ const PlaybackControls = () => {
               )}
 
               <div className="flex items-center gap-3">
+                <ConnectDevicesButton
+                  className="h-5 w-5"
+                  iconClassName="size-4.5"
+                  withVolume={isIosDevice}
+                />
                 {!isIosDevice && (
                   <>
                     <Button
@@ -1360,11 +1393,13 @@ const PlaybackControls = () => {
                       variant="ghost"
                       className="hover:text-white hover:bg-transparent! text-gray-400 h-4 w-4"
                       onClick={toggleMute}
+                      disabled={isVolumeFixed}
                     >
                       {renderVolumeIcon()}
                     </Button>
                     <Slider
                       value={[masterVolume]}
+                      disabled={isVolumeFixed}
                       max={100}
                       step={1}
                       className="w-28 hover:cursor-grab active:cursor-grabbing"
@@ -1413,6 +1448,7 @@ const PlaybackControls = () => {
             </div>
           </div>
         </footer>
+        <RemoteDeviceBar />
         </>
       )}
 

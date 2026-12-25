@@ -440,9 +440,17 @@ export class RNAudioEngine implements AudioEngine {
     // the app in the background before a slow track opens.
     const playing = this.decks.some((d) => d.state === 'playing' || d.starting);
     this.effects.setRunning(playing);
-    if (this.ctx.state === 'running' && !playing) {
+    if (this.ctx.state === 'running' && !playing && !this.keepAlive) {
       void this.ctx.suspend().catch(() => {});
     }
+  }
+
+  private keepAlive = false;
+
+  setKeepAlive(on: boolean) {
+    this.keepAlive = on;
+    if (on) void this.ctx.resume().catch(() => {});
+    else this.updateRunning();
   }
 
   private onDeckChange(index: number) {

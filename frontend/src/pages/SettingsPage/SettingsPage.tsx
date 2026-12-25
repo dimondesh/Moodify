@@ -13,6 +13,8 @@ import {
   useAudioSettingsStore,
 } from "../../lib/webAudio";
 import { webAudioFxSupported } from "@/lib/platform";
+import { selectRemoteDevice } from "@moodify/shared/player/connect";
+import { useConnectStore } from "@/stores/useConnectStore";
 import { RefreshCw, ChevronRight } from "lucide-react";
 import { Label } from "../../components/ui/label";
 import { Slider } from "../../components/ui/slider";
@@ -76,6 +78,10 @@ const SettingsPage: React.FC = () => {
     setPlaybackRate,
     setIsReduceMotionEnabled,
   } = useAudioSettingsStore();
+  /** Equalizer, reverb, normalization: the playing device's, which may be another one. */
+  const effectsSupported = useConnectStore(
+    (s) => selectRemoteDevice(s)?.supportsEffects ?? webAudioFxSupported,
+  );
 
   const smartShuffleRepeatMode = usePlayerStore(
     (s) => s.smartShuffleRepeatMode,
@@ -454,7 +460,7 @@ const SettingsPage: React.FC = () => {
           </AlertDialog>
 
           <SettingsSection title={t("settings.audioTitle")}>
-            {webAudioFxSupported && (
+            {effectsSupported && (
               <>
                 <div>
                   <SettingsRow label={t("settings.equalizer")}>
@@ -618,59 +624,61 @@ const SettingsPage: React.FC = () => {
               )}
             </div>
 
+            {effectsSupported && (
+              <SettingsRow
+                label={t("settings.normalization")}
+                description={t("settings.normalizationDesc")}
+              >
+                <Select
+                  value={normalizationMode}
+                  onValueChange={(value: NormalizationMode) =>
+                    setNormalizationMode(value)
+                  }
+                >
+                  <SelectTrigger className={compactSelectTriggerClass}>
+                    <SelectValue placeholder={t("settings.selectMode")} />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a] text-white">
+                    <SelectItem value="off">{t("settings.off")}</SelectItem>
+                    <SelectItem value="loud">{t("settings.loud")}</SelectItem>
+                    <SelectItem value="normal">
+                      {t("settings.normal")}
+                    </SelectItem>
+                    <SelectItem value="quiet">
+                      {t("settings.quiet")}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
+            )}
+
             {webAudioFxSupported && (
-              <>
-                <SettingsRow
-                  label={t("settings.normalization")}
-                  description={t("settings.normalizationDesc")}
-                >
-                  <Select
-                    value={normalizationMode}
-                    onValueChange={(value: NormalizationMode) =>
-                      setNormalizationMode(value)
-                    }
-                  >
-                    <SelectTrigger className={compactSelectTriggerClass}>
-                      <SelectValue placeholder={t("settings.selectMode")} />
-                    </SelectTrigger>
-                    <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a] text-white">
-                      <SelectItem value="off">{t("settings.off")}</SelectItem>
-                      <SelectItem value="loud">{t("settings.loud")}</SelectItem>
-                      <SelectItem value="normal">
-                        {t("settings.normal")}
-                      </SelectItem>
-                      <SelectItem value="quiet">
-                        {t("settings.quiet")}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </SettingsRow>
+              <SettingsRow
+                label={t("settings.waveAnalyzer")}
+                description={t("settings.waveAnalyzerDesc")}
+              >
+                <Switch
+                  id="wave-analyzer-toggle"
+                  checked={waveAnalyzerEnabled}
+                  onCheckedChange={setWaveAnalyzerEnabled}
+                  className="data-[state=checked]:bg-violet-600"
+                />
+              </SettingsRow>
+            )}
 
-                <SettingsRow
-                  label={t("settings.waveAnalyzer")}
-                  description={t("settings.waveAnalyzerDesc")}
+            {effectsSupported && (
+              <div className="py-4">
+                <Button
+                  onClick={resetAudioSettings}
+                  variant="outline"
+                  className="w-full bg-red-600/10 hover:bg-red-600/20 text-red-500 border-red-900/50 hover:border-red-800"
                 >
-                  <Switch
-                    id="wave-analyzer-toggle"
-                    checked={waveAnalyzerEnabled}
-                    onCheckedChange={setWaveAnalyzerEnabled}
-                    className="data-[state=checked]:bg-violet-600"
-                  />
-                </SettingsRow>
-
-                <div className="py-4">
-                  <Button
-                    onClick={resetAudioSettings}
-                    variant="outline"
-                    className="w-full bg-red-600/10 hover:bg-red-600/20 text-red-500 border-red-900/50 hover:border-red-800"
-                  >
-                    {t("settings.resetAudio")}
-                  </Button>
-                  <p className="text-gray-400 text-sm mt-2 text-center">
-                    {t("settings.resetAudioDesc")}
-                  </p>
-                </div>
-              </>
+                  {t("settings.resetAudio")}
+                </Button>
+                <p className="text-gray-400 text-sm mt-2 text-center">
+                  {t("settings.resetAudioDesc")}
+                </p>
+              </div>
             )}
           </SettingsSection>
 

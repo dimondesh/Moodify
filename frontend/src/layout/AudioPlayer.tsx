@@ -1,6 +1,12 @@
 import { useEffect, useRef, useCallback } from "react";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import {
+  allowRemotePlayback,
+  stopBlockedPlayback,
+  takeResumePosition,
+  useConnectStore,
+} from "../stores/useConnectStore";
+import {
   webAudioService,
   useAudioSettingsStore,
   resolvePlaybackRate,
@@ -138,14 +144,20 @@ const AudioPlayer = () => {
   const appDrivenRef = useRef(false);
   /** True while a new src load is in flight — ignore spurious pause events. */
   const sourceLoadingRef = useRef(false);
+  /** A load that starts mid-track: until then the element's 0:00 is not news. */
+  const resumingRef = useRef(false);
 
-  const songId = usePlayerStore((s) => s.currentSong?._id ?? null);
+  /** Another device plays: the store shows its song, no sound from here. */
+  const remote = useConnectStore((s) => s.remote);
+  const storeSongId = usePlayerStore((s) => s.currentSong?._id ?? null);
+  const songId = remote ? null : storeSongId;
   const audioUrl = usePlayerStore((s) => s.currentSong?.audioUrl ?? null);
   const instrumentalAudioUrl = usePlayerStore(
     (s) => s.currentSong?.instrumentalAudioUrl ?? null,
   );
   const songDuration = usePlayerStore((s) => s.currentSong?.duration);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const storeIsPlaying = usePlayerStore((s) => s.isPlaying);
+  const isPlaying = storeIsPlaying && !remote;
   const instrumentalMode = usePlayerStore((s) => s.instrumentalMode);
   const masterVolume = usePlayerStore((s) => s.masterVolume);
   const seekVersion = usePlayerStore((s) => s.seekVersion);
@@ -233,6 +245,31 @@ const AudioPlayer = () => {
     return () => registerAudioBridge(null);
   }, []);
 
+  // Safari starts sound only on an element that was played from a click. Any
+  // click on the page does it, so Play from another device works afterwards.
+  useEffect(() => {
+    const events = ["click", "keydown"] as const;
+    const stop = () =>
+      events.forEach((type) => document.removeEventListener(type, unlock, true));
+    const done = () => {
+      stop();
+      allowRemotePlayback();
+    };
+    function unlock() {
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (!audio.paused) return done();
+      audio.play().then(done, (e: unknown) => {
+        // Not a real gesture (a modifier key): wait for the next one.
+        if (!(e instanceof DOMException && e.name === "NotAllowedError")) done();
+      });
+      // At once: nothing is heard, the permission stays.
+      audio.pause();
+    }
+    events.forEach((type) => document.addEventListener(type, unlock, true));
+    return stop;
+  }, []);
+
   // Web Audio graph (not on iOS/iPadOS or Safari — they stay on the plain <audio>)
   useEffect(() => {
     if (!webAudioFxSupported) return;
@@ -316,6 +353,8 @@ const AudioPlayer = () => {
     if (!songId || !m4aUrl) {
       loadGenRef.current += 1;
       sourceLoadingRef.current = false;
+      resumingRef.current = false;
+      m4aStopReasonRef.current = null;
       revokeBlobSource(blobSourceRef);
       audioEl.removeAttribute("src");
       audioEl.removeAttribute("data-moodify-url");
@@ -334,7 +373,13 @@ const AudioPlayer = () => {
     }
 
     const loadGen = ++loadGenRef.current;
-    const resumeAt = !songChanged && prevUrl ? audioEl.currentTime || 0 : 0;
+    // A track taken over from another device goes on from its position.
+    const resumeAt = songChanged
+      ? takeResumePosition(songId)
+      : prevUrl
+        ? audioEl.currentTime || 0
+        : 0;
+    resumingRef.current = songChanged && resumeAt > 0;
     m4aStopReasonRef.current = null;
 
     audioEl.dataset.moodifySongId = songId;
@@ -345,6 +390,7 @@ const AudioPlayer = () => {
       if (pendingReadyRef.current === afterReady) pendingReadyRef.current = null;
       if (loadGen !== loadGenRef.current) return;
       sourceLoadingRef.current = false;
+      resumingRef.current = false;
       // Re-apply after load: instrumental toggle swaps URL without songId change,
       // so the rate effect would not re-run and slowed/reverb feel "reset".
       applyPlaybackRate(audioEl);
@@ -357,9 +403,18 @@ const AudioPlayer = () => {
       }
       if (usePlayerStore.getState().isPlaying) {
         appDrivenRef.current = true;
-        void audioEl.play().finally(() => {
-          appDrivenRef.current = false;
-        });
+        void audioEl
+          .play()
+          .catch((e: unknown) => {
+            // Moved here from another device to a page nobody clicked yet:
+            // paused, or every device would show it playing in silence.
+            if (e instanceof DOMException && e.name === "NotAllowedError") {
+              stopBlockedPlayback();
+            }
+          })
+          .finally(() => {
+            appDrivenRef.current = false;
+          });
       }
     };
 
@@ -694,7 +749,8 @@ const AudioPlayer = () => {
             Boolean(audio.currentSrc) &&
             !audio.currentSrc.startsWith("blob:");
           if (m4aRetrying) return;
-          if (name === "NotAllowedError" || name === "NotSupportedError") {
+          if (name === "NotAllowedError") stopBlockedPlayback();
+          else if (name === "NotSupportedError") {
             usePlayerStore.setState({ isPlaying: false });
           }
         })
@@ -711,7 +767,7 @@ const AudioPlayer = () => {
   // --- Seek reconciler: only seekVersion (ignore timeupdate echoes) ---
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || useConnectStore.getState().remote) return;
     const target = usePlayerStore.getState().currentTime;
     if (!Number.isFinite(target)) return;
     if (Math.abs(audio.currentTime - target) < 0.25) return;
@@ -758,7 +814,9 @@ const AudioPlayer = () => {
     const UPDATE_INTERVAL = 500;
 
     const syncPlayingFromElement = (playing: boolean) => {
-      if (appDrivenRef.current) return;
+      if (appDrivenRef.current || useConnectStore.getState().remote) return;
+      // An event of the unlock above: the element has moved on since.
+      if (playing === audio.paused) return;
       if (usePlayerStore.getState().isPlaying === playing) return;
       usePlayerStore.setState({ isPlaying: playing });
     };
@@ -771,6 +829,7 @@ const AudioPlayer = () => {
       syncPlayingFromElement(false);
     };
     const onError = () => {
+      if (useConnectStore.getState().remote) return;
       console.error("Audio element error", audio.error);
       // m4a network drop: the retry effect reloads it (or stops on a real
       // format error), keep "playing" meanwhile.
@@ -788,6 +847,7 @@ const AudioPlayer = () => {
     };
 
     const handleTimeUpdate = () => {
+      if (resumingRef.current || useConnectStore.getState().remote) return;
       const now = Date.now();
       const playbackTime = audio.currentTime;
       const { currentSong: song, isPlaying: playing } =
@@ -833,7 +893,9 @@ const AudioPlayer = () => {
       }
     };
 
-    const handleEnded = () => handleTrackEnd(audio);
+    const handleEnded = () => {
+      if (!useConnectStore.getState().remote) handleTrackEnd(audio);
+    };
 
     audio.addEventListener("play", onPlay);
     audio.addEventListener("playing", onPlaying);

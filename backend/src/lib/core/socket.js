@@ -14,6 +14,10 @@ import {
   setSessionActivity,
   touchLastKnownAt,
 } from "../activity/activityPersistence.service.js";
+import {
+  initializeConnect,
+  registerConnectHandlers,
+} from "../connect/connect.socket.js";
 export let io;
 
 export const initializeSocket = (server) => {
@@ -25,7 +29,10 @@ export const initializeSocket = (server) => {
       credentials: true,
     },
     connectTimeout: 10000,
+    // A device's whole queue travels in one message (connect:claim).
+    maxHttpBufferSize: 5e6,
   });
+  initializeConnect(io);
 
   // One account can hold several sockets (phone and web, two tabs, a reconnect
   // before the old socket timed out). Each joins the room named by the user id:
@@ -101,6 +108,7 @@ export const initializeSocket = (server) => {
     // No await before the handlers below: events the client sends right after
     // connecting would be dropped.
     socket.join(userId);
+    registerConnectHandlers(socket);
     if (!socket.data.isAnonymous) {
       userSockets.set(userId, socket.id);
       if (!userActivities.has(userId)) userActivities.set(userId, "Idle");

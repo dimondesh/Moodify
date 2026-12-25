@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import type { ReactNode } from "react";
 import { useAuthStore } from "../stores/useAuthStore";
 import { useChatStore } from "../stores/useChatStore";
+import { useOfflineStore } from "../stores/useOfflineStore";
 import { useTranslation } from "react-i18next";
 import MoodifyLoader from "../components/ui/MoodifyLoader";
 
@@ -21,6 +22,7 @@ const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const initSocket = useChatStore((state) => state.initSocket);
   const disconnectSocket = useChatStore((state) => state.disconnectSocket);
   const isConnected = useChatStore((state) => state.isConnected);
+  const isOffline = useOfflineStore((state) => state.isOffline);
   const chatError = useChatStore((state) => state.error);
 
   const socketInitializedRef = useRef(false);
@@ -64,17 +66,16 @@ const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (!authReady) return;
 
     if (user && user.id && !socketInitializedRef.current && !isConnected) {
-      const timeoutId = setTimeout(() => {
-        void initSocket(user.id);
-        socketInitializedRef.current = true;
-      }, 2000);
-
-      return () => clearTimeout(timeoutId);
-    } else if (user === null && isConnected) {
+      // Started offline: runs again once the connection is back.
+      if (isOffline) return;
+      // At once: until then this device doesn't know that another one plays.
+      socketInitializedRef.current = true;
+      void initSocket(user.id);
+    } else if (user === null && socketInitializedRef.current) {
       disconnectSocket();
       socketInitializedRef.current = false;
     }
-  }, [user, initSocket, disconnectSocket, isConnected, authReady]);
+  }, [user, initSocket, disconnectSocket, isConnected, isOffline, authReady]);
 
   useEffect(() => {
     if (chatError) {

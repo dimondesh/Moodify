@@ -162,7 +162,7 @@ function Transport() {
       {/* Laid out as the player's row, so the buttons don't move between the two;
           instrumental takes shuffle's place, repeat keeps its own. */}
       <View style={styles.controls}>
-        <InstrumentalChip round />
+        <InstrumentalChip large />
         <TransportButton
           testID="lyrics-previous"
           icon={icons.previous}

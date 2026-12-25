@@ -12,6 +12,7 @@ import { rememberActivity, type UserActivity } from '@moodify/shared/lib/friends
 import type { Message, User } from '@moodify/shared/types';
 import { SOCKET_URL } from '@/lib/config';
 import i18n from '@/lib/i18n';
+import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
@@ -43,7 +44,8 @@ interface ChatStore {
   setTyping: (receiverId: string, typing: boolean) => void;
 }
 
-const socket = io(SOCKET_URL, {
+/** Also carries the playback session (player/connect.ts). */
+export const socket = io(SOCKET_URL, {
   autoConnect: false,
   path: '/socket.io/',
   transports: ['websocket'],
@@ -250,7 +252,9 @@ export function emitActivity(force = false) {
   if (!socket.connected) return;
   const { currentSong, isPlaying } = usePlayerStore.getState();
   const anonymous = useAuthStore.getState().user?.isAnonymous;
-  const songId = !anonymous && isPlaying && currentSong ? currentSong._id : null;
+  // The device that plays reports it.
+  const { remote } = useConnectStore.getState();
+  const songId = !anonymous && isPlaying && currentSong && !remote ? currentSong._id : null;
   if (!force && songId === sentSongId) return;
   sentSongId = songId;
   socket.emit('update_activity', { songId });
@@ -278,6 +282,7 @@ export function startChat(): () => void {
     connect();
   });
   const unsubPlayer = usePlayerStore.subscribe(() => emitActivity());
+  const unsubConnect = useConnectStore.subscribe(() => emitActivity());
   // iOS drops the socket of a suspended app.
   const appState = AppState.addEventListener('change', (state) => {
     if (state !== 'active') return;
@@ -290,6 +295,7 @@ export function startChat(): () => void {
   return () => {
     unsubAuth();
     unsubPlayer();
+    unsubConnect();
     appState.remove();
     socket.disconnect();
   };

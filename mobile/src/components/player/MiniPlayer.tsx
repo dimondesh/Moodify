@@ -3,10 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
+import { selectRemoteDevice } from '@moodify/shared/player/connect';
 import { Cover } from '@/components/Cover';
 import { Icon, icons } from '@/components/Icon';
 import { artistNames } from '@/player/format';
 import { usePlayerControlsState, useShowSparkles } from '@/player/hooks';
+import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { LikeButton } from './LikeButton';
@@ -29,6 +31,7 @@ const Progress = memo(function Progress() {
 function Tracks() {
   const song = usePlayerStore((s) => s.currentSong);
   const showSparkles = useShowSparkles();
+  const remoteName = useConnectStore((s) => selectRemoteDevice(s)?.name);
   const { isNextDisabled } = usePlayerControlsState();
   const [textWidth, setTextWidth] = useState(0);
   return (
@@ -44,11 +47,15 @@ function Tracks() {
               {item.title}
             </Text>
             <View style={styles.artistRow}>
-              {showSparkles && item._id === song?._id ? (
+              {remoteName ? (
+                <Icon name={icons.devices} color={colors.primary} size={12} />
+              ) : showSparkles && item._id === song?._id ? (
                 <Icon name={icons.sparkles} color={colors.primary} size={12} />
               ) : null}
-              <Text numberOfLines={1} style={styles.artist}>
-                {artistNames(item)}
+              <Text
+                numberOfLines={1}
+                style={[styles.artist, remoteName ? styles.remote : null]}>
+                {remoteName ?? artistNames(item)}
               </Text>
             </View>
           </View>
@@ -155,6 +162,7 @@ const styles = StyleSheet.create({
   title: { ...typography.label, color: colors.foreground },
   artistRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   artist: { ...typography.caption, color: colors.mutedForeground, flexShrink: 1 },
+  remote: { color: colors.primary },
   playButton: {
     width: 36,
     height: 36,

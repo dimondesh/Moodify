@@ -24,9 +24,11 @@ import { useHeldValue } from '@/hooks/useHeldValue';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
+import { selectRemoteDevice } from '@moodify/shared/player/connect';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
+import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -87,7 +89,9 @@ export default function PlayerScreen() {
   const { togglePlay, playNext, playPrevious, toggleShuffle } = usePlayerStore.getState();
   const controls = usePlayerControlsState();
   const showSparkles = useShowSparkles();
-  const reverbEnabled = useAudioSettingsStore((s) => s.reverbEnabled);
+  // Safari, when that is the device playing, has no reverb.
+  const reverbSupported = useConnectStore((s) => selectRemoteDevice(s)?.supportsEffects ?? true);
+  const reverbEnabled = useAudioSettingsStore((s) => s.reverbEnabled) && reverbSupported;
   // A boolean: dragging the mix must not re-render the whole player.
   const reverbActive = useAudioSettingsStore((s) => s.reverbMix > 0);
   // One panel at a time under the extras row.
@@ -152,14 +156,17 @@ export default function PlayerScreen() {
             label={t('player.close')}
             onPress={() => router.back()}
           />
-          <Text
-            testID="player-context"
-            numberOfLines={1}
-            style={styles.context}
-            accessibilityRole="link"
-            onPress={openHeader}>
-            {headerTitle.toUpperCase()}
-          </Text>
+          <View style={styles.headerText}>
+            <Text
+              testID="player-context"
+              numberOfLines={1}
+              style={styles.context}
+              accessibilityRole="link"
+              onPress={openHeader}>
+              {headerTitle.toUpperCase()}
+            </Text>
+            <RemoteDeviceName />
+          </View>
           <ControlButton
             glass
               testID="player-more"
@@ -298,6 +305,7 @@ export default function PlayerScreen() {
 </Glass>
             ) : null}
             <View style={styles.spacer} />
+            <DevicesButton />
             <ControlButton
               glass
               testID="player-queue"
@@ -326,6 +334,45 @@ export default function PlayerScreen() {
         </GestureDetector>
       </Animated.View>
     </GestureDetector>
+  );
+}
+
+const openDevices = () => router.push('/devices');
+
+/** Lit while another device plays; its name is in the header. */
+function DevicesButton() {
+  const { t } = useTranslation();
+  const remote = useConnectStore((s) => selectRemoteDevice(s) !== null);
+  return (
+    <ControlButton
+      glass
+      testID="player-devices"
+      icon={icons.devices}
+      active={remote}
+      label={t('connect.title')}
+      onPress={openDevices}
+    />
+  );
+}
+
+/** In the header, as the row of buttons has no width to spare for a name. */
+function RemoteDeviceName() {
+  const { t } = useTranslation();
+  const name = useConnectStore((s) => selectRemoteDevice(s)?.name);
+  if (!name) return null;
+  return (
+    <Pressable
+      testID="player-remote-device"
+      accessibilityRole="button"
+      accessibilityLabel={t('connect.listeningOn', { device: name })}
+      hitSlop={{ bottom: 8 }}
+      onPress={openDevices}
+      style={({ pressed }) => [styles.remoteDevice, pressed && styles.dimmed]}>
+      <Icon name={icons.devices} size={13} color={colors.primary} />
+      <Text numberOfLines={1} style={styles.remoteDeviceText}>
+        {name}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -415,9 +462,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
   },
+  headerText: { flex: 1, minWidth: 0, alignItems: 'center' },
+  remoteDevice: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  remoteDeviceText: {
+    ...typography.caption,
+    flexShrink: 1,
+    color: colors.primary,
+    fontWeight: '600',
+  },
   context: {
     ...typography.caption,
-    flex: 1,
     textAlign: 'center',
     color: colors.mutedForeground,
     fontWeight: '600',

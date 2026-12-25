@@ -63,8 +63,11 @@ const socket: Socket<DefaultEventsMap, DefaultEventsMap> = io(baseURL, {
   transports: ["websocket"],
   upgrade: false,
   withCredentials: true,
-  reconnectionAttempts: 5,
+  // Never gives up: without it this device drops out of the shared playback
+  // session (stores/useConnectStore.ts) until a page reload.
   reconnectionDelay: 1000,
+  reconnectionDelayMax: 15000,
+  auth: (cb) => cb({ token: useAuthStore.getState().accessToken }),
 });
 
 let listenersRegistered = false;
@@ -160,7 +163,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       return;
     }
 
-    if (get().isConnected || socket.connected) {
+    if (get().isConnected || socket.active) {
       console.log(
         "initSocket: Socket already connected or connecting. Aborting init.",
       );
@@ -177,9 +180,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }
 
     try {
-      socket.auth = { token };
-      console.log("initSocket: Access token set on socket.auth.");
-
       if (!listenersRegistered) {
         console.log("initSocket: Registering Socket.IO listeners...");
         socket.on("connect", () => {
@@ -192,6 +192,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         });
 
         socket.on("connect_error", (err: any) => {
+          // socket.io does not retry a handshake the server rejected.
+          if (!socket.active) {
+            setTimeout(() => {
+              if (useAuthStore.getState().accessToken) socket.connect();
+            }, 5000);
+          }
           console.error(
             "Socket.IO: 'connect_error' event - Connection error:",
             err.message,
@@ -375,7 +381,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 
   disconnectSocket: () => {
-    if (socket.connected) {
+    if (socket.active) {
       console.log("disconnectSocket: Disconnecting socket...");
       socket.disconnect();
       set({

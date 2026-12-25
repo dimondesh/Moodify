@@ -1,0 +1,163 @@
+import { useTranslation } from "react-i18next";
+import {
+  Laptop,
+  MonitorSpeaker,
+  Smartphone,
+  Tablet,
+  Volume2,
+} from "lucide-react";
+import {
+  otherDevices,
+  selectActiveDevice,
+  selectRemoteDevice,
+  type ConnectDevice,
+} from "@moodify/shared/player/connect";
+import { Button } from "@/components/ui/button";
+import Equalizer from "@/components/ui/equalizer";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Slider } from "@/components/ui/slider";
+import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { transferPlayback, useConnectStore } from "@/stores/useConnectStore";
+import { usePlayerStore } from "@/stores/usePlayerStore";
+
+const DEVICE_ICONS = { computer: Laptop, phone: Smartphone, tablet: Tablet };
+
+/** Playback bar button: which device plays, and moving playback to another one. */
+export function ConnectDevicesButton({
+  className,
+  iconClassName,
+  withVolume = false,
+}: {
+  className?: string;
+  iconClassName?: string;
+  /** Where the bar has no volume slider of its own. */
+  withVolume?: boolean;
+}) {
+  const { t } = useTranslation();
+  const devices = useConnectStore((s) => s.devices);
+  const deviceId = useConnectStore((s) => s.deviceId);
+  const active = useConnectStore(selectActiveDevice);
+  const remote = useConnectStore(selectRemoteDevice);
+  const volume = useConnectStore((s) => s.volume);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const setMasterVolume = usePlayerStore((s) => s.setMasterVolume);
+  const signedIn = useAuthStore((s) => Boolean(s.user));
+  if (!signedIn) return null;
+
+  // Nothing active: playback would start here.
+  const current = active ?? devices.find((d) => d.id === deviceId) ?? null;
+  const others = otherDevices(devices, current?.id, deviceId);
+  const label = (device: ConnectDevice) =>
+    device.id === deviceId ? t("connect.thisDevice") : device.name;
+  const CurrentIcon = DEVICE_ICONS[current?.type ?? "computer"];
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn(
+            "hover:text-white hover:bg-transparent!",
+            remote ? "text-[#8b5cf6]" : "text-gray-400",
+            className,
+          )}
+          title={t("connect.title")}
+          aria-label={t("connect.title")}
+        >
+          <MonitorSpeaker className={iconClassName} />
+        </Button>
+      </PopoverTrigger>
+      {/* The mobile player is a modal drawer: it turns pointer events off for
+          everything outside it, and would follow a drag of the slider. */}
+      <PopoverContent
+        side="top"
+        align="end"
+        collisionPadding={8}
+        data-vaul-no-drag
+        className="pointer-events-auto z-[80] w-80 border-white/10 p-2"
+      >
+        {current ? (
+          <div className="flex items-center gap-3 p-2">
+            <div className="flex size-6 shrink-0 items-center justify-center">
+              {isPlaying ? (
+                <Equalizer />
+              ) : (
+                <CurrentIcon className="size-6 text-[#8b5cf6]" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white">
+                {t("connect.current")}
+              </div>
+              <div className="truncate text-sm text-[#8b5cf6]">
+                {label(current)}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="p-2 text-sm text-zinc-400">{t("connect.offline")}</p>
+        )}
+        {withVolume && remote?.supportsVolume && (
+          <div className="flex items-center gap-3 px-2 py-3">
+            <Volume2 className="size-5 shrink-0 text-zinc-400" />
+            <Slider
+              value={[volume]}
+              max={100}
+              step={1}
+              aria-label={t("connect.volume")}
+              onValueChange={([value]) => setMasterVolume(value)}
+            />
+          </div>
+        )}
+        {current && (
+          <div className="mt-1 border-t border-white/10 pt-2">
+            {others.length > 0 ? (
+              <>
+                <h3 className="px-2 pb-1 text-sm font-semibold text-white">
+                  {t("connect.others")}
+                </h3>
+                {others.map((device) => {
+                  const Icon = DEVICE_ICONS[device.type];
+                  return (
+                    <button
+                      key={device.id}
+                      type="button"
+                      onClick={() => transferPlayback(device.id)}
+                      className="flex w-full items-center gap-3 rounded-md p-2 text-left text-sm text-white hover:bg-white/10 focus-visible:bg-white/10 focus:outline-none"
+                    >
+                      <Icon className="size-6 shrink-0 text-zinc-400" />
+                      <span className="truncate">{label(device)}</span>
+                    </button>
+                  );
+                })}
+              </>
+            ) : (
+              <p className="p-2 text-sm text-zinc-400">{t("connect.none")}</p>
+            )}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** "Listening on …" under the desktop playback bar. */
+export function RemoteDeviceBar() {
+  const { t } = useTranslation();
+  const remote = useConnectStore(selectRemoteDevice);
+  if (!remote) return null;
+  return (
+    <div className="flex h-6 items-center justify-end gap-2 bg-[#8b5cf6] px-4 text-xs font-medium text-white">
+      <MonitorSpeaker className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {t("connect.listeningOn", { device: remote.name })}
+      </span>
+    </div>
+  );
+}

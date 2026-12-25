@@ -11,6 +11,7 @@ import { Toaster } from '@/components/Toaster';
 import { queryClient } from '@/lib/queryClient';
 import { maybeRunPlayerAutotest } from '@/dev/playerAutotest';
 import { startOffline } from '@/offline/setup';
+import '@/player/connect';
 import { startPlayerController } from '@/player/controller';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { startChat } from '@/stores/useChatStore';
@@ -123,6 +124,7 @@ export default function RootLayout() {
             />
             <Stack.Screen name="song-options" options={sheet} />
             <Stack.Screen name="menu" options={sheet} />
+            <Stack.Screen name="devices" options={sheet} />
             {/* A list: fixed heights instead of fitting the content. */}
             <Stack.Screen
               name="add-to-playlist"
