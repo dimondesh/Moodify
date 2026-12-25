@@ -1,6 +1,6 @@
 // frontend/src/components/ui/WaveAnalyzer.tsx
 
-import React, { useRef, useEffect, useCallback } from "react";
+import React, { useRef, useEffect, useCallback, useState } from "react";
 import { useAudioSettingsStore, webAudioService } from "@/lib/webAudio";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
@@ -12,6 +12,53 @@ interface WaveAnalyzerProps {
 const FPS = 60;
 /** "Reduce motion" (app setting or OS): half the redraws. */
 const REDUCED_MOTION_FPS = 30;
+/** How much sound the line shows (46 ms at 44.1 kHz). */
+const WAVE_SAMPLES = 2048;
+/** The output clock jitters: follow it slowly, but jump after a pause or a new device. */
+const CLOCK_SMOOTHING = 0.05;
+const CLOCK_JUMP_SEC = 0.04;
+
+/**
+ * Sound is rendered ahead of what is heard and in bursts (1024 samples in the
+ * desktop app), so the newest samples stand still for some frames and then
+ * jump. This reads the wave at the time heard now, which moves evenly.
+ */
+class HeardWave {
+  private data = new Uint8Array(0);
+  /** Context time minus page time, seconds. */
+  private offset: number | null = null;
+
+  read(analyser: AnalyserNode, context: AudioContext, now: number): Uint8Array {
+    if (this.data.length !== analyser.fftSize) {
+      this.data = new Uint8Array(analyser.fftSize);
+    }
+    const data = this.data as Uint8Array<ArrayBuffer>;
+    // A burst may land in between: the samples and their time must match.
+    let rendered = context.currentTime;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      analyser.getByteTimeDomainData(data);
+      const after = context.currentTime;
+      if (after === rendered) break;
+      rendered = after;
+    }
+
+    const newest = data.length - WAVE_SAMPLES;
+    const behind = (rendered - this.heardTime(context, now, rendered)) * context.sampleRate;
+    const start = Math.min(newest, Math.max(0, Math.round(newest - behind)));
+    return data.subarray(start, start + WAVE_SAMPLES);
+  }
+
+  private heardTime(context: AudioContext, now: number, rendered: number): number {
+    const { contextTime, performanceTime } = context.getOutputTimestamp?.() ?? {};
+    if (!contextTime || !performanceTime) return rendered;
+    const offset = contextTime - performanceTime / 1000;
+    this.offset =
+      this.offset === null || Math.abs(offset - this.offset) > CLOCK_JUMP_SEC
+        ? offset
+        : this.offset + (offset - this.offset) * CLOCK_SMOOTHING;
+    return now / 1000 + this.offset;
+  }
+}
 
 function setupCanvas(
   canvas: HTMLCanvasElement,
@@ -37,7 +84,7 @@ const WaveAnalyzer: React.FC<WaveAnalyzerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
 
-  const dataArrayRef = useRef<Uint8Array | null>(null);
+  const [heardWave] = useState(() => new HeardWave());
   const lastDrawTimeRef = useRef<number>(0);
 
   const waveAnalyzerEnabled = useAudioSettingsStore(
@@ -90,25 +137,12 @@ const WaveAnalyzer: React.FC<WaveAnalyzerProps> = ({
         canvasCtx.moveTo(0, height / 2);
         canvasCtx.lineTo(width, height / 2);
       } else {
-        const bufferLength = analyser.fftSize;
-
-        if (
-          !dataArrayRef.current ||
-          dataArrayRef.current.length !== bufferLength
-        ) {
-          dataArrayRef.current = new Uint8Array(bufferLength);
-        }
-
-        const dataArray = dataArrayRef.current;
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        analyser.getByteTimeDomainData(dataArray as any);
-
-        const sliceWidth = (width * 1.0) / bufferLength;
+        const wave = heardWave.read(analyser, audioContext, timestamp);
+        const sliceWidth = width / (wave.length - 1);
         let x = 0;
 
-        for (let i = 0; i < bufferLength; i++) {
-          const v = dataArray[i] / 128.0;
+        for (let i = 0; i < wave.length; i++) {
+          const v = wave[i] / 128.0;
           const y = (v * height) / 2;
           if (i === 0) {
             canvasCtx.moveTo(x, y);
@@ -117,12 +151,11 @@ const WaveAnalyzer: React.FC<WaveAnalyzerProps> = ({
           }
           x += sliceWidth;
         }
-        canvasCtx.lineTo(width, height / 2);
       }
 
       canvasCtx.stroke();
     },
-    [width, height],
+    [width, height, heardWave],
   );
 
   useEffect(() => {

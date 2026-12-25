@@ -258,7 +258,9 @@ class WebAudioService {
     this.dryGainNode = this.audioContext.createGain();
     this.wetGainNode = this.audioContext.createGain();
 
-    this.analyserNode.fftSize = 2048;
+    // More than the wave shows: it looks back from what is rendered to what is
+    // heard, which is further behind on Bluetooth (WaveAnalyzer).
+    this.analyserNode.fftSize = 16384;
     this.analyserNode.minDecibels = -90;
     this.analyserNode.maxDecibels = -10;
     this.analyserNode.smoothingTimeConstant = 0.85;

@@ -1007,10 +1007,5 @@
     "hidden": "Hidden from this mix",
     "undo": "Undo",
     "error": "Couldn't save. Try again."
-  },
-  "desktopLogin": {
-    "title": "Sign in to Moodify",
-    "hint": "Continue here, then you'll be back in the app.",
-    "invalid": "This page is opened by the Moodify app."
   }
 }

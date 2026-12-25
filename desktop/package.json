@@ -20,6 +20,12 @@
     "appId": "com.moodify.desktop",
     "files": ["src/**/*", "icons/**/*"],
     "directories": { "output": "dist", "buildResources": "build" },
+    "protocols": [
+      {
+        "name": "Google sign-in",
+        "schemes": ["com.googleusercontent.apps.1045637765876-d0datf6v08dcmq602dmoo8m5pd1lr0pl"]
+      }
+    ],
     "mac": {
       "category": "public.app-category.music",
       "icon": "build/icon.icon",

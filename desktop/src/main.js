@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, session, shell } from "electron";
 import { restoreDockIcon, setDockIcon } from "./dockIcon.js";
-import { googleLogin } from "./googleLogin.js";
+import { googleLogin, handleGoogleRedirect } from "./googleLogin.js";
 import { menuKey, setAppMenu, setDockMenu } from "./menus.js";
 import { strings } from "./strings.js";
 
@@ -160,11 +160,9 @@ ipcMain.on("player:state", (event, next) => {
   refresh();
 });
 ipcMain.on("app:icon", (event, icon) => fromApp(event) && setDockIcon(icon));
-ipcMain.handle("auth:google", async (event) => {
+ipcMain.handle("auth:google", (event) => {
   if (!fromApp(event)) throw new Error("not allowed");
-  const token = await googleLogin(APP_URL, text());
-  showWindow();
-  return token;
+  return googleLogin(state?.language);
 });
 
 if (!app.requestSingleInstanceLock()) {
@@ -172,6 +170,10 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", showWindow);
   app.on("activate", showWindow);
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    if (handleGoogleRedirect(url)) showWindow();
+  });
   app.on("before-quit", () => (quitting = true));
   app.on("window-all-closed", () => {});
 
