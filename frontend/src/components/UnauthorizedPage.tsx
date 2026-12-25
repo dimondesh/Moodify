@@ -1,4 +1,4 @@
-import { Home, Lock } from "lucide-react";
+import { Lock, LogIn } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { StatusPage } from "@/components/StatusPage";
@@ -17,17 +17,17 @@ export function UnauthorizedPage({ description }: { description?: string }) {
       description={description ?? t("pages.unauthorized.description")}
     >
       <Button
-        onClick={() => navigate("/")}
+        onClick={() => navigate(-1)}
         variant="outline"
         className="w-full border-neutral-700 bg-neutral-800 text-white hover:bg-neutral-700 sm:w-auto"
       >
-        <Home className="mr-2 h-4 w-4" />
-        {t("pages.notFound.backToHome")}
+        {t("pages.notFound.goBack")}
       </Button>
       <Button
         onClick={() => navigate("/login")}
         className="w-full bg-violet-500 text-white hover:bg-violet-600 sm:w-auto"
       >
+        <LogIn className="mr-2 h-4 w-4" />
         {t("auth.signIn")}
       </Button>
     </StatusPage>
