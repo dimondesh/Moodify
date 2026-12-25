@@ -231,6 +231,10 @@ const SeekSlider = memo(function SeekSlider({
           setPreviewFromTime(value[0]);
         }}
         onValueCommit={(value) => handleSeekCommit(value[0])}
+        // Radix skips onValueCommit when the value did not change (click on the
+        // thumb), and on arrow keys calls it before onValueChange.
+        onLostPointerCapture={() => setIsScrubbing(false)}
+        onKeyUp={() => setIsScrubbing(false)}
       />
     </div>
   );
