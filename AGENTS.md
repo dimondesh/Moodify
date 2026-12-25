@@ -41,4 +41,4 @@ One-off migrations live in `src/scripts/migrations`, jobs in `src/scripts/jobs`,
 
 ## Deploy
 
-Pushing to `main` triggers `.github/workflows/deploy.yml`: SSH to prod server → `./deploy.sh` (script lives on the server, not in repo). Treat `main` as production.
+Pushing to `no-cc` triggers `.github/workflows/deploy.yml`: SSH to prod server → `./deploy.sh` (script lives on the server, not in repo). Treat `no-cc` as production.
