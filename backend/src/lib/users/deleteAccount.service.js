@@ -14,6 +14,7 @@ import { FollowedUser } from "../../models/followedUser.model.js";
 import { Message } from "../../models/message.model.js";
 import { deletePlaylistCoverFromCdn } from "../playlists/playlistCover.service.js";
 import { deleteImageVariants } from "../media/imageVariants.service.js";
+import { disconnectDiscord } from "../activity/discordPresence.service.js";
 import { purgeUserListeningState } from "../activity/activityPersistence.service.js";
 
 export class DeleteAccountError extends Error {
@@ -75,6 +76,7 @@ export async function deleteUserAccount(userId) {
   ]);
 
   await purgeUserListeningState(userId);
+  await disconnectDiscord(userId);
 
   try {
     await deleteImageVariants(user);

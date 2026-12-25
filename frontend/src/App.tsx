@@ -35,6 +35,7 @@ import ChangePasswordPage from "./pages/ChangePasswordPage/ChangePasswordPage";
 import SearchPage from "./pages/SearchPage/SearchPage";
 import HubDetailsPage from "./pages/HubDetailsPage/HubDetailsPage";
 import ChatPage from "./pages/ChatPage/ChatPage";
+import DiscordCallbackPage from "./pages/DiscordCallbackPage/DiscordCallbackPage";
 import OnboardingPage from "./pages/OnboardingPage/OnboardingPage";
 import OnboardingRedirect from "./components/OnboardingRedirect";
 
@@ -182,6 +183,7 @@ function App() {
             path="/settings/change-password"
             element={<ChangePasswordPage />}
           />
+          <Route path="/discord/callback" element={<DiscordCallbackPage />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route element={<MainLayout />}>
             <Route path="/" element={<HomePage />} />

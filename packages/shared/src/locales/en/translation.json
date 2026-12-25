@@ -195,6 +195,18 @@
       "showRecentlyListenedArtists": "Show Recently Listened Artists",
       "showRecentlyListenedArtistsDesc": "Allow other users to see the recently listened artists section on your profile."
     },
+    "discord": {
+      "title": "Discord",
+      "desc": "Show what you are listening to in your Discord profile. Works from any device.",
+      "connectedAs": "Connected: {{username}}",
+      "connect": "Connect Discord",
+      "disconnect": "Disconnect",
+      "connected": "Discord connected",
+      "disconnected": "Discord disconnected",
+      "connectFailed": "Could not connect Discord",
+      "disconnectFailed": "Could not disconnect Discord",
+      "connecting": "Connecting Discord…"
+    },
     "audioTitle": "Audio Settings",
     "equalizer": "Equalizer",
     "selectPreset": "Select a preset",

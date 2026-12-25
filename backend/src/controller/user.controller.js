@@ -1,6 +1,7 @@
 // backend/src/controller/user.controller.js
 
 import mongoose from "mongoose";
+import { refreshDiscordPresence } from "../lib/activity/discordPresence.service.js";
 import { Message } from "../models/message.model.js";
 import { User } from "../models/user.model.js";
 import { FollowedUser } from "../models/followedUser.model.js";
@@ -282,6 +283,7 @@ export const updateUserPrivacy = async (req, res, next) => {
       visibleOnlineUsers.map((u) => u._id.toString()),
     );
     io.emit("activities", Array.from(userActivities.entries()));
+    refreshDiscordPresence(userId);
 
     res.status(200).json({
       message: "Privacy settings updated",

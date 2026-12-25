@@ -194,6 +194,18 @@
       "showRecentlyListenedArtists": "Показывать недавно прослушанных исполнителей",
       "showRecentlyListenedArtistsDesc": "Разрешить другим пользователям видеть секцию с недавно прослушанными исполнителями на вашем профиле."
     },
+    "discord": {
+      "title": "Discord",
+      "desc": "Показывать в профиле Discord, что вы слушаете. Работает с любого устройства.",
+      "connectedAs": "Подключено: {{username}}",
+      "connect": "Подключить Discord",
+      "disconnect": "Отключить",
+      "connected": "Discord подключён",
+      "disconnected": "Discord отключён",
+      "connectFailed": "Не удалось подключить Discord",
+      "disconnectFailed": "Не удалось отключить Discord",
+      "connecting": "Подключаем Discord…"
+    },
     "audioTitle": "Настройки аудио",
     "equalizer": "Эквалайзер",
     "selectPreset": "Выберите пресет",

@@ -30,6 +30,8 @@ export function createConnectHub({
   emit,
   load = async () => null,
   save = async () => {},
+  /** What the user plays now: the player state, null when nothing is active. */
+  onPlayback = () => {},
   now = Date.now,
   ...options
 }) {
@@ -111,6 +113,10 @@ export function createConnectHub({
     session.saveTimer ??= setTimeout(() => persist(session), saveDelayMs);
   };
 
+  const report = (session) => {
+    onPlayback(session.userId, session.activeDeviceId ? session.state : null);
+  };
+
   const release = (session) => {
     settlePosition(session);
     clearTimeout(session.graceTimer);
@@ -119,6 +125,7 @@ export function createConnectHub({
     if (active && !active.socketId) session.devices.delete(session.activeDeviceId);
     session.activeDeviceId = null;
     if (session.state) session.state.isPlaying = false;
+    report(session);
     broadcast(session, "connect:session", view(session, true));
     if (session.devices.size === 0) {
       persist(session);
@@ -230,6 +237,7 @@ export function createConnectHub({
       session.positionAt = now();
       watchIdle(session);
       saveSoon(session);
+      report(session);
       emit(socketId, "connect:session", view(session, false));
       broadcast(session, "connect:session", view(session, true), socketId);
     },
@@ -244,6 +252,7 @@ export function createConnectHub({
       session.state = { ...session.state, ...patch };
       watchIdle(session);
       saveSoon(session);
+      report(session);
       broadcast(session, "connect:state", patch, socketId);
     },
 
@@ -267,6 +276,7 @@ export function createConnectHub({
       watchIdle(session);
       saveSoon(session);
       broadcast(session, "connect:session", view(session, true));
+      report(session);
       return { ok: true };
     },
 

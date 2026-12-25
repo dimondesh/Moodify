@@ -1,4 +1,5 @@
 import redisClient from "../core/redis.js";
+import { setDiscordPlayback } from "../activity/discordPresence.service.js";
 import { createConnectHub } from "./connectHub.js";
 
 const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
@@ -10,6 +11,7 @@ let hub = null;
 export const initializeConnect = (io) => {
   hub = createConnectHub({
     emit: (socketId, event, payload) => io.to(socketId).emit(event, payload),
+    onPlayback: setDiscordPlayback,
     load: async (userId) => {
       const raw = redisClient.isReady ? await redisClient.get(key(userId)) : null;
       return raw ? JSON.parse(raw) : null;

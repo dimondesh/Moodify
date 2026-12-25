@@ -225,6 +225,7 @@ Python services can still be run without Docker (`uvicorn` in `analyzer/` / `emb
 | `EMBEDDING_SERVICE_URL` | Embedding service URL (default `http://127.0.0.1:5006`) |
 | `GEMINI_API_KEY` | Google Gemini (locale translation, AI features) |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional Spotify metadata |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Optional Discord status ("Listening to Moodify"). In the Discord application, submit the Social SDK form and add the redirect `<CLIENT_ORIGIN_URL>/discord/callback` |
 
 **Frontend** (`.env` in `frontend/`):
 

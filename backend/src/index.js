@@ -21,6 +21,8 @@ import cronRoutes from "./routes/cron.route.js";
 import shareRoutes from "./routes/share.route.js";
 import homeRoutes from "./routes/home.route.js";
 import hubRoutes from "./routes/hub.route.js";
+import discordRoutes from "./routes/discord.route.js";
+import { startDiscordPresence } from "./lib/activity/discordPresence.service.js";
 import { getSitemap } from "./controller/sitemap.controller.js";
 import ogRoutes from "./routes/og.route.js";
 import redisClient, { connectRedis } from "./lib/core/redis.js";
@@ -105,6 +107,7 @@ app.use("/api/playlists", playlistRoutes);
 app.use("/api/artists", artistRoutes);
 app.use("/api/home", homeRoutes);
 app.use("/api/hubs", hubRoutes);
+app.use("/api/discord", discordRoutes);
 
 app.use("/api/cron", cronRoutes);
 app.use("/api/share", shareRoutes);
@@ -165,6 +168,10 @@ httpServer.listen(PORT, async () => {
   // Warm up so the first search doesn't wait for the lyrics load.
   refreshSearchIndex().catch((err) =>
     console.error("[SearchIndex] warmup failed:", err?.message || err),
+  );
+
+  startDiscordPresence().catch((err) =>
+    console.error("[Discord] Startup failed:", err?.message || err),
   );
 
   resetUploadLockOnBoot();

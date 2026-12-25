@@ -15,6 +15,7 @@ import { PLAYBACK_RATE_PRESETS, type PlaybackRatePreset } from '@moodify/shared/
 import { Button } from '@/components/Button';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
+import { DiscordRow } from '@/components/settings/DiscordRow';
 import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
 import { Slider } from '@/components/Slider';
 import { StackHeader } from '@/components/StackHeader';
@@ -510,6 +511,7 @@ export default function SettingsScreen() {
             value={user?.showRecentlyListenedArtists ?? true}
             onChange={(value) => void setShowRecentArtists(value)}
           />
+          <DiscordRow />
         </Section>
 
         <View

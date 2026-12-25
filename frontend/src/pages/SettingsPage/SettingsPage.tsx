@@ -48,6 +48,7 @@ import {
 import { SettingsSection } from "./SettingsSection";
 import { SettingsRow } from "./SettingsRow";
 import { SettingsSubRow } from "./SettingsSubRow";
+import { DiscordRow } from "./DiscordRow";
 
 const compactSelectTriggerClass =
   "w-auto min-w-[140px] bg-zinc-800/50 border-[#3a3a3a] text-white";
@@ -343,6 +344,8 @@ const SettingsPage: React.FC = () => {
                 className="data-[state=checked]:bg-violet-600"
               />
             </SettingsRow>
+
+            <DiscordRow />
           </SettingsSection>
 
           <SettingsSection title={t("settings.securityTitle")}>

@@ -194,6 +194,18 @@
       "showRecentlyListenedArtists": "Показувати нещодавно прослушаних виконавців",
       "showRecentlyListenedArtistsDesc": "Дозволити іншим користувачам бачити розділ з нещодавно прослушаними виконавцями у вашому профілі."
     },
+    "discord": {
+      "title": "Discord",
+      "desc": "Показувати у профілі Discord, що ви слухаєте. Працює з будь-якого пристрою.",
+      "connectedAs": "Підключено: {{username}}",
+      "connect": "Підключити Discord",
+      "disconnect": "Відключити",
+      "connected": "Discord підключено",
+      "disconnected": "Discord відключено",
+      "connectFailed": "Не вдалося підключити Discord",
+      "disconnectFailed": "Не вдалося відключити Discord",
+      "connecting": "Підключаємо Discord…"
+    },
     "audioTitle": "Налаштування аудіо",
     "equalizer": "Еквалайзер",
     "selectPreset": "Оберіть пресет",
