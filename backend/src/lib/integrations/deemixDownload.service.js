@@ -4,6 +4,7 @@ import fsSync from "fs";
 import path from "path";
 import axios from "axios";
 import * as mm from "music-metadata";
+import { reportService } from "./serviceHealth.service.js";
 import { getAlbumDataFromSpotify } from "./spotifyService.js";
 import {
   buildTrackFilesMap,
@@ -155,8 +156,9 @@ let arlValidatedAt = { arl: null, at: 0 };
  * and waits forever, stalling the queue. Check the ARL against Deezer first
  * so an expired one fails fast. A valid result is cached for 10 minutes.
  */
-const assertDeezerArlValid = async (arl) => {
+const assertDeezerArlValid = async (arl, { fresh = false } = {}) => {
   if (
+    !fresh &&
     arlValidatedAt.arl === arl &&
     Date.now() - arlValidatedAt.at < ARL_VALID_CACHE_MS
   ) {
@@ -184,12 +186,26 @@ const assertDeezerArlValid = async (arl) => {
   }
 
   if (userId <= 0) {
+    arlValidatedAt = { arl: null, at: 0 };
+    await reportService("deezer", "badArl");
     throw codedError(
       DEEMIX_ARL_INVALID,
       "DEEZER_ARL is invalid or expired: Deezer did not log in with it. Update DEEZER_ARL in backend/.env.",
     );
   }
   arlValidatedAt = { arl, at: Date.now() };
+  await reportService("deezer", null);
+};
+
+/** Log in to Deezer now and report the result; a network failure changes nothing. */
+export const checkDeezer = async () => {
+  const arl = getDeezerArl()?.trim();
+  if (!arl) return reportService("deezer", "badArl");
+  try {
+    await assertDeezerArlValid(arl, { fresh: true });
+  } catch (err) {
+    console.warn("[Deemix] Login check:", err.message);
+  }
 };
 
 const ensureDeemixHome = async (jobRoot) => {
@@ -409,8 +425,11 @@ export const downloadAlbumWithDeemix = async (
 
   if (missing.length > 0) {
     await cleanUpTempDir(jobRoot);
-    throw new Error(
-      `Deemix could not download all tracks. Missing: ${missing.join(", ")}`,
+    throw Object.assign(
+      new Error(
+        `Deemix could not download all tracks. Missing: ${missing.join(", ")}`,
+      ),
+      { missingTracks: missing },
     );
   }
 

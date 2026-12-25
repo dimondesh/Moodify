@@ -1,9 +1,9 @@
 // The genre tree and the way old free-text tags map onto it. Pure apart from
-// readTaxonomy(), which only scripts use (docs/ is not on the server).
+// readTaxonomy(), which song tagging at ingest uses too, so the tree is in the repo, not in docs/.
 
 import fs from "node:fs";
 
-export const TAXONOMY_FILE = new URL("../../../../docs/recs/taxonomy.json", import.meta.url);
+export const TAXONOMY_FILE = new URL("./taxonomy.json", import.meta.url);
 
 export const readTaxonomy = () => JSON.parse(fs.readFileSync(TAXONOMY_FILE, "utf8"));
 

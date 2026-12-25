@@ -19,6 +19,7 @@ import libraryRoutes from "./routes/library.route.js";
 import artistRoutes from "./routes/artist.route.js";
 import cronRoutes from "./routes/cron.route.js";
 import shareRoutes from "./routes/share.route.js";
+import { startIngestServicesMonitor } from "./lib/media/albumRequestsGate.service.js";
 import homeRoutes from "./routes/home.route.js";
 import hubRoutes from "./routes/hub.route.js";
 import discordRoutes from "./routes/discord.route.js";
@@ -189,6 +190,7 @@ httpServer.listen(PORT, async () => {
   }
   createAlbumIngestWorker();
   console.log("[albumIngestQueue] Worker started in API process");
+  startIngestServicesMonitor();
 
   createInstrumentalWorker();
   console.log("[instrumentalQueue] Worker started in API process");

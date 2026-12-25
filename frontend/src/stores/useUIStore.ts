@@ -34,6 +34,7 @@ interface UIStore {
   isChatConversationOpen: boolean;
   librarySearchQuery: string;
   libraryViewMode: LibraryViewMode;
+  albumRequestsViewMode: LibraryViewMode;
   isLibrarySearchOpen: boolean;
 
   setIsIosDevice: (isIos: boolean) => void;
@@ -43,6 +44,7 @@ interface UIStore {
   setChatConversationOpen: (isOpen: boolean) => void;
   setLibrarySearchQuery: (query: string) => void;
   setLibraryViewMode: (mode: LibraryViewMode) => void;
+  setAlbumRequestsViewMode: (mode: LibraryViewMode) => void;
   setIsLibrarySearchOpen: (isOpen: boolean) => void;
 
   openEditPlaylistDialog: (playlist: Playlist, onSuccess?: () => void) => void;
@@ -72,6 +74,7 @@ export const useUIStore = create<UIStore>()(
       isChatConversationOpen: false,
       librarySearchQuery: "",
       libraryViewMode: "grid",
+      albumRequestsViewMode: "grid",
       isLibrarySearchOpen: false,
 
       setIsIosDevice: (isIos: boolean) => set({ isIosDevice: isIos }),
@@ -83,6 +86,7 @@ export const useUIStore = create<UIStore>()(
         set({ isChatConversationOpen: isOpen }),
       setLibrarySearchQuery: (query) => set({ librarySearchQuery: query }),
       setLibraryViewMode: (mode) => set({ libraryViewMode: mode }),
+      setAlbumRequestsViewMode: (mode) => set({ albumRequestsViewMode: mode }),
       setIsLibrarySearchOpen: (isOpen) => set({ isLibrarySearchOpen: isOpen }),
 
       openEditPlaylistDialog: (playlist, onSuccess) =>
@@ -116,6 +120,7 @@ export const useUIStore = create<UIStore>()(
         entityTypeFilter: state.entityTypeFilter,
         isIosDevice: state.isIosDevice,
         libraryViewMode: state.libraryViewMode,
+        albumRequestsViewMode: state.albumRequestsViewMode,
       }),
     },
   ),

@@ -125,7 +125,7 @@ def main(limit: int = 0):
             out.write(json.dumps(row) + "\n")
             out.flush()
 
-    taxonomy = json.loads((root / "docs" / "recs" / "taxonomy.json").read_text())
+    taxonomy = json.loads((root / "backend" / "src" / "lib" / "recommendations" / "taxonomy.json").read_text())
     groups = {
         "nodes": {n["slug"]: n["audioPrompts"] for n in taxonomy["nodes"]},
         "contexts": {c["slug"]: c["audioPrompts"] for c in taxonomy["contexts"]},

@@ -49,6 +49,12 @@ const cases = [
   ],
   ["Song (Remix)", "Song - Remix"],
   ["Song Remix", "Song (remix)"],
+
+  // Deezer romanizes some Cyrillic titles
+  ["Розовое вино", "Eldzhey - Rozovoye vino"],
+  ["Ты моя", "Ty moya"],
+  ["Мой ёж", "Artist - Moy yozh"],
+  ["Rozovoye vino", "Элджей - Розовое вино"],
 ];
 
 for (const [spotify, file] of cases) {
@@ -62,6 +68,11 @@ for (const [spotify, file] of cases) {
 assert(
   match("Sleeping with Ghosts", "Sleeping with Ghosts"),
   "exact title with bare 'with' should match itself",
+);
+
+assert(
+  !match("Вино", "Eldzhey - Rozovoye vino"),
+  "a romanized title must match in full",
 );
 
 // longest includes: prefer more specific file when both match

@@ -26,6 +26,11 @@ import {
   getEmbeddingMap,
 } from "../controller/admin.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
+import {
+  checkRequestsGate,
+  getRequestsGate,
+  updateRequestsGate,
+} from "../controller/albumRequest.controller.js";
 import { requireAdmin } from "../middleware/requireAdmin.middleware.js";
 
 const router = Router();
@@ -46,6 +51,10 @@ router.post("/albums/upload-full-album", uploadFullAlbumAuto);
 router.post("/albums/upload-from-url", uploadAlbumFromSpotifyUrl);
 router.post("/albums/:id/cancel-upload", cancelAlbumUpload);
 router.get("/albums/upload-jobs/:jobId", getAlbumUploadJobStatus);
+
+router.get("/album-requests", getRequestsGate);
+router.put("/album-requests", updateRequestsGate);
+router.post("/album-requests/check", checkRequestsGate);
 
 router.post("/artists", createArtist);
 router.put("/artists/:id", updateArtist);

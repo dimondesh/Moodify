@@ -4,6 +4,7 @@ import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import { Genre } from "../../models/genre.model.js";
 import { Mood } from "../../models/mood.model.js";
 import { localizeNewMixSource } from "../playlists/mixLocale.service.js";
+import { reportGeminiError, reportService } from "./serviceHealth.service.js";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
@@ -112,6 +113,21 @@ const parseTagsForTrack = async (tags) => {
 
 // --- Основные функции ---
 
+/** The smallest paid request: only that shows whether credits are left. */
+export const checkGemini = async () => {
+  if (!GEMINI_API_KEY) return reportService("gemini", "badKey");
+  try {
+    await aiModel.generateContent({
+      contents: [{ role: "user", parts: [{ text: "ok" }] }],
+      generationConfig: { maxOutputTokens: 1 },
+    });
+    await reportService("gemini", null);
+  } catch (error) {
+    console.warn("[AI] Gemini check:", error.message.slice(0, 200));
+    await reportGeminiError(error);
+  }
+};
+
 export const getTagsFromAI = async (artistName, trackName) => {
   if (!GEMINI_API_KEY) {
     console.error("[AI] GEMINI_API_KEY missing");
@@ -147,6 +163,7 @@ Constraints:
     return parseTagsForTrack(tags);
   } catch (error) {
     console.error("[AI] Gemini error:", error.message);
+    await reportGeminiError(error);
 
     if (error.status === 429) {
       console.log("[AI] Rate limited, pause 2s");
@@ -212,6 +229,7 @@ Return an array of objects corresponding to the tracks.`;
     return resultMap;
   } catch (error) {
     console.error("[AI] Gemini batch error:", error.message);
+    await reportGeminiError(error);
     return {};
   }
 };

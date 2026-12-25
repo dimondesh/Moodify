@@ -1,0 +1,1334 @@
+{
+ "status": "approved",
+ "version": 1,
+ "createdAt": "2026-12-13",
+ "notes": {
+  "axes": "0..1 are catalog percentiles, so the thresholds do not depend on the model chosen in phase 2. Axes of a range are combined with AND.",
+  "filters": "roots and styles are allow-lists combined with OR; excludeRoots and excludeStyles always win. instrumentalOnly / vocalOnly come from the language facet (none = instrumental).",
+  "minTracks": "Below it a node gets no hub and no mix; its songs count for the parent. The label is still stored.",
+  "estTracks": "Estimate by main artist, not a measurement."
+ },
+ "nodes": [
+  {
+   "slug": "hip-hop",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Hip-Hop",
+    "ru": "Хип-хоп",
+    "uk": "Хіп-хоп"
+   },
+   "scope": "Rap vocals or rap beats, in any language.",
+   "audioPrompts": [
+    "rap vocals over hip-hop drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 1680
+  },
+  {
+   "slug": "trap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Trap",
+    "ru": "Трэп",
+    "uk": "Треп"
+   },
+   "scope": "Straight mainstream trap: 808 bass, fast hi-hats, confident delivery. Default for modern rap that fits no narrower style.",
+   "audioPrompts": [
+    "modern trap beat with heavy 808 bass, fast hi-hats and confident rap"
+   ],
+   "minTracks": 25,
+   "estTracks": 482
+  },
+  {
+   "slug": "cloud-rap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Cloud Rap",
+    "ru": "Клауд-рэп",
+    "uk": "Клауд-реп"
+   },
+   "scope": "Hazy, atmospheric, slow trap with reverb and washed-out melodies.",
+   "audioPrompts": [
+    "hazy atmospheric cloud rap with reverb pads and slow trap drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 138
+  },
+  {
+   "slug": "rage",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Rage",
+    "ru": "Рейдж",
+    "uk": "Рейдж"
+   },
+   "scope": "Distorted synth leads and clipped 808s, hyped delivery (Carti, Yeat, Ken Carson).",
+   "audioPrompts": [
+    "rage rap with distorted buzzing synth leads, clipped 808 bass and hyped vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 240
+  },
+  {
+   "slug": "plugg",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Plugg",
+    "ru": "Плагг",
+    "uk": "Плаг"
+   },
+   "scope": "Soft bell and pad melodies over light 808s, plugg and pluggnb.",
+   "audioPrompts": [
+    "plugg beat with dreamy bells, soft pads and smooth melodic rap"
+   ],
+   "minTracks": 25,
+   "estTracks": 81
+  },
+  {
+   "slug": "emo-rap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Emo Rap",
+    "ru": "Эмо-рэп",
+    "uk": "Емо-реп"
+   },
+   "scope": "Sad sung rap over guitar loops or lo-fi beats.",
+   "audioPrompts": [
+    "sad emo rap with melancholic guitar loop and emotional singing"
+   ],
+   "minTracks": 25,
+   "estTracks": 81
+  },
+  {
+   "slug": "dark-trap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Dark Trap & Trap Metal",
+    "ru": "Дарк-трэп и трэп-метал",
+    "uk": "Дарк-треп і треп-метал"
+   },
+   "scope": "Horror or occult mood, screamed or whispered rap, metal influence.",
+   "audioPrompts": [
+    "dark aggressive trap metal with screamed vocals and distorted bass",
+    "sinister horrorcore rap with eerie samples"
+   ],
+   "minTracks": 25,
+   "estTracks": 89
+  },
+  {
+   "slug": "underground-wave",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Wave & Witch House",
+    "ru": "Вейв и витч-хаус",
+    "uk": "Вейв і вітч-хаус"
+   },
+   "scope": "Internet underground: wave, witch house, sigilkore, with or without vocals. Not phonk.",
+   "audioPrompts": [
+    "gloomy wave and witch house beat with icy synths and trap drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 113
+  },
+  {
+   "slug": "gangsta-rap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Gangsta Rap & G-Funk",
+    "ru": "Гангста-рэп и джи-фанк",
+    "uk": "Гангста-реп і джі-фанк"
+   },
+   "scope": "West Coast and Southern gangsta rap, G-funk synths, 1990s-2000s.",
+   "audioPrompts": [
+    "1990s west coast gangsta rap with g-funk synth lead and funky bassline"
+   ],
+   "minTracks": 25,
+   "estTracks": 196
+  },
+  {
+   "slug": "boom-bap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Boom Bap",
+    "ru": "Бум-бэп",
+    "uk": "Бум-беп"
+   },
+   "scope": "East Coast and sample-based rap with dry drums, including its Russian school.",
+   "audioPrompts": [
+    "boom bap hip-hop with dusty drum breaks, jazz samples and lyrical rap"
+   ],
+   "minTracks": 25,
+   "estTracks": 153
+  },
+  {
+   "slug": "pop-rap",
+   "parent": "hip-hop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Pop Rap",
+    "ru": "Поп-рэп",
+    "uk": "Поп-реп"
+   },
+   "scope": "Radio rap with sung hooks, polished and melodic.",
+   "audioPrompts": [
+    "polished melodic pop rap with a catchy sung hook"
+   ],
+   "minTracks": 25,
+   "estTracks": 107
+  },
+  {
+   "slug": "rock",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Rock",
+    "ru": "Рок",
+    "uk": "Рок"
+   },
+   "scope": "Guitar bands that are neither metal nor punk.",
+   "audioPrompts": [
+    "rock band with electric guitars, bass and drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 970
+  },
+  {
+   "slug": "sixties-rock",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "60s Rock",
+    "ru": "Рок 60-х",
+    "uk": "Рок 60-х"
+   },
+   "scope": "Beat, British Invasion, early rhythm and blues bands.",
+   "audioPrompts": [
+    "1960s beat group with jangly guitars and vocal harmonies"
+   ],
+   "minTracks": 25,
+   "estTracks": 122
+  },
+  {
+   "slug": "psychedelic-rock",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Psychedelic Rock",
+    "ru": "Психоделический рок",
+    "uk": "Психоделічний рок"
+   },
+   "scope": "Psychedelic and space rock of any decade, including neo-psychedelia.",
+   "audioPrompts": [
+    "psychedelic rock with swirling guitars, organ and phaser effects"
+   ],
+   "minTracks": 25,
+   "estTracks": 130
+  },
+  {
+   "slug": "hard-rock",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Classic & Hard Rock",
+    "ru": "Классический и хард-рок",
+    "uk": "Класичний і хард-рок"
+   },
+   "scope": "Riff-driven 1970s-80s rock, glam and arena rock.",
+   "audioPrompts": [
+    "classic hard rock with loud guitar riffs, powerful vocals and a guitar solo"
+   ],
+   "minTracks": 25,
+   "estTracks": 189
+  },
+  {
+   "slug": "grunge",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Grunge",
+    "ru": "Гранж",
+    "uk": "Гранж"
+   },
+   "scope": "Seattle sound and direct followers.",
+   "audioPrompts": [
+    "1990s grunge with sludgy distorted guitars and raw angst vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 119
+  },
+  {
+   "slug": "alternative-rock",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Alternative Rock",
+    "ru": "Альтернативный рок",
+    "uk": "Альтернативний рок"
+   },
+   "scope": "Modern radio and art-leaning alternative since the 1990s. Default for modern rock.",
+   "audioPrompts": [
+    "modern alternative rock with dynamic guitars and anthemic vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 156
+  },
+  {
+   "slug": "indie-rock",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Indie Rock",
+    "ru": "Инди-рок",
+    "uk": "Інді-рок"
+   },
+   "scope": "Lighter, groovier or lo-fi guitar bands since the 2000s.",
+   "audioPrompts": [
+    "indie rock with clean groovy guitars and laid-back vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 134
+  },
+  {
+   "slug": "shoegaze",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Shoegaze & Dream Pop",
+    "ru": "Шугейз и дрим-поп",
+    "uk": "Шугейз і дрім-поп"
+   },
+   "scope": "Walls of reverberated guitar, buried vocals.",
+   "audioPrompts": [
+    "shoegaze with a wall of reverb-soaked guitars and buried dreamy vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 53
+  },
+  {
+   "slug": "post-punk",
+   "parent": "rock",
+   "level": 1,
+   "localizedNames": {
+    "en": "Post-Punk & New Wave",
+    "ru": "Пост-панк и новая волна",
+    "uk": "Пост-панк і нова хвиля"
+   },
+   "scope": "Cold basslines, drum machines, 1980s new wave and its revival.",
+   "audioPrompts": [
+    "post-punk with driving cold bassline, chorus guitar and deadpan vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 67
+  },
+  {
+   "slug": "metal",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Metal",
+    "ru": "Метал",
+    "uk": "Метал"
+   },
+   "scope": "High-gain riffs and metal drumming.",
+   "audioPrompts": [
+    "heavy metal band with high-gain guitar riffs and double bass drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 695
+  },
+  {
+   "slug": "heavy-thrash",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Heavy & Thrash Metal",
+    "ru": "Хэви- и трэш-метал",
+    "uk": "Хеві- і треш-метал"
+   },
+   "scope": "Classic heavy, doom, thrash and groove metal.",
+   "audioPrompts": [
+    "thrash metal with fast palm-muted riffs and shouted vocals",
+    "classic heavy metal with galloping riffs and soaring vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 112
+  },
+  {
+   "slug": "nu-metal",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Nu & Alternative Metal",
+    "ru": "Ню-метал и альтернативный метал",
+    "uk": "Ню-метал і альтернативний метал"
+   },
+   "scope": "Down-tuned groove riffs with rapped, sung or screamed vocals.",
+   "audioPrompts": [
+    "nu metal with down-tuned groovy riffs, rapped and screamed vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 168
+  },
+  {
+   "slug": "metalcore",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Metalcore",
+    "ru": "Металкор",
+    "uk": "Металкор"
+   },
+   "scope": "Breakdowns with both screamed and clean vocals.",
+   "audioPrompts": [
+    "modern metalcore with breakdowns, screams and clean melodic choruses"
+   ],
+   "minTracks": 25,
+   "estTracks": 120
+  },
+  {
+   "slug": "deathcore",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Deathcore & Death Metal",
+    "ru": "Дэткор и дэт-метал",
+    "uk": "Деткор і дет-метал"
+   },
+   "scope": "Growls, blast beats and slam breakdowns, taken seriously.",
+   "audioPrompts": [
+    "brutal deathcore with guttural growls, blast beats and slow breakdowns"
+   ],
+   "minTracks": 25,
+   "estTracks": 150
+  },
+  {
+   "slug": "grindcore",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Grindcore & Goregrind",
+    "ru": "Грайндкор и горграйнд",
+    "uk": "Грайндкор і горграйнд"
+   },
+   "scope": "Very short noisy songs with gurgled vocals, often comic.",
+   "audioPrompts": [
+    "goregrind with gurgling pitch-shifted vocals and groovy blast beats"
+   ],
+   "minTracks": 25,
+   "estTracks": 40
+  },
+  {
+   "slug": "black-metal",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Black Metal",
+    "ru": "Блэк-метал",
+    "uk": "Блек-метал"
+   },
+   "scope": "Tremolo riffs, shrieks, cold raw or orchestral sound.",
+   "audioPrompts": [
+    "raw black metal with tremolo-picked guitars, blast beats and shrieking vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 43
+  },
+  {
+   "slug": "industrial-metal",
+   "parent": "metal",
+   "level": 1,
+   "localizedNames": {
+    "en": "Industrial",
+    "ru": "Индастриал",
+    "uk": "Індастріал"
+   },
+   "scope": "Metal and rock with machine-like rhythm, synths and samples.",
+   "audioPrompts": [
+    "industrial metal with mechanical stomping riffs, synths and cold vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 62
+  },
+  {
+   "slug": "punk-hardcore",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Punk & Hardcore",
+    "ru": "Панк и хардкор",
+    "uk": "Панк і хардкор"
+   },
+   "scope": "Fast, simple, shouted. Hardcore punk stays here without a style for now.",
+   "audioPrompts": [
+    "fast punk rock with simple power chords and shouted vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 123
+  },
+  {
+   "slug": "punk-rock",
+   "parent": "punk-hardcore",
+   "level": 1,
+   "localizedNames": {
+    "en": "Punk Rock",
+    "ru": "Панк-рок",
+    "uk": "Панк-рок"
+   },
+   "scope": "First-wave, garage, horror and street punk.",
+   "audioPrompts": [
+    "raw punk rock with buzzing guitars, fast drums and shouted vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 53
+  },
+  {
+   "slug": "pop-punk",
+   "parent": "punk-hardcore",
+   "level": 1,
+   "localizedNames": {
+    "en": "Pop Punk & Emo",
+    "ru": "Поп-панк и эмо",
+    "uk": "Поп-панк і емо"
+   },
+   "scope": "Melodic choruses, youthful vocals, emo and synth-punk.",
+   "audioPrompts": [
+    "catchy pop punk with bright power chords and melodic youthful vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 55
+  },
+  {
+   "slug": "pop",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Pop",
+    "ru": "Поп",
+    "uk": "Поп"
+   },
+   "scope": "Song-first, polished, vocal-led.",
+   "audioPrompts": [
+    "polished pop song with catchy chorus"
+   ],
+   "minTracks": 25,
+   "estTracks": 441
+  },
+  {
+   "slug": "dance-pop",
+   "parent": "pop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Dance Pop",
+    "ru": "Дэнс-поп",
+    "uk": "Денс-поп"
+   },
+   "scope": "Upbeat club-ready pop.",
+   "audioPrompts": [
+    "upbeat dance pop with four-on-the-floor beat, synths and catchy chorus"
+   ],
+   "minTracks": 25,
+   "estTracks": 121
+  },
+  {
+   "slug": "alt-pop",
+   "parent": "pop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Indie & Alt Pop",
+    "ru": "Инди- и альт-поп",
+    "uk": "Інді- та альт-поп"
+   },
+   "scope": "Intimate, moody or acoustic pop, singer-songwriters, bedroom pop.",
+   "audioPrompts": [
+    "intimate bedroom pop with soft vocals and minimal production"
+   ],
+   "minTracks": 25,
+   "estTracks": 124
+  },
+  {
+   "slug": "k-pop",
+   "parent": "pop",
+   "level": 1,
+   "localizedNames": {
+    "en": "K-Pop",
+    "ru": "K-pop",
+    "uk": "K-pop"
+   },
+   "scope": "Korean idol pop. Wins over dance-pop for idol groups and their soloists.",
+   "audioPrompts": [
+    "k-pop song with energetic group vocals, rap break and glossy production"
+   ],
+   "minTracks": 25,
+   "estTracks": 121
+  },
+  {
+   "slug": "retro-pop",
+   "parent": "pop",
+   "level": 1,
+   "localizedNames": {
+    "en": "Retro Pop",
+    "ru": "Ретро-поп",
+    "uk": "Ретро-поп"
+   },
+   "scope": "Pop and estrada of the 1960s-1990s.",
+   "audioPrompts": [
+    "1980s pop song with gated drums, analog synths and big chorus",
+    "vintage pop ballad with vocal harmonies"
+   ],
+   "minTracks": 25,
+   "estTracks": 75
+  },
+  {
+   "slug": "electronic",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Electronic",
+    "ru": "Электроника",
+    "uk": "Електроніка"
+   },
+   "scope": "Produced, beat or texture first, not rap. Synthwave and hyperpop stay here without a style for now.",
+   "audioPrompts": [
+    "electronic music with synthesizers and programmed drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 304
+  },
+  {
+   "slug": "house",
+   "parent": "electronic",
+   "level": 1,
+   "localizedNames": {
+    "en": "House",
+    "ru": "Хаус",
+    "uk": "Хаус"
+   },
+   "scope": "House, French house, garage, techno.",
+   "audioPrompts": [
+    "house music with four-on-the-floor kick, filtered disco loop and deep bassline"
+   ],
+   "minTracks": 25,
+   "estTracks": 88
+  },
+  {
+   "slug": "edm-breaks",
+   "parent": "electronic",
+   "level": 1,
+   "localizedNames": {
+    "en": "EDM & Breaks",
+    "ru": "EDM и брейкс",
+    "uk": "EDM і брейкс"
+   },
+   "scope": "Big beat, breakbeat, dubstep, festival EDM.",
+   "audioPrompts": [
+    "big beat with loud breakbeats and acid synths",
+    "dubstep with heavy wobble bass drop"
+   ],
+   "minTracks": 25,
+   "estTracks": 49
+  },
+  {
+   "slug": "idm-glitch",
+   "parent": "electronic",
+   "level": 1,
+   "localizedNames": {
+    "en": "IDM & Glitch",
+    "ru": "IDM и глитч",
+    "uk": "IDM і гліч"
+   },
+   "scope": "IDM, glitch hop, trip hop, abstract beats.",
+   "audioPrompts": [
+    "idm with glitchy intricate drum programming and abstract textures"
+   ],
+   "minTracks": 25,
+   "estTracks": 51
+  },
+  {
+   "slug": "phonk",
+   "parent": "electronic",
+   "level": 1,
+   "localizedNames": {
+    "en": "Phonk",
+    "ru": "Фонк",
+    "uk": "Фонк"
+   },
+   "scope": "Drift and Memphis-sample phonk with cowbells; rap only as samples.",
+   "audioPrompts": [
+    "drift phonk with distorted cowbell melody, heavy bass and chopped memphis vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 83
+  },
+  {
+   "slug": "ambient",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Ambient",
+    "ru": "Эмбиент",
+    "uk": "Ембієнт"
+   },
+   "scope": "Beatless or nearly beatless atmosphere that is not from a game or film.",
+   "audioPrompts": [
+    "calm beatless ambient soundscape with slow evolving pads"
+   ],
+   "minTracks": 25,
+   "estTracks": 2
+  },
+  {
+   "slug": "rnb-soul",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "R&B & Soul",
+    "ru": "R&B и соул",
+    "uk": "R&B і соул"
+   },
+   "scope": "Groove-led, sung.",
+   "audioPrompts": [
+    "soulful rhythm and blues with smooth vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 204
+  },
+  {
+   "slug": "contemporary-rnb",
+   "parent": "rnb-soul",
+   "level": 1,
+   "localizedNames": {
+    "en": "Contemporary R&B",
+    "ru": "Современный R&B",
+    "uk": "Сучасний R&B"
+   },
+   "scope": "R&B since the 1990s, including alternative R&B.",
+   "audioPrompts": [
+    "contemporary r&b with smooth layered vocals and slow trap-influenced drums"
+   ],
+   "minTracks": 25,
+   "estTracks": 134
+  },
+  {
+   "slug": "soul-funk",
+   "parent": "rnb-soul",
+   "level": 1,
+   "localizedNames": {
+    "en": "Soul & Funk",
+    "ru": "Соул и фанк",
+    "uk": "Соул і фанк"
+   },
+   "scope": "Classic soul, funk, disco, neo-soul, played by a band.",
+   "audioPrompts": [
+    "classic soul and funk with live band, horns and warm bassline"
+   ],
+   "minTracks": 25,
+   "estTracks": 70
+  },
+  {
+   "slug": "jazz",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Jazz",
+    "ru": "Джаз",
+    "uk": "Джаз"
+   },
+   "scope": "Vocal jazz stays here without a style for now.",
+   "audioPrompts": [
+    "jazz with swinging drums, upright bass and piano"
+   ],
+   "minTracks": 25,
+   "estTracks": 101
+  },
+  {
+   "slug": "classic-jazz",
+   "parent": "jazz",
+   "level": 1,
+   "localizedNames": {
+    "en": "Classic Jazz",
+    "ru": "Классический джаз",
+    "uk": "Класичний джаз"
+   },
+   "scope": "Bebop, cool, hard bop, modal.",
+   "audioPrompts": [
+    "acoustic jazz quartet with saxophone, piano and swinging brushes"
+   ],
+   "minTracks": 25,
+   "estTracks": 45
+  },
+  {
+   "slug": "jazz-fusion",
+   "parent": "jazz",
+   "level": 1,
+   "localizedNames": {
+    "en": "Fusion & Modern Jazz",
+    "ru": "Фьюжн и современный джаз",
+    "uk": "Ф'южн і сучасний джаз"
+   },
+   "scope": "Electric, funk-infused or large modern spiritual jazz.",
+   "audioPrompts": [
+    "jazz fusion with electric piano, funky bass and saxophone solo"
+   ],
+   "minTracks": 25,
+   "estTracks": 35
+  },
+  {
+   "slug": "blues",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Blues",
+    "ru": "Блюз",
+    "uk": "Блюз"
+   },
+   "scope": "Blues form and phrasing, electric or acoustic.",
+   "audioPrompts": [
+    "electric blues with expressive guitar solo and shuffle rhythm"
+   ],
+   "minTracks": 25,
+   "estTracks": 35
+  },
+  {
+   "slug": "classical",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Classical",
+    "ru": "Классика",
+    "uk": "Класика"
+   },
+   "scope": "Composed art music. Game and film scores go to soundtrack.",
+   "audioPrompts": [
+    "classical music performed by orchestra or solo piano"
+   ],
+   "minTracks": 25,
+   "estTracks": 37
+  },
+  {
+   "slug": "folk-country",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Folk & Country",
+    "ru": "Фолк и кантри",
+    "uk": "Фолк і кантрі"
+   },
+   "scope": "Acoustic song traditions.",
+   "audioPrompts": [
+    "acoustic guitar song with storytelling vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 150
+  },
+  {
+   "slug": "country",
+   "parent": "folk-country",
+   "level": 1,
+   "localizedNames": {
+    "en": "Country",
+    "ru": "Кантри",
+    "uk": "Кантрі"
+   },
+   "scope": "Classic, outlaw and modern country, americana.",
+   "audioPrompts": [
+    "country song with twangy guitar, pedal steel and storytelling vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 108
+  },
+  {
+   "slug": "folk",
+   "parent": "folk-country",
+   "level": 1,
+   "localizedNames": {
+    "en": "Folk & Indie Folk",
+    "ru": "Фолк и инди-фолк",
+    "uk": "Фолк та інді-фолк"
+   },
+   "scope": "Quiet acoustic folk, old and new.",
+   "audioPrompts": [
+    "gentle indie folk with fingerpicked acoustic guitar and soft harmonies"
+   ],
+   "minTracks": 25,
+   "estTracks": 42
+  },
+  {
+   "slug": "latin",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Latin",
+    "ru": "Латина",
+    "uk": "Латина"
+   },
+   "scope": "Latin American and Spanish styles. Regional Mexican stays here without a style for now.",
+   "audioPrompts": [
+    "latin music with percussion and spanish vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 159
+  },
+  {
+   "slug": "reggaeton",
+   "parent": "latin",
+   "level": 1,
+   "localizedNames": {
+    "en": "Reggaeton & Latin Trap",
+    "ru": "Реггетон и латин-трэп",
+    "uk": "Регетон і латин-треп"
+   },
+   "scope": "Dembow rhythm or Spanish-language trap.",
+   "audioPrompts": [
+    "reggaeton with dembow rhythm, deep bass and spanish vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 104
+  },
+  {
+   "slug": "latin-pop",
+   "parent": "latin",
+   "level": 1,
+   "localizedNames": {
+    "en": "Latin Pop",
+    "ru": "Латин-поп",
+    "uk": "Латин-поп"
+   },
+   "scope": "Latin pop, ballads, salsa, flamenco pop.",
+   "audioPrompts": [
+    "latin pop song with spanish guitar, percussion and passionate vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 37
+  },
+  {
+   "slug": "afrobeats",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Afrobeats",
+    "ru": "Афробитс",
+    "uk": "Афробітс"
+   },
+   "scope": "West African pop: afrobeats, afropop, amapiano influence.",
+   "audioPrompts": [
+    "afrobeats with syncopated log drums, warm melodies and laid-back vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 126
+  },
+  {
+   "slug": "reggae",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Reggae",
+    "ru": "Регги",
+    "uk": "Регі"
+   },
+   "scope": "Roots, dub, ska, dancehall.",
+   "audioPrompts": [
+    "reggae with offbeat guitar skank, deep bass and relaxed vocals"
+   ],
+   "minTracks": 25,
+   "estTracks": 11
+  },
+  {
+   "slug": "soundtrack",
+   "parent": null,
+   "level": 0,
+   "localizedNames": {
+    "en": "Soundtracks",
+    "ru": "Саундтреки",
+    "uk": "Саундтреки"
+   },
+   "scope": "Written for a game, film or series, when that work is its main identity.",
+   "audioPrompts": [
+    "instrumental video game or film soundtrack"
+   ],
+   "minTracks": 25,
+   "estTracks": 159
+  },
+  {
+   "slug": "game-ambient",
+   "parent": "soundtrack",
+   "level": 1,
+   "localizedNames": {
+    "en": "Game Ambient",
+    "ru": "Игровой эмбиент",
+    "uk": "Ігровий ембієнт"
+   },
+   "scope": "Calm or eerie background music of games (Minecraft, Silent Hill).",
+   "audioPrompts": [
+    "quiet ambient video game music with soft piano and synth pads",
+    "eerie dark ambient horror game soundtrack"
+   ],
+   "minTracks": 25,
+   "estTracks": 84
+  },
+  {
+   "slug": "game-melodic",
+   "parent": "soundtrack",
+   "level": 1,
+   "localizedNames": {
+    "en": "Visual Novels",
+    "ru": "Визуальные новеллы",
+    "uk": "Візуальні новели"
+   },
+   "scope": "Melodic piano, acoustic and light themes of visual novels.",
+   "audioPrompts": [
+    "gentle melodic visual novel theme with piano, strings and light synths"
+   ],
+   "minTracks": 25,
+   "estTracks": 44
+  },
+  {
+   "slug": "game-action",
+   "parent": "soundtrack",
+   "level": 1,
+   "localizedNames": {
+    "en": "Action Game Scores",
+    "ru": "Саундтреки к экшенам",
+    "uk": "Саундтреки до екшенів"
+   },
+   "scope": "Aggressive combat scores (DOOM).",
+   "audioPrompts": [
+    "aggressive video game combat music with distorted synths and down-tuned guitars"
+   ],
+   "minTracks": 25,
+   "estTracks": 31
+  }
+ ],
+ "contexts": [
+  {
+   "slug": "calm",
+   "localizedNames": {
+    "en": "Calm",
+    "ru": "Спокойное",
+    "uk": "Спокійне"
+   },
+   "axes": {
+    "energy": [
+     0,
+     0.35
+    ],
+    "aggression": [
+     0,
+     0.25
+    ]
+   },
+   "filters": {
+    "excludeRoots": [
+     "metal",
+     "punk-hardcore"
+    ]
+   },
+   "audioPrompts": [
+    "calm relaxing warm music"
+   ]
+  },
+  {
+   "slug": "good-mood",
+   "localizedNames": {
+    "en": "Good Mood",
+    "ru": "Хорошее настроение",
+    "uk": "Гарний настрій"
+   },
+   "axes": {
+    "valence": [
+     0.7,
+     1
+    ],
+    "energy": [
+     0.4,
+     0.85
+    ],
+    "aggression": [
+     0,
+     0.4
+    ]
+   },
+   "filters": {
+    "excludeRoots": [
+     "metal"
+    ]
+   },
+   "audioPrompts": [
+    "happy uplifting feel-good music"
+   ]
+  },
+  {
+   "slug": "workout",
+   "localizedNames": {
+    "en": "Workout",
+    "ru": "Для тренировки",
+    "uk": "Для тренування"
+   },
+   "axes": {
+    "energy": [
+     0.75,
+     1
+    ],
+    "danceability": [
+     0.4,
+     1
+    ]
+   },
+   "filters": {
+    "excludeRoots": [
+     "classical",
+     "ambient",
+     "jazz",
+     "folk-country"
+    ],
+    "excludeStyles": [
+     "grindcore",
+     "black-metal"
+    ]
+   },
+   "audioPrompts": [
+    "high-energy workout music with a driving beat"
+   ]
+  },
+  {
+   "slug": "party",
+   "localizedNames": {
+    "en": "Party",
+    "ru": "Вечеринка",
+    "uk": "Вечірка"
+   },
+   "axes": {
+    "danceability": [
+     0.75,
+     1
+    ],
+    "energy": [
+     0.55,
+     1
+    ],
+    "valence": [
+     0.45,
+     1
+    ]
+   },
+   "filters": {
+    "roots": [
+     "pop",
+     "electronic",
+     "hip-hop",
+     "latin",
+     "afrobeats",
+     "rnb-soul",
+     "reggae"
+    ]
+   },
+   "audioPrompts": [
+    "party club music for dancing"
+   ]
+  },
+  {
+   "slug": "focus",
+   "localizedNames": {
+    "en": "Focus",
+    "ru": "Фокус",
+    "uk": "Фокус"
+   },
+   "axes": {
+    "energy": [
+     0.1,
+     0.55
+    ],
+    "aggression": [
+     0,
+     0.3
+    ]
+   },
+   "filters": {
+    "instrumentalOnly": true,
+    "roots": [
+     "ambient",
+     "classical",
+     "electronic",
+     "jazz",
+     "soundtrack"
+    ]
+   },
+   "audioPrompts": [
+    "steady instrumental background music for concentration"
+   ]
+  },
+  {
+   "slug": "sad",
+   "localizedNames": {
+    "en": "Sad",
+    "ru": "Грустное",
+    "uk": "Сумне"
+   },
+   "axes": {
+    "valence": [
+     0,
+     0.25
+    ],
+    "energy": [
+     0,
+     0.5
+    ],
+    "aggression": [
+     0,
+     0.4
+    ]
+   },
+   "filters": {
+    "excludeStyles": [
+     "game-ambient"
+    ]
+   },
+   "audioPrompts": [
+    "sad melancholic emotional song"
+   ]
+  },
+  {
+   "slug": "romance",
+   "localizedNames": {
+    "en": "Romance",
+    "ru": "Романтика",
+    "uk": "Романтика"
+   },
+   "axes": {
+    "valence": [
+     0.35,
+     0.85
+    ],
+    "energy": [
+     0.1,
+     0.55
+    ],
+    "aggression": [
+     0,
+     0.2
+    ]
+   },
+   "filters": {
+    "roots": [
+     "rnb-soul",
+     "pop",
+     "latin",
+     "jazz",
+     "afrobeats",
+     "folk-country"
+    ],
+    "vocalOnly": true
+   },
+   "audioPrompts": [
+    "romantic intimate love song"
+   ]
+  },
+  {
+   "slug": "night-drive",
+   "localizedNames": {
+    "en": "Night Drive",
+    "ru": "Ночная поездка",
+    "uk": "Нічна поїздка"
+   },
+   "axes": {
+    "energy": [
+     0.35,
+     0.75
+    ],
+    "valence": [
+     0.1,
+     0.55
+    ],
+    "acousticness": [
+     0,
+     0.35
+    ]
+   },
+   "filters": {
+    "roots": [
+     "electronic",
+     "hip-hop",
+     "rnb-soul",
+     "pop"
+    ],
+    "styles": [
+     "post-punk"
+    ]
+   },
+   "audioPrompts": [
+    "moody nocturnal music for driving at night"
+   ]
+  },
+  {
+   "slug": "sleep",
+   "localizedNames": {
+    "en": "Sleep",
+    "ru": "Сон",
+    "uk": "Сон"
+   },
+   "axes": {
+    "energy": [
+     0,
+     0.12
+    ],
+    "aggression": [
+     0,
+     0.1
+    ]
+   },
+   "filters": {
+    "roots": [
+     "ambient",
+     "classical",
+     "soundtrack",
+     "jazz",
+     "folk-country"
+    ],
+    "excludeStyles": [
+     "game-action"
+    ]
+   },
+   "audioPrompts": [
+    "very quiet slow soothing music for sleep"
+   ]
+  },
+  {
+   "slug": "anger",
+   "localizedNames": {
+    "en": "Anger",
+    "ru": "Злость",
+    "uk": "Злість"
+   },
+   "axes": {
+    "aggression": [
+     0.85,
+     1
+    ],
+    "energy": [
+     0.7,
+     1
+    ]
+   },
+   "filters": {
+    "roots": [
+     "metal",
+     "punk-hardcore",
+     "hip-hop",
+     "rock"
+    ]
+   },
+   "audioPrompts": [
+    "furious aggressive intense music"
+   ]
+  }
+ ],
+ "approvedAt": "2026-12-13"
+}

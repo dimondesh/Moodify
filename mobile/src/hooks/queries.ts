@@ -3,7 +3,12 @@
  * stale times (frontend/src/hooks/queries).
  */
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { createAlbumRequest, fetchAlbumRequests } from '@moodify/shared/api/albumRequests';
+import {
+  clearAlbumRequests,
+  createAlbumRequest,
+  fetchAlbumRequests,
+  fetchAlbumRequestsOpen,
+} from '@moodify/shared/api/albumRequests';
 import { fetchApiEndpoint, fetchHomeBootstrap } from '@moodify/shared/api/home';
 import { fetchHubById, fetchHubsForUser, fetchHubTree } from '@moodify/shared/api/hubs';
 import {
@@ -310,9 +315,29 @@ export function useAlbumRequests(active: boolean) {
   });
 }
 
+/** True until the server says otherwise. */
+export function useAlbumRequestsOpen() {
+  const userId = useAuthStore((s) => s.user?.id);
+  const { data } = useQuery({
+    queryKey: [...queryKeys.albumRequests, 'open'],
+    queryFn: fetchAlbumRequestsOpen,
+    enabled: Boolean(userId),
+    staleTime: 0,
+  });
+  return data ?? true;
+}
+
+export function useClearAlbumRequests() {
+  return useMutation({
+    mutationFn: clearAlbumRequests,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.albumRequests }),
+  });
+}
+
 export function useCreateAlbumRequest() {
   return useMutation({
     mutationFn: createAlbumRequest,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.albumRequests }),
+    // After an error too: adding may have just been turned off.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.albumRequests }),
   });
 }

@@ -15,6 +15,7 @@ import {
   touchUploadLock,
 } from "./activeUploads.service.js";
 import { Album } from "../../models/album.model.js";
+import { AlbumRequest } from "../../models/albumRequest.model.js";
 import {
   deleteAlbumStubAndMedia,
   purgePartialAlbumIngest,
@@ -83,6 +84,20 @@ const findBlockingJobForAlbum = async (queue, albumId) => {
   return (
     jobs.find((j) => String(j.data?.albumId) === String(albumId)) || null
   );
+};
+
+/** Failed jobs stay in Redis this long; an older stub without a job has lost its queue. */
+const ABANDONED_STUB_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Several backends (production, a developer's machine) share one Mongo, each with its own
+ * Redis. A stub without a job in our queue is being ingested by another one: requeueing it
+ * would wipe the tracks that backend is writing.
+ */
+const isIngestedElsewhere = async (queue, album) => {
+  const jobs = await queue.getJobs(["active", "failed", "completed"]);
+  const ours = jobs.some((j) => String(j.data?.albumId) === String(album._id));
+  return !ours && Date.now() - new Date(album.updatedAt).getTime() < ABANDONED_STUB_MS;
 };
 
 /** Drop zombie active/failed/completed jobs left after a process crash. */
@@ -391,6 +406,12 @@ export const recoverOrphanedAlbumIngests = async () => {
     } else {
       const orphanJob = await findHealthyJobForAlbum(queue, albumId);
       if (orphanJob) continue;
+      if (await isIngestedElsewhere(queue, album)) {
+        console.log(
+          `[albumIngestQueue] Recovery: skip ${albumId}, no job here, another backend has it`,
+        );
+        continue;
+      }
       await clearUnhealthyJobsForAlbum(queue, albumId);
     }
 
@@ -551,6 +572,22 @@ export const createAlbumIngestWorker = () => {
         const stillThere = await Album.findById(albumId).setOptions({
           includeQueued: true,
         });
+        if (stillThere?.status !== "completed") {
+          await AlbumRequest.updateMany(
+            { album: albumId },
+            {
+              $set: {
+                status: "failed",
+                missingTracks: error?.missingTracks ?? [],
+              },
+            },
+          ).catch((err) =>
+            console.error(
+              "[albumIngestQueue] Failed to close requests:",
+              err?.message || err,
+            ),
+          );
+        }
         if (stillThere?.status === "queued") {
           try {
             await deleteAlbumStubAndMedia(albumId);

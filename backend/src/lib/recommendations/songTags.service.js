@@ -7,6 +7,7 @@ import { Album } from "../../models/album.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { Song } from "../../models/song.model.js";
 import { SongFeatures } from "../../models/songFeatures.model.js";
+import { reportGeminiError } from "../integrations/serviceHealth.service.js";
 import { DEFAULT_PARAMS, fuseGenre } from "./fusion.js";
 import {
   answerFields,
@@ -53,6 +54,7 @@ const askModel = async (card) => {
     return answer;
   } catch (err) {
     console.warn(`[SongTags] LLM failed: ${err.message.slice(0, 200)}`);
+    await reportGeminiError(err);
     return null;
   }
 };

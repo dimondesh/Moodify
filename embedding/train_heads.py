@@ -56,7 +56,7 @@ def percentile(v, q):
     return np.interp(v, q, np.linspace(0, 1, len(q)))
 
 
-taxonomy = json.load(open("/docs/recs/taxonomy.json"))["nodes"]
+taxonomy = json.load(open("/out/taxonomy.json"))["nodes"]
 slugs = [n["slug"] for n in taxonomy]
 ix = {s: i for i, s in enumerate(slugs)}
 parent = {n["slug"]: n["parent"] for n in taxonomy}

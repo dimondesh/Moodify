@@ -55,30 +55,40 @@
   },
   "albumRequests": {
     "title": "Add an album",
-    "hint": "Paste a link to a Spotify album and it will appear in Moodify.",
+    "hint": "Paste a link to a Spotify album. It usually takes a few minutes to add.",
     "linkLabel": "Spotify album link",
     "submit": "Add",
-    "listTitle": "Your requests",
-    "empty": "You haven't added anything yet",
+    "listTitle": "Your albums",
+    "closed": "Adding albums is temporarily unavailable",
+    "empty": "Albums you add will show up here",
     "loadError": "Could not load your requests",
     "loginPrompt": "Log in to add albums",
-    "openAlbum": "Open album",
     "retry": "Try again",
+    "openAlbum": "Open album",
+    "exists": "“{{title}}” is already on Moodify",
+    "clear": "Clear",
+    "clearTitle": "Clear the list?",
+    "clearHint": "The albums stay on Moodify, and those being added stay in the list.",
+    "remove": "Remove from the list",
+    "clearError": "Could not clear the list",
+    "gridView": "Grid",
+    "listView": "List",
+    "cancel": "Cancel",
     "status": {
-      "processing": "In progress",
-      "success": "Added",
-      "failed": "Error"
-    },
-    "toast": {
-      "created": "Request accepted",
-      "exists": "This album is already on Moodify"
+      "queued": "In the queue",
+      "processing": "Being added",
+      "failed": "Could not be added",
+      "missing": "Not available: {{tracks}}",
+      "missingMore": "Not available: {{tracks}} and {{count}} more"
     },
     "errors": {
       "invalidLink": "This is not a link to a Spotify album",
       "notFound": "Could not find this album on Spotify",
       "alreadyRequested": "This album is already being added",
+      "tooManyAttempts": "Too many attempts. Try again in {{minutes}} min",
       "tooManyProcessing": "Too many albums in progress. Wait until some of them are added",
       "dailyLimit": "You have reached the daily limit. Try again tomorrow",
+      "disabled": "Adding albums is temporarily unavailable. Try again later",
       "busy": "The service is busy. Try again later",
       "generic": "Could not send the request. Try again"
     }

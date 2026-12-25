@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Writes the GenreNode and MoodContext collections from docs/recs/taxonomy.json.
+ * Writes the GenreNode and MoodContext collections from lib/recommendations/taxonomy.json.
  * Upserts by slug and deletes nothing; old Genre and Mood are not touched.
  *
  *   cd backend && node src/scripts/migrations/seedTaxonomy.js --dry-run

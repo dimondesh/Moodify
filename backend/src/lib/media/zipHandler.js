@@ -158,6 +158,44 @@ const normalizeTrackName = (name) => {
   return s.replace(/[^\p{L}\p{N}]/gu, "");
 };
 
+const CYRILLIC = /\p{Script=Cyrillic}/u;
+const CYRILLIC_TO_LATIN = {
+  а: "a", б: "b", в: "v", г: "g", ґ: "g", д: "d", е: "e", є: "e", ё: "e",
+  ж: "zh", з: "z", и: "i", і: "i", ї: "i", й: "i", к: "k", л: "l", м: "m",
+  н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "kh",
+  ц: "ts", ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "i", ь: "", э: "e",
+  ю: "u", я: "a",
+};
+
+/**
+ * One key for a title in Cyrillic and in Latin letters: Deezer has "Rozovoye
+ * vino" where Spotify has "Розовое вино". Romanizations differ mostly in "kh"
+ * and in "y", "j", "i" next to vowels, so these are reduced to one spelling.
+ */
+const romanizedKey = (name) =>
+  normalizeTrackName(name)
+    .replace(/\p{Script=Cyrillic}/gu, (c) => CYRILLIC_TO_LATIN[c] ?? c)
+    .replace(/kh/g, "h")
+    .replace(/yo/g, "e")
+    .replace(/[yji]+/g, "i")
+    .replace(/(?<=[aeou])i|i(?=[aeou])/g, "");
+
+/** Files named in the other alphabet; "Artist - Title" is compared by title. */
+const findRomanizedTrackFiles = (trackFilesMap, trackName) => {
+  const wanted = romanizedKey(trackName);
+  return (
+    Object.values(trackFilesMap).find(({ audioPath }) => {
+      if (!audioPath) return false;
+      const name = path.basename(audioPath, path.extname(audioPath));
+      const title = name.split(" - ").slice(1).join(" - ") || name;
+      return (
+        CYRILLIC.test(title) !== CYRILLIC.test(trackName) &&
+        romanizedKey(title) === wanted
+      );
+    }) ?? null
+  );
+};
+
 /** @param {string[]} extractedFilePaths */
 export const buildTrackFilesMap = (extractedFilePaths) => {
   const trackFilesMap = {};
@@ -180,6 +218,9 @@ export const findTrackFiles = (trackFilesMap, trackName) => {
   if (trackFilesMap[normalizedName]) {
     return trackFilesMap[normalizedName];
   }
+
+  const romanized = findRomanizedTrackFiles(trackFilesMap, trackName);
+  if (romanized) return romanized;
 
   let bestKey = null;
   for (const fileKey in trackFilesMap) {

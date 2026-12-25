@@ -1,5 +1,5 @@
 // A mood / activity collection ("Workout", "Sad"). It is a rule over audio axes and
-// genre roots, not a tag on songs. Seeded from docs/recs/taxonomy.json.
+// genre roots, not a tag on songs. Seeded from lib/recommendations/taxonomy.json.
 
 import mongoose from "mongoose";
 import { localizedNamesSchema } from "./schemas/localizedNames.schema.js";

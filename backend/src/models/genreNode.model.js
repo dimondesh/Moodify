@@ -1,4 +1,4 @@
-// A node of the genre tree (root → style). Seeded from docs/recs/taxonomy.json
+// A node of the genre tree (root → style). Seeded from lib/recommendations/taxonomy.json
 // by scripts/migrations/seedTaxonomy.js; replaces the free-text Genre in v2.
 
 import mongoose from "mongoose";
