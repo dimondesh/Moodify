@@ -146,6 +146,17 @@ export default function LoginScreen() {
     }
   };
 
+  /** A refused password or code: wrong, or too many attempts. */
+  const attemptError = (
+    response: NonNullable<ReturnType<typeof responseOf>>,
+    wrong = 'auth.codeInvalid',
+  ) =>
+    setError(
+      response.status === 429
+        ? t('auth.rateLimitWait', { seconds: response.data?.retryAfterSeconds ?? RESEND_SECONDS })
+        : t(wrong),
+    );
+
   const submitEmail = () => {
     const value = email.trim();
     if (!value) return setError(t('auth.emailRequired'));
@@ -191,7 +202,7 @@ export default function LoginScreen() {
           toast.error(t('auth.verifyEmailPrompt'));
           go('verify_code');
         } else {
-          setError(t('auth.errorInvalidCredentials'));
+          attemptError(response, 'auth.errorInvalidCredentials');
         }
       },
     );
@@ -227,7 +238,7 @@ export default function LoginScreen() {
         await useAuthStore.getState().verifyEmailCode(email.trim(), form.code);
         toast.show(t('auth.loginSuccess'));
       },
-      () => setError(t('auth.codeInvalid')),
+      (response) => attemptError(response),
     );
   };
 
@@ -239,7 +250,7 @@ export default function LoginScreen() {
         setResetToken(token);
         go('reset_new_password');
       },
-      () => setError(t('auth.codeInvalid')),
+      (response) => attemptError(response),
     );
   };
 

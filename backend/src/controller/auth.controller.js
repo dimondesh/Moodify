@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import bcrypt from "bcrypt";
 import { Resend } from "resend";
 import { User } from "../models/user.model.js";
@@ -25,6 +26,7 @@ import {
   fetchGoogleProfile,
   verifyGoogleIdToken,
 } from "../lib/integrations/googleAuth.service.js";
+import { takeAuthAttemptSlot } from "../lib/users/authRateLimit.js";
 
 const BCRYPT_ROUNDS = 12;
 const CODE_EXPIRY_MS = 15 * 60 * 1000;
@@ -52,8 +54,12 @@ function isStrongPassword(password) {
 }
 
 function generateSixDigitCode() {
-  const n = Math.floor(Math.random() * 1_000_000);
-  return String(n).padStart(6, "0");
+  return String(randomInt(1_000_000)).padStart(6, "0");
+}
+
+/** Behind Cloudflare and nginx `req.ip` is the proxy, not the visitor. */
+function clientIp(req) {
+  return req.headers["cf-connecting-ip"] || req.ip;
 }
 
 async function sendTransactionalEmail({ to, subject, html }) {
@@ -212,6 +218,15 @@ export const verifyEmail = async (req, res) => {
       return res.status(400).json({ error: "Email and code are required" });
     }
 
+    const slot = await takeAuthAttemptSlot("verify-email", normalized, clientIp(req));
+    if (!slot.allowed) {
+      return res.status(429).json({
+        code: "RATE_LIMIT",
+        retryAfterSeconds: slot.retryAfterSeconds,
+        error: "Too many attempts, please try again later",
+      });
+    }
+
     const user = await User.findOne({ email: normalized });
     if (!user || !user.emailVerificationCodeHash) {
       return res.status(400).json({ error: "Invalid or expired code" });
@@ -288,6 +303,15 @@ export const login = async (req, res) => {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
+    const slot = await takeAuthAttemptSlot("login", normalized, clientIp(req));
+    if (!slot.allowed) {
+      return res.status(429).json({
+        code: "RATE_LIMIT",
+        retryAfterSeconds: slot.retryAfterSeconds,
+        error: "Too many attempts, please try again later",
+      });
+    }
+
     const user = await User.findOne({ email: normalized });
     if (!user || !user.passwordHash) {
       return res.status(401).json({ error: "Invalid email or password" });
@@ -297,6 +321,8 @@ export const login = async (req, res) => {
     if (!ok) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
+    // Only wrong passwords count.
+    await slot.release();
 
     if (!user.emailVerified) {
       return res.status(403).json({
@@ -462,6 +488,15 @@ export const verifyResetCode = async (req, res) => {
     const normalized = (email || "").trim().toLowerCase();
     if (!normalized || !code) {
       return res.status(400).json({ error: "Email and code are required" });
+    }
+
+    const slot = await takeAuthAttemptSlot("reset", normalized, clientIp(req));
+    if (!slot.allowed) {
+      return res.status(429).json({
+        code: "RATE_LIMIT",
+        retryAfterSeconds: slot.retryAfterSeconds,
+        error: "Too many attempts, please try again later",
+      });
     }
 
     const user = await User.findOne({ email: normalized });
