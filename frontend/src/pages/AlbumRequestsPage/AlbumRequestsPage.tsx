@@ -474,7 +474,7 @@ const AlbumRequestsPage = () => {
   );
 
   if (!user) {
-    return <UnauthorizedPage description={t("albumRequests.loginPrompt")} />;
+    return <UnauthorizedPage />;
   }
 
   const viewLabel = t(

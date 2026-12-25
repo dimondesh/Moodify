@@ -5,7 +5,7 @@ import { StatusPage } from "@/components/StatusPage";
 import { Button } from "@/components/ui/button";
 
 /** For pages that need an account. */
-export function UnauthorizedPage({ description }: { description?: string }) {
+export function UnauthorizedPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -14,7 +14,7 @@ export function UnauthorizedPage({ description }: { description?: string }) {
       icon={Lock}
       code={401}
       title={t("pages.unauthorized.title")}
-      description={description ?? t("pages.unauthorized.description")}
+      description={t("pages.unauthorized.description")}
     >
       <Button
         onClick={() => navigate(-1)}

@@ -62,7 +62,6 @@
     "closed": "Adding albums is temporarily unavailable",
     "empty": "Albums you add will show up here",
     "loadError": "Could not load your requests",
-    "loginPrompt": "Log in to add albums",
     "retry": "Try again",
     "openAlbum": "Open album",
     "exists": "“{{title}}” is already on Moodify",

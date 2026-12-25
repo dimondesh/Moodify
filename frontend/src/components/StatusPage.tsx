@@ -16,9 +16,9 @@ export function StatusPage({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full min-h-[70vh] items-center justify-center bg-neutral-900">
+    <div className="flex h-full min-h-[70vh] items-center justify-center">
       <div className="space-y-8 px-4 text-center">
-        <div className="flex animate-bounce justify-center">
+        <div className="flex justify-center">
           <Icon className="h-24 w-24 text-violet-500" />
         </div>
         <div className="space-y-4">
