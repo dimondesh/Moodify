@@ -34,6 +34,7 @@ import FormData from "form-data";
 import mongoose from "mongoose";
 import { Song } from "../../models/song.model.js";
 import { SongMix } from "../../models/songMix.model.js";
+import "../../lib/integrations/modalAuth.js";
 
 const TAG = "[backfill:song-mix]";
 const ANALYSIS_SERVICE_URL =

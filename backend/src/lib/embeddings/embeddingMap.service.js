@@ -7,6 +7,7 @@ import "../../models/genre.model.js";
 import "../../models/mood.model.js";
 import { EmbeddingMap } from "../../models/embeddingMap.model.js";
 import { projectEmbeddingsTo2d } from "./projectTo2d.js";
+import "../integrations/modalAuth.js";
 
 export const EMBEDDING_MAP_ENTITIES = [
   "tracks",

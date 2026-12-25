@@ -8,11 +8,13 @@ import { promisify } from "util";
 import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
 import { Song } from "../../models/song.model.js";
 import { VALID_SONG_EMBEDDING } from "../../constants/embedding.js";
+import "../integrations/modalAuth.js";
 
 const execFileAsync = promisify(execFile);
 
 const DEFAULT_MAX_TRACKS = 30;
-const HEALTH_TIMEOUT_MS = 5000;
+// Long enough for a cold start of the service on Modal.
+const HEALTH_TIMEOUT_MS = 60000;
 const TEMP_DIR = path.join(os.tmpdir(), "moodify-embed");
 
 let running = false;

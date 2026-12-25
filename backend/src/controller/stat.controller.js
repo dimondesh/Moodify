@@ -4,6 +4,7 @@ import { Album } from "../models/album.model.js";
 import { Artist } from "../models/artist.model.js";
 import https from "https";
 import axios from "axios";
+import "../lib/integrations/modalAuth.js";
 
 export const getStats = async (req, res, next) => {
   try {

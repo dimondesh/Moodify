@@ -16,3 +16,12 @@ POST JSON `{ "secret", "audio_url" }` — `audio_url` is a public HTTPS file (de
 1. `modal run modal/muq_app.py` — 20-song check against the phase 2 vectors (needs `docs/`)
 2. `modal deploy modal/muq_app.py`
 3. Backend `.env`: `MODAL_MUQ_URL` (the URL printed by the deploy); `RECS_V2=1` computes the features on ingest
+
+# Moodify analyzer + embedding
+
+`modal/services_app.py`: the `analyzer/` and `embedding/` services on CPU containers that scale to zero, built from their Dockerfiles. Redeploy after changing either service.
+
+1. `modal deploy modal/services_app.py` (same secret as Demucs)
+2. Backend `.env`: `ANALYSIS_SERVICE_URL`, `EMBEDDING_SERVICE_URL` (the URLs printed by the deploy), `MODAL_DEMUCS_SECRET`
+
+Without the two URLs the backend keeps calling the local Docker services.

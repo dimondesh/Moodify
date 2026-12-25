@@ -40,6 +40,7 @@ import {
   getAlbumIngestJobStatus,
 } from "../lib/media/albumIngestQueue.service.js";
 import { getCachedEmbeddingMap } from "../lib/embeddings/embeddingMap.service.js";
+import "../lib/integrations/modalAuth.js";
 
 // List endpoints must not ship lyrics / beats / embeddings — those dominate payload size.
 const ADMIN_SONG_LIST_SELECT =

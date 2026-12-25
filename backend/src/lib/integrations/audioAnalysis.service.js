@@ -5,6 +5,7 @@ import path from "path";
 import { SongMix } from "../../models/songMix.model.js";
 import { analyzeAndSaveSongFeatures } from "../recommendations/audioFeatures.service.js";
 import { tagSongAndSave } from "../recommendations/songTags.service.js";
+import "./modalAuth.js";
 
 const analyzeAudioFeatures = async (audioFilePath) => {
   try {

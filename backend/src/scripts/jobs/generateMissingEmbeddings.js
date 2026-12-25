@@ -8,6 +8,7 @@ import util from "util";
 import axios from "axios";
 import FormData from "form-data";
 import { Song } from "../../models/song.model.js";
+import "../../lib/integrations/modalAuth.js";
 
 const execPromise = util.promisify(exec);
 
