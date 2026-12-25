@@ -1424,9 +1424,7 @@ const PlaybackControls = () => {
                 <Button
                   size="icon"
                   variant="ghost"
-                  className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
-                    isDesktopFullScreenOpen ? "text-[#8b5cf6]" : "text-gray-400"
-                  }`}
+                  className="hover:text-white hover:bg-transparent! text-gray-400 h-5 w-5"
                   onClick={() =>
                     isDesktopFullScreenOpen
                       ? closeDesktopFullScreen()
