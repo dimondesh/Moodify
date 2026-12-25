@@ -55,6 +55,8 @@
     "reverb": "Реверб",
     "lyricsPreview": "Текст песни",
     "showFullLyrics": "Показать полный текст",
+    "fullScreen": "На весь экран",
+    "exitFullScreen": "Выйти из полноэкранного режима",
     "toggleShuffle": "Перемешать",
     "smartShuffle": "Smart Shuffle",
     "autoplay": "Автовоспроизведение",

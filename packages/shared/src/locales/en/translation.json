@@ -56,6 +56,8 @@
     "reverb": "Reverb",
     "lyricsPreview": "Lyrics Preview",
     "showFullLyrics": "Show full lyrics",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen",
     "toggleShuffle": "Toggle Shuffle",
     "smartShuffle": "Smart Shuffle",
     "autoplay": "Autoplay",

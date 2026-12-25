@@ -22,6 +22,8 @@ export interface CoverImageProps
   size: ImageSizeKey;
   defaultUrl: string;
   alt: string;
+  /** Overrides the default `sizes` hint when the cover is shown larger than usual. */
+  sizes?: string;
   /** Above-the-fold LCP candidate: eager + high fetch priority. */
   priority?: boolean;
 }
@@ -32,6 +34,7 @@ export function CoverImage({
   defaultUrl,
   alt,
   className,
+  sizes = SIZES_ATTR[size],
   priority = false,
   loading,
   fetchPriority,
@@ -45,7 +48,7 @@ export function CoverImage({
     <img
       src={src}
       srcSet={srcSet}
-      sizes={srcSet ? SIZES_ATTR[size] : undefined}
+      sizes={srcSet ? sizes : undefined}
       alt={alt}
       width={IMAGE_SIZES[size]}
       height={IMAGE_SIZES[size]}

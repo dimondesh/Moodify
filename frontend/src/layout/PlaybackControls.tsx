@@ -18,8 +18,16 @@ import { useAudioSettingsStore, resolvePlaybackRate } from "../lib/webAudio";
 import { webAudioFxSupported } from "@/lib/platform";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Maximize, Share, Shuffle, Sparkles } from "lucide-react";
+import {
+  Maximize,
+  Maximize2,
+  Minimize2,
+  Share,
+  Shuffle,
+  Sparkles,
+} from "lucide-react";
 import { ShareDialog } from "@/layout/ShareDialog";
+import { DesktopFullScreenPlayer } from "./DesktopFullScreenPlayer";
 import { SaveSongToLibraryControl } from "./SaveSongToLibraryControl";
 import Repeat from "@/components/ui/repeat-icon";
 import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
@@ -446,6 +454,9 @@ const PlaybackControls = () => {
   const setIsDesktopLyricsOpen = usePlayerStore(
     (s) => s.setIsDesktopLyricsOpen,
   );
+  const isMobileLyricsFullScreen = usePlayerStore(
+    (s) => s.isMobileLyricsFullScreen,
+  );
   const setIsMobileLyricsFullScreen = usePlayerStore(
     (s) => s.setIsMobileLyricsFullScreen,
   );
@@ -593,6 +604,36 @@ const PlaybackControls = () => {
     setIsFullScreenPlayerOpen(false);
   }, [setIsMobileLyricsFullScreen, setIsFullScreenPlayerOpen]);
 
+  // The full screen lyrics drawer is mobile only: when the window grows past the
+  // breakpoint, both it and the player drawer turn into this one view.
+  const isDesktopFullScreenOpen =
+    isFullScreenPlayerOpen || isMobileLyricsFullScreen;
+
+  const closeDesktopFullScreen = useCallback(() => {
+    setIsMobileLyricsFullScreen(false);
+    setIsFullScreenPlayerOpen(false);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, [setIsMobileLyricsFullScreen, setIsFullScreenPlayerOpen]);
+
+  const openDesktopFullScreen = useCallback(async () => {
+    setIsFullScreenPlayerOpen(true);
+    try {
+      // The whole document, so menus and dialogs portaled to body stay visible.
+      await document.documentElement.requestFullscreen?.();
+    } catch {
+      return; // Refused by the browser: the player still fills the window.
+    }
+    // Closed again while the browser was still switching.
+    if (
+      !usePlayerStore.getState().isFullScreenPlayerOpen &&
+      document.fullscreenElement
+    ) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, [setIsFullScreenPlayerOpen]);
+
   const handleQueueDrawerOpenChange = useCallback(
     (open: boolean) => {
       setIsQueueDrawerOpen(open);
@@ -631,16 +672,12 @@ const PlaybackControls = () => {
 
   const handleArtistClick = (artistId: string) => {
     navigate(`/artists/${artistId}`);
-    if (isCompactView && isFullScreenPlayerOpen) {
-      setIsFullScreenPlayerOpen(false);
-    }
+    closeDesktopFullScreen();
   };
 
   const handleAlbumClick = (albumId: string) => {
     navigate(`/albums/${albumId}`);
-    if (isCompactView && isFullScreenPlayerOpen) {
-      setIsFullScreenPlayerOpen(false);
-    }
+    closeDesktopFullScreen();
   };
 
   if (!currentSong) {
@@ -1063,6 +1100,16 @@ const PlaybackControls = () => {
           </Drawer.Root>
         </>
       ) : (
+        <>
+        {isDesktopFullScreenOpen && (
+          <DesktopFullScreenPlayer
+            song={currentSong}
+            accentColor={lyricsBgColor}
+            onClose={closeDesktopFullScreen}
+            onAlbumClick={handleAlbumClick}
+            onArtistClick={handleArtistClick}
+          />
+        )}
         <footer
           className={`h-20 bg-[#0f0f0f] border-t border-[#2a2a2a] px-4 z-40 overflow-hidden`}
         >
@@ -1218,7 +1265,14 @@ const PlaybackControls = () => {
                   className={`hover:text-white hover:bg-transparent! h-5 w-5 text-gray-400 ${
                     isDesktopLyricsOpen ? "text-[#8b5cf6]" : "text-gray-400"
                   }`}
-                  onClick={() => setIsDesktopLyricsOpen(!isDesktopLyricsOpen)}
+                  onClick={() => {
+                    if (isDesktopFullScreenOpen) {
+                      closeDesktopFullScreen();
+                      setIsDesktopLyricsOpen(true);
+                    } else {
+                      setIsDesktopLyricsOpen(!isDesktopLyricsOpen);
+                    }
+                  }}
                   title={t("player.lyrics")}
                 >
                   <Mic2 className="size-4.5" />
@@ -1328,10 +1382,34 @@ const PlaybackControls = () => {
                     <List className="size-4.5" />
                   </Button>
                 </QueueDropdown>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
+                    isDesktopFullScreenOpen ? "text-[#8b5cf6]" : "text-gray-400"
+                  }`}
+                  onClick={() =>
+                    isDesktopFullScreenOpen
+                      ? closeDesktopFullScreen()
+                      : void openDesktopFullScreen()
+                  }
+                  title={
+                    isDesktopFullScreenOpen
+                      ? t("player.exitFullScreen")
+                      : t("player.fullScreen")
+                  }
+                >
+                  {isDesktopFullScreenOpen ? (
+                    <Minimize2 className="size-4.5" />
+                  ) : (
+                    <Maximize2 className="size-4.5" />
+                  )}
+                </Button>
               </div>
             </div>
           </div>
         </footer>
+        </>
       )}
 
       <QueueDrawer

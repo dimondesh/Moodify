@@ -10,6 +10,7 @@ import { Button } from "../../components/ui/button";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Drawer } from "vaul";
+import { useLyricsAutoScroll } from "@/hooks/useLyricsAutoScroll";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import { useDominantColor } from "@/hooks/useDominantColor";
@@ -25,19 +26,6 @@ function getScrollAreaViewport(root: HTMLElement | null): HTMLElement | null {
       "[data-radix-scroll-area-viewport]",
     ) as HTMLElement | null)
   );
-}
-
-/** Scroll only inside `scrollEl` — avoids scrolling drawer / outer ancestors (scrollIntoView). */
-function scrollLineCenterInViewport(
-  lineEl: HTMLElement | null,
-  scrollEl: HTMLElement | null,
-) {
-  if (!lineEl || !scrollEl) return;
-  const s = scrollEl.getBoundingClientRect();
-  const l = lineEl.getBoundingClientRect();
-  const nextTop =
-    scrollEl.scrollTop + (l.top - s.top) - s.height / 2 + l.height / 2;
-  scrollEl.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
 }
 
 /** Same paint stack as `CoverDominantBackdrop` so header matches lyrics area. */
@@ -66,7 +54,8 @@ function MobileDominantDrawerHeader({
 }
 
 interface LyricsPageProps {
-  variant?: "desktop" | "mobile-drawer";
+  /** `fullscreen` is the right half of the desktop full screen player, which paints the backdrop. */
+  variant?: "desktop" | "mobile-drawer" | "fullscreen";
 }
 
 const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
@@ -82,8 +71,6 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
 
   const lyricsScrollAreaRef = useRef<HTMLDivElement>(null);
   const mobileLyricsScrollRef = useRef<HTMLDivElement>(null);
-  const [isUserScrolling, setIsUserScrolling] = useState(false);
-  const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
 
   const getLyricsScrollEl = useCallback((): HTMLElement | null => {
@@ -135,83 +122,18 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
     setBackdropColor(resolveAccentColor(coverAccentHex));
   }, [coverAccentHex, resolveAccentColor, displaySong?._id, currentSong?._id]);
 
-  useEffect(() => {
-    setIsUserScrolling(false);
-    const viewport = getLyricsScrollEl();
-    if (viewport) {
-      viewport.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }, [displaySong?._id, getLyricsScrollEl]);
+  const activeLineIndex = lyrics.findIndex(
+    (line, index) =>
+      realCurrentTime >= line.time &&
+      (index === lyrics.length - 1 || realCurrentTime < lyrics[index + 1].time),
+  );
 
-  useEffect(() => {
-    const viewport = getLyricsScrollEl();
-    if (!viewport || lyrics.length === 0 || isUserScrolling) return;
-
-    if (realCurrentTime < lyrics[0].time) {
-      if (viewport.scrollTop > 10) {
-        viewport.scrollTo({ top: 0, behavior: "smooth" });
-      }
-      return;
-    }
-
-    const activeLineIndex = lyrics.findIndex(
-      (line, index) =>
-        realCurrentTime >= line.time &&
-        (index === lyrics.length - 1 ||
-          realCurrentTime < lyrics[index + 1].time),
-    );
-
-    if (activeLineIndex === -1) return;
-
-    const root =
-      variant === "mobile-drawer"
-        ? mobileLyricsScrollRef.current
-        : lyricsScrollAreaRef.current;
-    if (!root) return;
-
-    const activeLineElement = root.querySelector(
-      `.lyric-line-${activeLineIndex}`,
-    ) as HTMLElement | null;
-
-    scrollLineCenterInViewport(activeLineElement, viewport);
-  }, [realCurrentTime, lyrics, isUserScrolling, variant, getLyricsScrollEl]);
-
-  const handleScroll = useCallback(() => {
-    if (!isUserScrolling) setIsUserScrolling(true);
-    if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
-    scrollTimeoutRef.current = setTimeout(() => {
-      setIsUserScrolling(false);
-      scrollTimeoutRef.current = null;
-    }, 3000);
-  }, [isUserScrolling]);
-
-  useEffect(() => {
-    const scrollAreaElement = getLyricsScrollEl();
-    if (!scrollAreaElement) return;
-
-    const onTouchStart = () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-        scrollTimeoutRef.current = null;
-      }
-      setIsUserScrolling(true);
-    };
-
-    scrollAreaElement.addEventListener("scroll", handleScroll);
-    scrollAreaElement.addEventListener("touchstart", onTouchStart, {
-      passive: true,
-    });
-    scrollAreaElement.addEventListener("touchend", handleScroll);
-    scrollAreaElement.addEventListener("touchcancel", handleScroll);
-
-    return () => {
-      scrollAreaElement.removeEventListener("scroll", handleScroll);
-      scrollAreaElement.removeEventListener("touchstart", onTouchStart);
-      scrollAreaElement.removeEventListener("touchend", handleScroll);
-      scrollAreaElement.removeEventListener("touchcancel", handleScroll);
-      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
-    };
-  }, [handleScroll, getLyricsScrollEl]);
+  const { resume: resumeAutoScroll } = useLyricsAutoScroll({
+    getScrollEl: getLyricsScrollEl,
+    lyrics,
+    activeLineIndex,
+    songId: displaySong?._id,
+  });
 
   const handleClose = () => {
     if (variant === "mobile-drawer") {
@@ -223,7 +145,7 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
   };
 
   const handleLyricLineClick = (time: number) => {
-    setIsUserScrolling(false);
+    resumeAutoScroll();
     seekToTime(time);
   };
 
@@ -301,6 +223,16 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
       );
     }
 
+    if (variant === "fullscreen") {
+      return (
+        <div className="flex h-full items-center">
+          <p className="text-balance text-3xl font-bold leading-snug tracking-tight text-white/60">
+            {t("player.noLyrics")}
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div className="isolate relative flex h-full min-h-0 w-full flex-col overflow-hidden overscroll-none bg-zinc-950">
         <CoverDominantBackdrop accentColor={backdropColor} />
@@ -320,11 +252,14 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
     );
   }
 
-  const showLyricsEdgeMask = variant === "desktop" && isMobile;
+  const showLyricsEdgeMask =
+    variant === "fullscreen" || (variant === "desktop" && isMobile);
   const lyricLineClass =
     variant === "desktop"
-      ? "py-1.5 text-4xl sm:text-5xl md:text-6xl px-2 font-semibold transition-all duration-200"
-      : "py-1 text-3xl px-2 font-semibold transition-all duration-200";
+      ? "py-1.5 text-4xl sm:text-5xl md:text-6xl px-2 font-semibold transition-colors duration-500 ease-out"
+      : variant === "fullscreen"
+        ? "py-2 text-3xl xl:text-4xl 2xl:text-5xl px-2 font-semibold transition-colors duration-500 ease-out"
+        : "py-1 text-3xl px-2 font-semibold transition-colors duration-500 ease-out";
 
   const lyricsBlocks = (
     <>
@@ -332,10 +267,8 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
       {lyrics.map((line, index) => (
         <p
           key={index}
-          className={`${lyricLineClass} lyric-line-${index} cursor-pointer drop-shadow-md transition-all duration-200 hover:text-white ${
-            realCurrentTime >= line.time &&
-            (index === lyrics.length - 1 ||
-              realCurrentTime < lyrics[index + 1].time)
+          className={`${lyricLineClass} lyric-line-${index} cursor-pointer drop-shadow-md hover:text-white ${
+            index === activeLineIndex
               ? "text-white"
               : "text-white/20 hover:text-zinc-200"
           }`}
@@ -390,25 +323,33 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
     );
   }
 
+  const lyricsScrollArea = (
+    <ScrollArea
+      className="relative z-10 h-full min-h-0 w-full max-w-4xl flex-1 overflow-hidden text-left"
+      ref={lyricsScrollAreaRef}
+      style={{
+        maskImage: showLyricsEdgeMask
+          ? "linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)"
+          : "none",
+        WebkitMaskImage: showLyricsEdgeMask
+          ? "linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)"
+          : "none",
+      }}
+    >
+      {lyricsBlocks}
+    </ScrollArea>
+  );
+
+  if (variant === "fullscreen") {
+    return <div className="flex h-full text-white">{lyricsScrollArea}</div>;
+  }
+
   return (
     <div className="isolate relative flex h-full min-h-0 w-full flex-col overflow-hidden overscroll-none bg-zinc-950">
       <CoverDominantBackdrop accentColor={backdropColor} />
 
       <div className="relative z-10 flex h-full min-h-0 w-full flex-1 flex-col items-center justify-start p-4 pt-6 text-white sm:p-8">
-        <ScrollArea
-          className="relative z-10 h-full min-h-0 w-full max-w-4xl flex-1 overflow-hidden text-left"
-          ref={lyricsScrollAreaRef}
-          style={{
-            maskImage: showLyricsEdgeMask
-              ? "linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)"
-              : "none",
-            WebkitMaskImage: showLyricsEdgeMask
-              ? "linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)"
-              : "none",
-          }}
-        >
-          {lyricsBlocks}
-        </ScrollArea>
+        {lyricsScrollArea}
       </div>
     </div>
   );
