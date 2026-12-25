@@ -78,17 +78,27 @@ const resolveOrCreateArtists = async (spotifyArtists) => {
 export const createQueuedAlbumStubFromSpotify = async (spotifyAlbumUrl) => {
   const spotifyAlbumData = await getAlbumDataFromSpotify(spotifyAlbumUrl);
   if (!spotifyAlbumData) {
-    throw new Error("Could not get album data from Spotify.");
+    const err = new Error("Could not get album data from Spotify.");
+    err.isSpotifyAlbumMissing = true;
+    throw err;
   }
 
-  const existingAlbum = await Album.findOne({
-    title: spotifyAlbumData.name,
-  }).setOptions({ includeQueued: true });
+  // Different artists may have albums with the same title.
+  const artistNames = new Set(
+    (spotifyAlbumData.artists || []).map((a) => a.name.toLowerCase()),
+  );
+  const sameTitle = await Album.find({ title: spotifyAlbumData.name })
+    .populate("artist", "name")
+    .setOptions({ includeQueued: true });
+  const existingAlbum = sameTitle.find((album) =>
+    album.artist.some((a) => artistNames.has(a.name.toLowerCase())),
+  );
   if (existingAlbum) {
     const err = new Error(
       `Альбом с названием "${spotifyAlbumData.name}" уже существует.`,
     );
     err.statusCode = 409;
+    err.existingAlbum = existingAlbum;
     throw err;
   }
 

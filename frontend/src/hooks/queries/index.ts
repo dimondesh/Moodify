@@ -16,5 +16,6 @@ export {
   useRemoveRecentSearch,
   useClearRecentSearches,
 } from "./useSearch";
+export { useAlbumRequests, useCreateAlbumRequest } from "./useAlbumRequests";
 export { useDiscordStatus, useDisconnectDiscord } from "./useDiscord";
 export { useProfileData, useToggleFollow } from "./useProfile";

@@ -3,6 +3,7 @@
  * stale times (frontend/src/hooks/queries).
  */
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { createAlbumRequest, fetchAlbumRequests } from '@moodify/shared/api/albumRequests';
 import { fetchApiEndpoint, fetchHomeBootstrap } from '@moodify/shared/api/home';
 import { fetchHubById, fetchHubsForUser, fetchHubTree } from '@moodify/shared/api/hubs';
 import {
@@ -41,6 +42,7 @@ import { useChatStore } from '@/stores/useChatStore';
 import { toast } from '@/stores/useToastStore';
 
 const HOUR = 60 * 60 * 1000;
+const REQUESTS_POLL_MS = 5000;
 
 export function useHomeBootstrap() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -291,4 +293,26 @@ export function useUserFollow(userId: string) {
       mutation.mutate();
     },
   };
+}
+
+/** Polled while an album is being added; `active` is false when another screen covers the list. */
+export function useAlbumRequests(active: boolean) {
+  const userId = useAuthStore((s) => s.user?.id);
+  return useQuery({
+    queryKey: [...queryKeys.albumRequests, userId],
+    queryFn: fetchAlbumRequests,
+    enabled: Boolean(userId),
+    staleTime: 0,
+    refetchInterval: (query) =>
+      active && query.state.data?.some((r) => r.status === 'processing')
+        ? REQUESTS_POLL_MS
+        : false,
+  });
+}
+
+export function useCreateAlbumRequest() {
+  return useMutation({
+    mutationFn: createAlbumRequest,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.albumRequests }),
+  });
 }

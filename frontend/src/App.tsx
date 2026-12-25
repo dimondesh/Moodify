@@ -32,6 +32,7 @@ import OfflinePage from "./pages/OfflinePage/OfflinePage";
 import LibraryRoute from "./pages/LibraryPage/LibraryRoute";
 import SettingsPage from "./pages/SettingsPage/SettingsPage";
 import ChangePasswordPage from "./pages/ChangePasswordPage/ChangePasswordPage";
+import AlbumRequestsPage from "./pages/AlbumRequestsPage/AlbumRequestsPage";
 import SearchPage from "./pages/SearchPage/SearchPage";
 import HubDetailsPage from "./pages/HubDetailsPage/HubDetailsPage";
 import ChatPage from "./pages/ChatPage/ChatPage";
@@ -203,6 +204,7 @@ function App() {
               element={<PlaylistDetailsPage />}
             />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/requests" element={<AlbumRequestsPage />} />
             <Route path="/artists/:id" element={<ArtistPage />} />
             <Route path="/users/:userId" element={<ProfilePage />} />
             <Route path="/list" element={<DisplayListPage />} />

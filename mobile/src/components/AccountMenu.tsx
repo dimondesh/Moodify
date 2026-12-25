@@ -88,6 +88,12 @@ export function AccountMenu() {
         onPress={() => go('/chat')}
       />
       <Item
+        testID="menu-requests"
+        icon={icons.addToPlaylist}
+        label={t('topbar.addAlbum')}
+        onPress={() => go('/requests')}
+      />
+      <Item
         testID="menu-settings"
         icon={icons.settings}
         label={t('topbar.settings')}

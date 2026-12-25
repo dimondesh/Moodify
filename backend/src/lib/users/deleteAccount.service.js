@@ -2,6 +2,7 @@ import { User } from "../../models/user.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { SavedPlaylist } from "../../models/savedPlaylist.model.js";
 import { SavedAlbum } from "../../models/savedAlbum.model.js";
+import { AlbumRequest } from "../../models/albumRequest.model.js";
 import { LikedSong } from "../../models/likedSong.model.js";
 import { FollowedArtist } from "../../models/followedArtist.model.js";
 import { RecentSearch } from "../../models/recentSearch.model.js";
@@ -57,6 +58,7 @@ export async function deleteUserAccount(userId) {
 
   await Promise.all([
     SavedAlbum.deleteMany({ user: userId }),
+    AlbumRequest.deleteMany({ user: userId }),
     LikedSong.deleteMany({ user: userId }),
     FollowedArtist.deleteMany({ user: userId }),
     RecentSearch.deleteMany({ user: userId }),

@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import {
   Search,
   LogOut,
+  ListPlus,
   Settings,
   UserIcon,
   Users,
@@ -130,6 +131,15 @@ const Topbar = () => {
         >
           <UserIcon className="w-4 h-4 mr-2" />
           {t("topbar.profile")}
+        </Link>
+      </DrawerClose>
+      <DrawerClose asChild>
+        <Link
+          to="/requests"
+          className="flex items-center p-2 cursor-pointer hover:bg-zinc-700 rounded-md"
+        >
+          <ListPlus className="w-4 h-4 mr-2" />
+          {t("topbar.addAlbum")}
         </Link>
       </DrawerClose>
       <DrawerClose asChild>
@@ -430,6 +440,15 @@ const Topbar = () => {
                     >
                       <UserIcon className="w-4 h-4 mr-2" />
                       {t("topbar.profile")}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild className="p-0">
+                    <Link
+                      to="/requests"
+                      className="flex items-center w-full p-2 cursor-pointer hover:bg-zinc-800/50 rounded-sm"
+                    >
+                      <ListPlus className="w-4 h-4 mr-2" />
+                      {t("topbar.addAlbum")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="p-0">

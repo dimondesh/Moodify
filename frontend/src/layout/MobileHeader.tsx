@@ -15,7 +15,7 @@ import {
   DrawerTrigger,
   DrawerClose,
 } from "@/components/ui/drawer";
-import { LogOut, Settings, UserIcon, MessageCircle } from "lucide-react";
+import { ListPlus, LogOut, Settings, UserIcon, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useChatStore } from "@/stores/useChatStore";
 
@@ -61,6 +61,15 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
         >
           <UserIcon className="w-4 h-4 mr-2" />
           {t("topbar.profile")}
+        </Link>
+      </DrawerClose>
+      <DrawerClose asChild>
+        <Link
+          to="/requests"
+          className="flex items-center p-2 cursor-pointer hover:bg-zinc-800/50 rounded-md"
+        >
+          <ListPlus className="w-4 h-4 mr-2" />
+          {t("topbar.addAlbum")}
         </Link>
       </DrawerClose>
       <DrawerClose asChild>

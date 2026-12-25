@@ -47,10 +47,41 @@
     "admin": "Admin",
     "profile": "Profile",
     "settings": "Settings",
+    "addAlbum": "Add album",
     "adminDashboard": "Admin Dashboard",
     "logout": "Log Out",
     "login": "Log In",
     "friendsActivity": "Friends Activity"
+  },
+  "albumRequests": {
+    "title": "Add an album",
+    "hint": "Paste a link to a Spotify album and it will appear in Moodify.",
+    "linkLabel": "Spotify album link",
+    "submit": "Add",
+    "listTitle": "Your requests",
+    "empty": "You haven't added anything yet",
+    "loadError": "Could not load your requests",
+    "loginPrompt": "Log in to add albums",
+    "openAlbum": "Open album",
+    "retry": "Try again",
+    "status": {
+      "processing": "In progress",
+      "success": "Added",
+      "failed": "Error"
+    },
+    "toast": {
+      "created": "Request accepted",
+      "exists": "This album is already on Moodify"
+    },
+    "errors": {
+      "invalidLink": "This is not a link to a Spotify album",
+      "notFound": "Could not find this album on Spotify",
+      "alreadyRequested": "This album is already being added",
+      "tooManyProcessing": "Too many albums in progress. Wait until some of them are added",
+      "dailyLimit": "You have reached the daily limit. Try again tomorrow",
+      "busy": "The service is busy. Try again later",
+      "generic": "Could not send the request. Try again"
+    }
   },
   "player": {
     "noSong": "No song playing",

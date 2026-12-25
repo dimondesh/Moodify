@@ -21,7 +21,8 @@ export function MediaRow({
   subtitle: string;
   images?: ImageVariant[] | null;
   round?: boolean;
-  onPress: () => void;
+  /** Without it the row is not a button. */
+  onPress?: () => void;
   right?: ReactNode;
   testID?: string;
   coverSize?: number;
@@ -32,7 +33,8 @@ export function MediaRow({
     <View style={styles.row}>
       <Pressable
         testID={testID}
-        accessibilityRole="button"
+        accessibilityRole={onPress ? 'button' : undefined}
+        disabled={!onPress}
         accessibilityLabel={`${title}, ${subtitle}`}
         onPress={onPress}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}>

@@ -29,6 +29,7 @@ export const queryKeys = {
     summary: ["library", "summary"] as const,
   },
   discord: ["discord"] as const,
+  albumRequests: ["album-requests"] as const,
   listenHistory: ["songs", "history"] as const,
   search: {
     results: (q: string) => ["search", "results", q] as const,
