@@ -151,11 +151,7 @@ export default function LoginScreen() {
     response: NonNullable<ReturnType<typeof responseOf>>,
     wrong = 'auth.codeInvalid',
   ) =>
-    setError(
-      response.status === 429
-        ? t('auth.rateLimitWait', { seconds: response.data?.retryAfterSeconds ?? RESEND_SECONDS })
-        : t(wrong),
-    );
+    setError(t(response.status === 429 ? 'auth.tooManyAttempts' : wrong));
 
   const submitEmail = () => {
     const value = email.trim();

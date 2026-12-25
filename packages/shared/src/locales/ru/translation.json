@@ -858,6 +858,7 @@
     "codeInvalid": "Неверный или просроченный код.",
     "resendCode": "Отправить код ещё раз",
     "resendInSeconds": "Повторная отправка через {{seconds}} с",
+    "tooManyAttempts": "Слишком много попыток. Попробуйте позже.",
     "rateLimitWait": "Подождите {{seconds}} сек. перед следующей попыткой.",
     "resetVerifyCodeTitle": "Код для сброса пароля",
     "resetVerifyCodeHint": "Мы отправили 6-значный код на вашу почту.",

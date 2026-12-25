@@ -861,6 +861,7 @@
     "codeInvalid": "Invalid or expired code.",
     "resendCode": "Resend code",
     "resendInSeconds": "Resend in {{seconds}}s",
+    "tooManyAttempts": "Too many attempts. Please try again later.",
     "rateLimitWait": "Please wait {{seconds}} seconds before trying again.",
     "resetVerifyCodeTitle": "Enter reset code",
     "resetVerifyCodeHint": "We sent a 6-digit code to your email. Enter it below.",

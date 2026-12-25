@@ -282,9 +282,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
         toast.error(t("auth.verifyEmailPrompt"));
         setSearchParams({ step: "verify_code" });
       } else if (status === 429) {
-        setErrorItem(
-          t("auth.rateLimitWait", { seconds: error.response.data?.retryAfterSeconds ?? 60 }),
-        );
+        setErrorItem(t("auth.tooManyAttempts"));
       } else {
         setErrorItem(
           t("auth.errorInvalidCredentials", "Неверный логин или пароль"),
@@ -367,13 +365,9 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
       setTempEmail("");
       navigate(getPostAuthPath(useAuthStore.getState().user), { replace: true });
     } catch (error: unknown) {
-      const err = error as {
-        response?: { status?: number; data?: { retryAfterSeconds?: number } };
-      };
+      const err = error as { response?: { status?: number } };
       setErrorItem(
-        err.response?.status === 429
-          ? t("auth.rateLimitWait", { seconds: err.response.data?.retryAfterSeconds ?? 60 })
-          : t("auth.codeInvalid"),
+        t(err.response?.status === 429 ? "auth.tooManyAttempts" : "auth.codeInvalid"),
       );
     } finally {
       setIsLoading(false);
@@ -442,13 +436,9 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
       }));
       setSearchParams({ step: "reset_new_password" });
     } catch (error: unknown) {
-      const err = error as {
-        response?: { status?: number; data?: { retryAfterSeconds?: number } };
-      };
+      const err = error as { response?: { status?: number } };
       setErrorItem(
-        err.response?.status === 429
-          ? t("auth.rateLimitWait", { seconds: err.response.data?.retryAfterSeconds ?? 60 })
-          : t("auth.codeInvalid"),
+        t(err.response?.status === 429 ? "auth.tooManyAttempts" : "auth.codeInvalid"),
       );
     } finally {
       setIsLoading(false);
