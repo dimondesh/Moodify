@@ -1,0 +1,32 @@
+/* The window has no title bar: its buttons sit on the page, and the page's top
+   drags it. The long selector is the top bar of sites without the class. */
+:root {
+  --window-topbar: 118px;
+}
+@media (display-mode: fullscreen) {
+  :root {
+    --window-topbar: 1rem;
+  }
+}
+html body :is(.topbar, .sticky.top-0.z-20.justify-between.border-b.px-4.py-3) {
+  -webkit-app-region: drag;
+  padding-left: var(--window-topbar);
+  /* As high as with the logo: the window's buttons are centered on it. */
+  min-height: 65px;
+}
+/* No logo next to the window's buttons. */
+html body :is(.topbar, .sticky.top-0.z-20.justify-between.border-b.px-4.py-3) > :first-child a[href="/"] {
+  display: none;
+}
+html body::before {
+  -webkit-app-region: drag;
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 12px;
+  z-index: 1000;
+  pointer-events: none;
+}
+html body :is(a, button, input, textarea, [role="button"], [role="dialog"], [role="menu"]) {
+  -webkit-app-region: no-drag;
+}

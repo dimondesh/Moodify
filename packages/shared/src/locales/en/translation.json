@@ -258,6 +258,16 @@
     "smartShuffleRepeatsFewer": "Fewer repeats",
     "preset": "Preset",
     "reduceMotion": "Reduce Motion",
+    "appIcon": {
+      "title": "App icon",
+      "descDesktop": "Changes the Dock icon while the app is open.",
+      "descWeb": "Changes the tab icon. An installed web app keeps the one it was added with.",
+      "default": "Default",
+      "mono": "Black and white",
+      "monoInverted": "White and black",
+      "studio": "Studio",
+      "error": "The icon couldn't be changed"
+    },
     "changePassword": "Change password",
     "changePasswordDesc": "Update your account password",
     "changePasswordUnavailable": "Password login is not enabled for this account.",
@@ -997,5 +1007,10 @@
     "hidden": "Hidden from this mix",
     "undo": "Undo",
     "error": "Couldn't save. Try again."
+  },
+  "desktopLogin": {
+    "title": "Sign in to Moodify",
+    "hint": "Continue here, then you'll be back in the app.",
+    "invalid": "This page is opened by the Moodify app."
   }
 }

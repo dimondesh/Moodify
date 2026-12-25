@@ -1,0 +1,33 @@
+{
+  "name": "moodify-desktop",
+  "productName": "Moodify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Moodify for macOS",
+  "author": "Moodify",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "dev": "MOODIFY_URL=http://localhost:5173 electron .",
+    "start": "electron .",
+    "build": "electron-builder --mac --arm64"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.moodify.desktop",
+    "files": ["src/**/*", "icons/**/*"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "mac": {
+      "category": "public.app-category.music",
+      "icon": "build/icon.icon",
+      "target": ["dmg"],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "darkModeSupport": true,
+      "extendInfo": { "CFBundleLocalizations": ["en", "ru", "uk"] }
+    }
+  }
+}

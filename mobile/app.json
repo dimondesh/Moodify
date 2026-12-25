@@ -2,7 +2,7 @@
   "expo": {
     "name": "Moodify",
     "slug": "moodify",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "moodify",
@@ -65,6 +65,35 @@
         }
       ],
       "expo-sqlite",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Mono",
+            "ios": "./assets/images/app-icons/mono.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/mono-foreground.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "MonoInverted",
+            "ios": "./assets/images/app-icons/mono-inverted.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/mono-inverted-foreground.png",
+              "backgroundColor": "#ffffff"
+            }
+          },
+          {
+            "name": "Studio",
+            "ios": "./assets/images/app-icons/studio.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/studio-foreground.png",
+              "backgroundColor": "#7b39ec"
+            }
+          }
+        ]
+      ],
       "./plugins/withReleaseSigning"
     ],
     "experiments": {

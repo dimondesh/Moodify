@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,6 +16,7 @@ import { PLAYBACK_RATE_PRESETS, type PlaybackRatePreset } from '@moodify/shared/
 import { Button } from '@/components/Button';
 import { Icon, icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
+import { AppIconPicker } from '@/components/settings/AppIconPicker';
 import { DiscordRow } from '@/components/settings/DiscordRow';
 import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
 import { Slider } from '@/components/Slider';
@@ -30,7 +32,7 @@ import {
   setWifiOnly,
   useOfflineStore,
 } from '@/offline/useOfflineStore';
-import { CROSSFADE_MAX_SEC } from '@/player/transitions';
+import { CROSSFADE_MAX_SEC } from '@moodify/shared/player/transitions';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -117,7 +119,7 @@ function PlaybackSpeed() {
   );
 }
 
-/** Mobile only: crossfade length, off or 1–12 s (player/transitions.ts). */
+/** Mobile only: crossfade length, off or 1–12 s (shared player/transitions.ts). */
 function Crossfade() {
   const { t } = useTranslation();
   const seconds = useAudioSettingsStore((s) => s.crossfadeSeconds);
@@ -498,6 +500,7 @@ export default function SettingsScreen() {
               }
             />
           ) : null}
+          <AppIconPicker />
           <SwitchRow
             testID="settings-reduce-motion"
             label={t('settings.reduceMotion')}
@@ -584,6 +587,9 @@ export default function SettingsScreen() {
           title={t('topbar.logout')}
           onPress={() => void useAuthStore.getState().logout()}
         />
+        <Text testID="app-version" style={[styles.description, styles.version]}>
+          Moodify {Constants.expoConfig?.version}
+        </Text>
         {__DEV__ ? (
           <Pressable testID="open-spike" onPress={() => router.push('/dev/spike')}>
             <Text style={styles.description}>Audio spike (dev)</Text>
@@ -637,4 +643,5 @@ const styles = StyleSheet.create({
   dangerTitle: { ...typography.body, color: colors.destructive, fontWeight: '600' },
   dangerLink: { ...typography.label, color: colors.destructive },
   description: { ...typography.caption, color: colors.mutedForeground },
+  version: { textAlign: 'center' },
 });

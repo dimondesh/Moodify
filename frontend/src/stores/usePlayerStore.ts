@@ -4,6 +4,8 @@ import toast from "react-hot-toast";
 import { useOfflineStore } from "./useOfflineStore";
 import { silentAudioService } from "@/lib/silentAudioService";
 import { unlockAudioElement } from "@/lib/audioBridge";
+import { isDesktopApp } from "@/lib/desktopApp";
+import { useAudioSettingsStore } from "@/lib/webAudio";
 import {
   fetchSongById,
   fetchAlbumTitle,
@@ -87,6 +89,10 @@ export const usePlayerStore = create<PlayerStore>()(
         else silentAudioService.pause();
       },
       defaultMasterVolume: isMobileDevice() ? 100 : 75,
+      // The desktop app's controller plays a skip when its URL is here (as on mobile).
+      switchBeforeData: isDesktopApp,
+      wantsMixOrder: () =>
+        isDesktopApp && useAudioSettingsStore.getState().automixEnabled,
     }),
     {
       name: "moodify-player-storage",

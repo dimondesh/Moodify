@@ -1,5 +1,6 @@
 import "./lib/sharedSetup";
 import "./stores/useConnectStore";
+import "./lib/appIcon";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";

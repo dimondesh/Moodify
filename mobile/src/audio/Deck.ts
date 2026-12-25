@@ -13,28 +13,10 @@
  * apply once it is open, so nothing here ever waits for the network.
  * Moved from src/dev/spike/SpikeEngine.ts.
  */
-import { AudioContext, AudioNode, BiquadFilterNode, GainNode } from 'react-native-audio-api';
-
-/**
- * AutoMix bass swap: two cascaded high-passes (24 dB/oct, -6 dB here) cut a
- * deck's bass, about where a DJ mixer's low EQ does (a shelf left the bass's
- * overtones under the other track's bass line); at rest they sit at
- * BASS_REST_HZ (flat).
- */
-export const BASS_KILL_HZ = 170;
-export const BASS_REST_HZ = 10;
-/** AutoMix filter sweeps at rest: a high-pass this low and a low-pass this high let everything through. */
-export const SWEEP_REST_HZ = 10;
-export const SWEEP_TOP_HZ = 20000;
-/**
- * No resonance (Butterworth): a resonant peak moving with the sweep reads as a
- * pitch and adds level. Web Audio's Q of low- and high-passes is in dB.
- */
-const SWEEP_Q = 20 * Math.log10(Math.SQRT1_2);
-/** AutoMix EQ bands (with the bass cut: a DJ mixer's 3-band EQ), flat (0 dB) at rest. */
-const MID_HZ = 1000;
-const MID_Q = 0.8;
-const HIGH_SHELF_HZ = 4000;
+import { AudioContext, AudioNode } from 'react-native-audio-api';
+import { DeckTone } from '@moodify/shared/audio/DeckTone';
+import type { GraphContext, GraphNode } from '@moodify/shared/audio/graph';
+import type { DeckState, EngineDeck } from '@moodify/shared/audio/types';
 
 /** A source being opened off the JS thread; `status`: 0 opening, 1 ready, 2 failed. */
 type PreparedSource = { readonly status: number; readonly error: string; cancel: () => void };
@@ -82,29 +64,8 @@ type RawEmitter = {
 const emitter = (): RawEmitter =>
   (globalThis as unknown as { AudioEventEmitter: RawEmitter }).AudioEventEmitter;
 
-export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'error';
-
-export class Deck {
-  readonly gain: GainNode;
-  /** AutoMix bass kill: two high-passes moved together, at BASS_REST_HZ except during a blend. */
-  readonly bassCut: [BiquadFilterNode, BiquadFilterNode];
-  /**
-   * AutoMix sweep filters after the EQ, both always in the chain and flat
-   * at rest. Two fixed filters, never one whose type changes: switching the
-   * type on a playing deck made a sweep through the whole range (heard as a
-   * pitch jump right before blends).
-   */
-  readonly highpass: BiquadFilterNode;
-  readonly lowpass: BiquadFilterNode;
-  /** AutoMix EQ: mids (peaking, where the vocals sit) and highs (shelf), flat at rest. */
-  readonly mid: BiquadFilterNode;
-  readonly high: BiquadFilterNode;
-  /**
-   * AutoMix tail: `tailSend` (closed at rest) taps the deck after its filters
-   * but before its gain into the engine's tail reverb: the outgoing track
-   * dissolves into it while its own fader goes down.
-   */
-  readonly tailSend: GainNode;
+/** Strip and filters: DeckTone (shared). */
+export class Deck extends DeckTone implements EngineDeck {
   state: DeckState = 'empty';
   buffering = false;
   error: string | null = null;
@@ -146,87 +107,12 @@ export class Deck {
   constructor(
     private readonly ctx: AudioContext,
     readonly name: string,
-    destination: AudioNode,
+    destination: GraphNode,
     private readonly onChange: () => void,
-    tailBus?: AudioNode,
+    tailBus?: GraphNode,
   ) {
-    this.gain = ctx.createGain();
-    this.gain.connect(destination);
-    this.tailSend = ctx.createGain();
-    this.tailSend.gain.value = 0;
-    if (tailBus) this.tailSend.connect(tailBus);
-    const cut = () => {
-      const f = ctx.createBiquadFilter();
-      f.type = 'highpass';
-      f.frequency.value = BASS_REST_HZ;
-      f.Q.value = SWEEP_Q;
-      return f;
-    };
-    this.bassCut = [cut(), cut()];
-    this.highpass = ctx.createBiquadFilter();
-    this.highpass.type = 'highpass';
-    this.highpass.frequency.value = SWEEP_REST_HZ;
-    this.highpass.Q.value = SWEEP_Q;
-    this.lowpass = ctx.createBiquadFilter();
-    this.lowpass.type = 'lowpass';
-    this.lowpass.frequency.value = SWEEP_TOP_HZ;
-    this.lowpass.Q.value = SWEEP_Q;
-    this.mid = ctx.createBiquadFilter();
-    this.mid.type = 'peaking';
-    this.mid.frequency.value = MID_HZ;
-    this.mid.Q.value = MID_Q;
-    this.mid.gain.value = 0;
-    this.high = ctx.createBiquadFilter();
-    this.high.type = 'highshelf';
-    this.high.frequency.value = HIGH_SHELF_HZ;
-    this.high.gain.value = 0;
-    this.bassCut[0].connect(this.bassCut[1]);
-    this.bassCut[1].connect(this.mid);
-    this.mid.connect(this.high);
-    this.high.connect(this.highpass);
-    this.highpass.connect(this.lowpass);
-    this.lowpass.connect(this.gain);
-    this.lowpass.connect(this.tailSend);
+    super(ctx as unknown as GraphContext, destination, tailBus);
   }
-
-  /** Close the tail reverb send now (what's already in the reverb rings out). */
-  closeTail() {
-    const g = this.tailSend.gain;
-    try {
-      g.cancelScheduledValues(0);
-      g.setValueAtTime(0, this.ctx.currentTime);
-    } catch {
-      g.value = 0;
-    }
-  }
-
-  /** Filters and EQ bands back to rest now (flat; a new track on this deck, an ended blend); the tail send closes. */
-  resetTone() {
-    this.closeTail();
-    for (const g of [this.mid.gain, this.high.gain]) {
-      try {
-        g.cancelScheduledValues(0);
-        g.setValueAtTime(0, this.ctx.currentTime);
-      } catch {
-        g.value = 0;
-      }
-    }
-    for (const [filter, rest] of [
-      [this.highpass, SWEEP_REST_HZ],
-      [this.lowpass, SWEEP_TOP_HZ],
-      [this.bassCut[0], BASS_REST_HZ],
-      [this.bassCut[1], BASS_REST_HZ],
-    ] as const) {
-      const f = filter.frequency;
-      try {
-        f.cancelScheduledValues(0);
-        f.setValueAtTime(rest, this.ctx.currentTime);
-      } catch {
-        f.value = rest;
-      }
-    }
-  }
-
 
   /** `source`: an HTTP(S) .m4a URL, a file path, or encoded bytes (e.g. a downloaded .m4a). */
   load(source: string | ArrayBuffer, label?: string) {
@@ -287,7 +173,7 @@ export class Deck {
       // AudioNode's constructor only stores the JSI node: wrapping lets the
       // file source join the regular graph like any other node.
       this.wrapper = new AudioNode(this.ctx, raw as never);
-      this.wrapper.connect(this.bassCut[0]);
+      this.wrapper.connect(this.input as unknown as AudioNode);
       this.listen('ended', (id) => (raw.onended = id), () => {
         if (this.isEarlyEnd()) {
           this.recover(this.lastPos);

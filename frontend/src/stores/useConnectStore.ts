@@ -12,6 +12,7 @@ import {
   type ConnectState,
 } from "@moodify/shared/player/connect";
 import i18n from "@/lib/i18n";
+import { isDesktopApp } from "@/lib/desktopApp";
 import { isIosDevice, webAudioFxSupported } from "@/lib/platform";
 import { silentAudioService } from "@/lib/silentAudioService";
 import { unlockAudioElement } from "@/lib/audioBridge";
@@ -96,7 +97,7 @@ function describeDevice(): Omit<ConnectDevice, "id" | "canPlay"> {
           ? "Windows"
           : "Linux";
   return {
-    name: `${system} (${browser})`,
+    name: `${system} (${isDesktopApp ? "Moodify" : browser})`,
     type: phone ? "phone" : tablet ? "tablet" : "computer",
     // As in the player bar: phones and tablets use their own volume buttons.
     supportsVolume: !phone && !tablet,

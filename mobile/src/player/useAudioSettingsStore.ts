@@ -13,7 +13,7 @@ import {
   type PlaybackRatePreset,
 } from '@moodify/shared/lib/playbackRate';
 import type { EffectsSettings } from '@/audio/effects';
-import { CROSSFADE_MAX_SEC } from './transitions';
+import { CROSSFADE_MAX_SEC } from '@moodify/shared/player/transitions';
 import { kvStorage } from '@/lib/storage';
 
 /**
@@ -39,7 +39,7 @@ interface AudioSettings {
   crossfadeSeconds: number;
   /**
    * Mobile only: AutoMix, DJ-style transitions from the track analysis
-   * (player/automix.ts). Pairs it can't mix use the crossfade setting.
+   * (shared player/automix.ts). Pairs it can't mix use the crossfade setting.
    */
   automixEnabled: boolean;
 }

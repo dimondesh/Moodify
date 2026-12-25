@@ -1,10 +1,39 @@
 /**
- * The only way the app touches audio. The player controller
- * (src/player/controller.ts) drives it from the player store. Implementation:
- * RNAudioEngine (react-native-audio-api); phase 6 (EQ, reverb, normalization,
- * analyser) inserts its nodes between its `fxInput` and `master`, and phase 7
- * (crossfade, AutoMix) adds transition types over the same two decks.
+ * The only way the player touches audio. The player controller
+ * (player/playerController.ts) drives it from the player store. Implementation:
+ * DualDeckEngine over a platform's decks: react-native-audio-api on mobile
+ * (RNAudioEngine), WebCodecs and an AudioWorklet in the desktop app
+ * (frontend/src/audio).
  */
+import type { DeckTone } from './DeckTone';
+
+export type DeckState = 'empty' | 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'error';
+
+/** One playback deck as the engine uses it: a source that plays into its DeckTone. */
+export interface EngineDeck extends DeckTone {
+  readonly name: string;
+  readonly state: DeckState;
+  readonly url: string | null;
+  readonly error: string | null;
+  readonly buffering: boolean;
+  /** Opening, and it will play as soon as it can. */
+  readonly starting: boolean;
+  /** Seconds downloaded past the position; Infinity once the rest is here. */
+  readonly bufferedAhead: number;
+  readonly position: number;
+  readonly duration: number;
+  /** As set: media seconds per second. */
+  readonly playbackRate: number;
+  load(source: string): void;
+  /** `when`: context time to start at, sample-accurate; default now. */
+  play(when?: number): void;
+  pause(): void;
+  seek(seconds: number): void;
+  /** `preservesPitch`: time-stretch; else resample. */
+  setRate(rate: number, preservesPitch?: boolean): void;
+  unload(): void;
+}
+
 export type EngineState = 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'error';
 
 export interface EngineSnapshot {
@@ -41,7 +70,7 @@ export type Transition =
   | { kind: 'crossfade'; duration: number }
   | { kind: 'automix' };
 
-/** An AutoMix blend as the engine plays it (src/player/automix.ts plans it). */
+/** An AutoMix blend as the engine plays it (player/automix.ts plans it). */
 export interface AutoMixSchedule {
   /** Current track's time where the blend starts. */
   exitAt: number;
@@ -68,7 +97,7 @@ export interface AutoMixSchedule {
   outBassAt: number;
   /** The current track's level the moment the next one hits (then it falls to silence). */
   tailLevel: number;
-  /** How the current track leaves / the next one comes in: FadeOut / FadeIn in src/player/automix.ts. */
+  /** How the current track leaves / the next one comes in: FadeOut / FadeIn in player/automix.ts. */
   fadeOut: 'eq' | 'sweepHigh' | 'sweepLow' | 'fade' | 'overlapLow' | 'overlapHigh' | 'cut' | 'quick';
   fadeIn: 'bass' | 'eq' | 'highpass' | 'lowpass' | 'overlapLow' | 'overlapHigh' | 'cut' | 'quick';
   /** False: tempos not matched (a quick crossfade or a cut). */

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import type { Song } from '@moodify/shared/types';
-import { pairSeed, planAutoMix, type AutoMixPlan, type AutoMixRefusal } from '@/player/automix';
+import { pairSeed, planAutoMix, type AutoMixPlan, type AutoMixRefusal } from '@moodify/shared/player/automix';
 import { getSongMix } from '@/player/mixCache';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing, typography } from '@/theme';

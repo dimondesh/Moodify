@@ -7,7 +7,7 @@
 // the last bar of it without bass; the two never add up louder than one track; the bar map follows both grids; A's reverb
 // rises over its last bar. Only missing / broken grids, other meters and
 // tempos > 30% apart get a 2 s crossfade; only missing data refuses.
-// Run from the repo root: node mobile/src/player/automix.selfcheck.mjs  (Node >= 23.5)
+// Run from the repo root: node packages/shared/src/player/automix.selfcheck.mjs  (Node >= 23.5)
 import assert from 'node:assert/strict';
 
 const { planAutoMix, keyMatch, blendCurves, blendFilters, levelCurves, dropIndex, dropPoint, pairSeed, pickFades, pickBassSwap, pickBars, PRE_LEVEL, TAIL_LEVEL, CLASH_TAIL_LEVEL, MAX_STRETCH, MAX_MEET, wallTime, outgoingRate, syncedPosition, BASS_LEAD_LEVEL, QUICK_FADE_SEC, plainCurves, CUT_TAIL_SEC, syncNudge, SYNC_SLEW, SYNC_MAX, worstSyncError } =

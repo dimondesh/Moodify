@@ -19,7 +19,7 @@
 import { fetchSongById } from '@moodify/shared/api/music';
 import type { Song } from '@moodify/shared/types';
 import { getAudioEngine } from '@/audio/RNAudioEngine';
-import { pairSeed, planAutoMix, SYNC_MAX, syncedPosition, wallTime, type AutoMixPlan } from '@/player/automix';
+import { pairSeed, planAutoMix, SYNC_MAX, syncedPosition, wallTime, type AutoMixPlan } from '@moodify/shared/player/automix';
 import { getSongMix } from '@/player/mixCache';
 import { useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -68,6 +68,9 @@ async function pickPair(songs: Song[], speedUp = false) {
 
 async function seedPair(a: Song, b: Song, rest: Song[]) {
   const store = usePlayerStore.getState;
+  // Left on from a run by hand, repeat one or another speed means no blend.
+  usePlayerStore.setState({ repeatMode: 'off' });
+  useAudioSettingsStore.setState({ playbackRateEnabled: false });
   await store().playAlbum([a, b, ...rest], 0, { type: 'playlist', entityId: 'dev-automix', entityTitle: 'AutoMix' });
 }
 

@@ -53,6 +53,10 @@ interface AudioSettings {
   playbackRatePreset: PlaybackRatePreset;
   playbackRate: number;
   isReduceMotionEnabled: boolean;
+  /** Desktop app only: crossfade between tracks, seconds (0 = off, up to CROSSFADE_MAX_SEC). */
+  crossfadeSeconds: number;
+  /** Desktop app only: AutoMix (shared player/automix.ts). Pairs it can't mix use the crossfade. */
+  automixEnabled: boolean;
 }
 
 interface AudioStore extends AudioSettings {
@@ -70,6 +74,8 @@ interface AudioStore extends AudioSettings {
   setPlaybackRatePreset: (preset: PlaybackRatePreset) => void;
   setPlaybackRate: (rate: number) => void;
   setIsReduceMotionEnabled: (isLoading: boolean) => void;
+  setCrossfadeSeconds: (seconds: number) => void;
+  setAutomixEnabled: (enabled: boolean) => void;
 }
 
 export const useAudioSettingsStore = create<AudioStore>()(
@@ -87,6 +93,11 @@ export const useAudioSettingsStore = create<AudioStore>()(
       playbackRatePreset: "normal",
       playbackRate: 1.0,
       isReduceMotionEnabled: false,
+      crossfadeSeconds: 0,
+      automixEnabled: false,
+
+      setCrossfadeSeconds: (seconds) => set({ crossfadeSeconds: seconds }),
+      setAutomixEnabled: (enabled) => set({ automixEnabled: enabled }),
 
       setIsReduceMotionEnabled: (enabled) =>
         set({ isReduceMotionEnabled: enabled }),

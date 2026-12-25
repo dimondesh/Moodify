@@ -1,4 +1,4 @@
-import { useGoogleLogin } from "@react-oauth/google";
+import { useGoogleAccessToken } from "@/hooks/useGoogleAccessToken";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -13,10 +13,10 @@ function SignInOAuthInner() {
     (s) => s.completeGoogleAccessToken,
   );
 
-  const googleLogin = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
+  const googleLogin = useGoogleAccessToken({
+    onToken: async (accessToken) => {
       try {
-        await completeGoogleAccessToken(tokenResponse.access_token);
+        await completeGoogleAccessToken(accessToken);
         toast.success(t("auth.loginSuccess"));
         navigate(getPostAuthPath(useAuthStore.getState().user), {
           replace: true,
@@ -33,7 +33,6 @@ function SignInOAuthInner() {
     onError: () => {
       toast.error(t("auth.googleSignInFailed"));
     },
-    scope: "openid email profile",
   });
 
   return (

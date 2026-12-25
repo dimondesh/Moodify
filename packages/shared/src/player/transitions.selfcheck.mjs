@@ -1,7 +1,7 @@
 // Guards the crossfade decision (mobile phase 7a): off by default, never
 // between neighbouring tracks of an album played as that album, never longer
 // than a quarter of either track, and a seek into the tail fades what is left.
-// Run from the repo root: node mobile/src/player/transitions.selfcheck.mjs  (Node >= 23.5)
+// Run from the repo root: node packages/shared/src/player/transitions.selfcheck.mjs  (Node >= 23.5)
 import assert from 'node:assert/strict';
 
 const { planTrackTransition, crossfadeStart, equalPowerCurves, isAlbumNeighbour, CROSSFADE_MAX_SEC } =

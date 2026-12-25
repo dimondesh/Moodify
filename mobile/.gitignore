@@ -43,6 +43,9 @@ example
 /android
 /modules/*/android/build
 
+# APKs from scripts/release.mjs
+/releases
+
 # screenshots from simulator self-checks
 .screenshots/
 

@@ -9,6 +9,8 @@ import {
 import LeftSidebar from "./LeftSidebar";
 import FriendsActivity from "./FriendsActivity";
 import AudioPlayer from "./AudioPlayer";
+import DesktopPlayer from "./DesktopPlayer";
+import { isDesktopApp } from "@/lib/desktopApp";
 import PlaybackControls from "./PlaybackControls";
 import Topbar from "@/layout/Topbar";
 import MobileHeader from "@/layout/MobileHeader";
@@ -204,7 +206,7 @@ const MainLayout = () => {
       )}
     >
       <DynamicTitleUpdater />
-      <AudioPlayer />
+      {isDesktopApp ? <DesktopPlayer /> : <AudioPlayer />}
       {isMobile && !isChatConversation && (
         <MobileHeader title={getMobileHeaderTitle(location.pathname)} />
       )}

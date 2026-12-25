@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
-import { useGoogleLogin } from "@react-oauth/google";
+import { useGoogleAccessToken } from "@/hooks/useGoogleAccessToken";
 import { useAuthStore } from "../../stores/useAuthStore";
 import {
   checkAuthEmail,
@@ -46,11 +46,11 @@ function AuthGoogleOAuthButton({
   );
   const setTempEmail = useAuthStore((s) => s.setTempEmail);
 
-  const googleLogin = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
+  const googleLogin = useGoogleAccessToken({
+    onToken: async (accessToken) => {
       setIsLoading(true);
       try {
-        await completeGoogleAccessToken(tokenResponse.access_token);
+        await completeGoogleAccessToken(accessToken);
         setTempEmail("");
         toast.success(t("auth.loginSuccess"));
         navigate(getPostAuthPath(useAuthStore.getState().user), {
@@ -71,7 +71,6 @@ function AuthGoogleOAuthButton({
     onError: () => {
       toast.error(t("auth.googleSignInFailed"));
     },
-    scope: "openid email profile",
   });
 
   return (
