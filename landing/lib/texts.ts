@@ -68,9 +68,9 @@ export interface Texts {
 
 export const TEXTS: Record<Lang, Texts> = {
   en: {
-    title: "Moodify Music: streaming with AutoMix and mixes by sound",
+    title: "Moodify: Music that sounds like you",
     description:
-      "Moodify finds music by how it sounds, mixes tracks like a DJ and turns off the voice in a song. Synced lyrics, offline, friends. Mac, Android, browser.",
+      "A music streaming service that hears what you love in a song and finds more music with the same feeling. Press play and listen for free.",
     headline: "Music that sounds like you",
     lead: "Streaming that finds music by how it sounds, mixes tracks on the beat and turns off the voice in a song with one button.",
     openBrowser: "Open in browser",
@@ -102,7 +102,7 @@ export const TEXTS: Record<Lang, Texts> = {
       "speed",
       "music without a connection",
       "chat with friends",
-      "your song in Discord",
+      "Discord integration",
     ],
     downloadTitle: "Download",
     soon: "Coming soon",
@@ -140,9 +140,9 @@ export const TEXTS: Record<Lang, Texts> = {
     motion: { pause: "Stop the animation", play: "Play the animation" },
   },
   ru: {
-    title: "Moodify Music: стриминг с AutoMix и миксами по звучанию",
+    title: "Moodify: музыка, которая звучит как ты",
     description:
-      "Moodify подбирает музыку по звучанию, сводит треки как диджей и выключает голос в песне. Тексты в такт, офлайн, чат с друзьями. Mac, Android и браузер.",
+      "Музыкальный стриминг, который слышит, за что ты любишь песню, и находит другие с тем же чувством. Включай и слушай бесплатно.",
     headline: "Музыка, которая звучит как ты",
     lead: "Стриминг, который подбирает музыку по звучанию, сводит треки в такт и одной кнопкой выключает голос в песне.",
     openBrowser: "Открыть в браузере",
@@ -174,7 +174,7 @@ export const TEXTS: Record<Lang, Texts> = {
       "скорость",
       "музыка без интернета",
       "чат с друзьями",
-      "твоя песня в Discord",
+      "интеграция с Discord",
     ],
     downloadTitle: "Скачать",
     soon: "Скоро",
@@ -216,9 +216,9 @@ export const TEXTS: Record<Lang, Texts> = {
     motion: { pause: "Остановить анимацию", play: "Включить анимацию" },
   },
   uk: {
-    title: "Moodify Music: стримінг з AutoMix і міксами за звучанням",
+    title: "Moodify: музика, яка звучить як ти",
     description:
-      "Moodify добирає музику за звучанням, зводить треки як діджей і вимикає голос у пісні. Тексти в такт, офлайн, чат із друзями. Mac, Android і браузер.",
+      "Музичний стримінг, який чує, за що ти любиш пісню, і знаходить інші з тим самим відчуттям. Вмикай і слухай безкоштовно.",
     headline: "Музика, яка звучить як ти",
     lead: "Стримінг, який добирає музику за звучанням, зводить треки в такт і однією кнопкою вимикає голос у пісні.",
     openBrowser: "Відкрити в браузері",
@@ -250,7 +250,7 @@ export const TEXTS: Record<Lang, Texts> = {
       "швидкість",
       "музика без інтернету",
       "чат із друзями",
-      "твоя пісня в Discord",
+      "інтеграція з Discord",
     ],
     downloadTitle: "Завантажити",
     soon: "Незабаром",
