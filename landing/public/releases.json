@@ -13,5 +13,10 @@
     "version": "1.4.0",
     "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.4.0/Moodify-1.4.0.apk",
     "size": 59546828
+  },
+  "ios": {
+    "version": "1.4.0",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.4.0/Moodify-1.4.0.ipa",
+    "size": 24829910
   }
 }

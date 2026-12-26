@@ -1,0 +1,33 @@
+{
+  "name": "Moodify",
+  "website": "https://moodify-music.com",
+  "iconURL": "https://moodify-music.com/Moodify.png",
+  "apps": [
+    {
+      "name": "Moodify",
+      "bundleIdentifier": "com.moodify.mobile",
+      "developerName": "Moodify",
+      "localizedDescription": "Music that sounds like you.",
+      "iconURL": "https://moodify-music.com/Moodify.png",
+      "category": "entertainment",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSPhotoLibraryUsageDescription": "Moodify uses your photos to set a playlist cover or your profile picture.",
+          "NSFaceIDUsageDescription": "Allow Moodify to access your Face ID biometric data."
+        }
+      },
+      "versions": [
+        {
+          "version": "1.4.0",
+          "buildVersion": "10400",
+          "date": "2026-12-26T21:42:35.178Z",
+          "downloadURL": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.4.0/Moodify-1.4.0.ipa",
+          "size": 24829910,
+          "minOSVersion": "16.4"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
