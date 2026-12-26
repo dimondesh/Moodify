@@ -20,8 +20,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   Maximize,
-  Maximize2,
-  Minimize2,
+  Minimize,
   Share,
   Shuffle,
   Sparkles,
@@ -511,6 +510,10 @@ const PlaybackControls = () => {
   const rightPanel = useUIStore((s) => s.rightPanel);
   const setRightPanel = useUIStore((s) => s.setRightPanel);
   // Over the full screen player, which starts without a panel.
+  const isFullScreenLyricsHidden = useUIStore(
+    (s) => s.isFullScreenLyricsHidden,
+  );
+  const toggleFullScreenLyrics = useUIStore((s) => s.toggleFullScreenLyrics);
   const [fullScreenPanel, setFullScreenPanel] = useState<RightPanelView | null>(
     null,
   );
@@ -1326,18 +1329,25 @@ const PlaybackControls = () => {
               <DesktopSeekRow />
             </div>
             <div className="flex items-center gap-4 min-w-[180px] w-[30%] justify-end">
-              {!isIosDevice && (
+              {(!isIosDevice || isDesktopFullScreenOpen) && (
                 <Button
                   size="icon"
                   variant="ghost"
-                  disabled={currentSong?.lyrics === ""}
-                  className={`hover:text-white hover:bg-transparent! h-5 w-5 text-gray-400 ${
-                    isDesktopLyricsOpen ? "text-[#8b5cf6]" : "text-gray-400"
+                  disabled={
+                    !isDesktopFullScreenOpen && currentSong?.lyrics === ""
+                  }
+                  className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
+                    (
+                      isDesktopFullScreenOpen
+                        ? !isFullScreenLyricsHidden
+                        : isDesktopLyricsOpen
+                    )
+                      ? "text-[#8b5cf6]"
+                      : "text-gray-400"
                   }`}
                   onClick={() => {
                     if (isDesktopFullScreenOpen) {
-                      closeDesktopFullScreen();
-                      setIsDesktopLyricsOpen(true);
+                      toggleFullScreenLyrics();
                     } else {
                       setIsDesktopLyricsOpen(!isDesktopLyricsOpen);
                     }
@@ -1488,9 +1498,9 @@ const PlaybackControls = () => {
                   }
                 >
                   {isDesktopFullScreenOpen ? (
-                    <Minimize2 className="size-4.5" />
+                    <Minimize className="size-4.5" />
                   ) : (
-                    <Maximize2 className="size-4.5" />
+                    <Maximize className="size-4.5" />
                   )}
                 </Button>
               </div>

@@ -35,6 +35,7 @@ interface UIStore {
   rightPanel: RightPanelView | null;
   /** The Jam's members and settings above the queue. */
   isJamExpanded: boolean;
+  isFullScreenLyricsHidden: boolean;
   isChatConversationOpen: boolean;
   librarySearchQuery: string;
   libraryViewMode: LibraryViewMode;
@@ -46,6 +47,7 @@ interface UIStore {
   setEntityTypeFilter: (filter: EntityTypeFilter | null) => void;
   setRightPanel: (view: RightPanelView | null) => void;
   setIsJamExpanded: (isExpanded: boolean) => void;
+  toggleFullScreenLyrics: () => void;
   setChatConversationOpen: (isOpen: boolean) => void;
   setLibrarySearchQuery: (query: string) => void;
   setLibraryViewMode: (mode: LibraryViewMode) => void;
@@ -77,6 +79,7 @@ export const useUIStore = create<UIStore>()(
       isIosDevice: false,
       rightPanel: "friends",
       isJamExpanded: false,
+      isFullScreenLyricsHidden: false,
       isChatConversationOpen: false,
       librarySearchQuery: "",
       libraryViewMode: "grid",
@@ -88,6 +91,8 @@ export const useUIStore = create<UIStore>()(
       setEntityTypeFilter: (filter) => set({ entityTypeFilter: filter }),
       setRightPanel: (view) => set({ rightPanel: view }),
       setIsJamExpanded: (isExpanded) => set({ isJamExpanded: isExpanded }),
+      toggleFullScreenLyrics: () =>
+        set((s) => ({ isFullScreenLyricsHidden: !s.isFullScreenLyricsHidden })),
       setChatConversationOpen: (isOpen) =>
         set({ isChatConversationOpen: isOpen }),
       setLibrarySearchQuery: (query) => set({ librarySearchQuery: query }),
@@ -136,6 +141,7 @@ export const useUIStore = create<UIStore>()(
         libraryFilter: state.libraryFilter,
         entityTypeFilter: state.entityTypeFilter,
         isIosDevice: state.isIosDevice,
+        isFullScreenLyricsHidden: state.isFullScreenLyricsHidden,
         libraryViewMode: state.libraryViewMode,
         albumRequestsViewMode: state.albumRequestsViewMode,
       }),

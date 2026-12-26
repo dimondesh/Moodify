@@ -8,6 +8,7 @@ import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import LyricsPage from "@/pages/LyricsPage/LyricsPage";
 import { useConnectStore } from "@/stores/useConnectStore";
+import { useUIStore } from "@/stores/useUIStore";
 import type { Song } from "@moodify/shared/types";
 
 interface DesktopFullScreenPlayerProps {
@@ -22,7 +23,7 @@ interface DesktopFullScreenPlayerProps {
 
 /**
  * Desktop layout of the full screen player: cover on the left, lyrics on the
- * right. Covers everything above the playback bar, which keeps the controls.
+ * right, or the cover alone in the middle when lyrics are hidden. Covers everything above the playback bar, which keeps the controls.
  */
 export function DesktopFullScreenPlayer({
   song,
@@ -35,6 +36,7 @@ export function DesktopFullScreenPlayer({
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const isRemote = useConnectStore((s) => s.remote);
+  const isLyricsHidden = useUIStore((s) => s.isFullScreenLyricsHidden);
   const openedAtPath = useRef(pathname);
 
   useEffect(() => {
@@ -68,7 +70,9 @@ export function DesktopFullScreenPlayer({
     >
       <CoverDominantBackdrop accentColor={accentColor} />
       <div className="relative z-10 flex h-full">
-        <div className="grid h-full min-w-0 flex-1 grid-cols-2 gap-10 px-10 xl:gap-16 xl:px-16">
+        <div
+          className={`grid h-full min-w-0 flex-1 gap-10 px-10 xl:gap-16 xl:px-16 ${isLyricsHidden ? "grid-cols-1" : "grid-cols-2"}`}
+        >
           <div className="flex min-w-0 flex-col items-center justify-center">
             <div className="w-full max-w-[min(40rem,calc(100vh-17rem))]">
               <CoverImage
@@ -102,9 +106,11 @@ export function DesktopFullScreenPlayer({
               </p>
             </div>
           </div>
-          <div className="min-h-0 min-w-0">
-            <LyricsPage variant="fullscreen" />
-          </div>
+          {!isLyricsHidden && (
+            <div className="min-h-0 min-w-0">
+              <LyricsPage variant="fullscreen" />
+            </div>
+          )}
         </div>
         {panel && <div className="w-80 shrink-0">{panel}</div>}
       </div>
