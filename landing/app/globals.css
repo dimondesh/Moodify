@@ -210,7 +210,7 @@ dt {
   border-radius: 22px;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 .language-menu {
@@ -298,7 +298,8 @@ dt {
 }
 
 .bar-links .bar-download:hover {
-  background: #ddd6fe;
+  background: var(--violet);
+  color: #fff;
 }
 
 .bar-download svg {

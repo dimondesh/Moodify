@@ -4,9 +4,9 @@ import { QUESTIONS } from "@/lib/questions";
 import { PLAYER, releases } from "@/lib/site";
 import { pagePath, TEXTS, type Lang, type Page } from "@/lib/texts";
 
-const Brand = ({ lang, logo, size }: { lang: Lang; logo: string; size: number }) => (
+const Brand = ({ lang, size }: { lang: Lang; size: number }) => (
   <a className="brand" href={pagePath(lang)}>
-    <img src={logo} alt="" width={size} height={size} />
+    <img src="/logo.svg" alt="" width={size} height={size} />
     Moodify
   </a>
 );
@@ -15,7 +15,7 @@ export function Header({ lang }: { lang: Lang }) {
   const t = TEXTS[lang];
   return (
     <header className="bar">
-      <Brand lang={lang} logo="/logo.svg" size={44} />
+      <Brand lang={lang} size={44} />
       <div className="bar-links">
         <a className="bar-sign-in" href={`${PLAYER}/login`}>
           {t.signIn}
@@ -33,7 +33,7 @@ export function Header({ lang }: { lang: Lang }) {
 export function Footer({ lang, page }: { lang: Lang; page: Page }) {
   return (
     <footer>
-      <Brand lang={lang} logo="/logo-solid.svg" size={36} />
+      <Brand lang={lang} size={36} />
       <a href={pagePath(lang, "faq")} aria-current={page === "faq" ? "page" : undefined}>
         {QUESTIONS[lang].heading}
       </a>
