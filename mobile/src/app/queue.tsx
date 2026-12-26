@@ -15,8 +15,10 @@ import { Icon, icons, type IconName } from '@/components/Icon';
 import { DraggableList, useDragAutoscroll } from '@/components/player/DraggableList';
 import { useHeldValue } from '@/hooks/useHeldValue';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
+import { isInJam } from '@moodify/shared/player/jam';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState } from '@/player/hooks';
+import { useJamStore } from '@/player/useJamStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, fadeGradient, radius, spacing, typography } from '@/theme';
 
@@ -38,6 +40,8 @@ function QueueRow({
   removeLabel: string;
   reorderLabel: string;
 }) {
+  const { t } = useTranslation();
+  const inJam = useJamStore(isInJam);
   return (
       <View style={styles.row} testID={`queue-row-${song._id}`}>
         <Pressable
@@ -53,6 +57,11 @@ function QueueRow({
             <Text numberOfLines={1} style={styles.rowArtist}>
               {artistNames(song)}
             </Text>
+            {inJam && song.jamAddedBy ? (
+              <Text numberOfLines={1} style={[styles.rowArtist, { color: colors.primary }]}>
+                {t('jam.addedBy', { name: song.jamAddedBy.name })}
+              </Text>
+            ) : null}
           </View>
         </Pressable>
         <Pressable

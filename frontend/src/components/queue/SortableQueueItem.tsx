@@ -5,6 +5,7 @@ import { GripVertical, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, formatDuration, getArtistNames } from "@/lib/utils";
 import type { Song } from "@moodify/shared/types";
+import { JamAddedBy } from "@/components/jam/JamAddedBy";
 import { getImageUrlByKey } from "@/lib/imageUrl";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 
@@ -141,6 +142,7 @@ function QueueItemContent({
         </div>
         <div className={styles.subtitle}>
           {getArtistNames(Array.isArray(song.artist) ? song.artist : [], [])}
+        <JamAddedBy song={song} />
         </div>
       </div>
 

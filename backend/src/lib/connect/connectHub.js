@@ -32,6 +32,10 @@ export function createConnectHub({
   save = async () => {},
   /** What the user plays now: the player state, null when nothing is active. */
   onPlayback = () => {},
+  /** Changed fields of the player (`full`: all of it), for a Jam's guests. */
+  onState = () => {},
+  /** The active device stays active however long it is paused (a Jam's host). */
+  keepActive = () => false,
   now = Date.now,
   ...options
 }) {
@@ -126,6 +130,7 @@ export function createConnectHub({
     session.activeDeviceId = null;
     if (session.state) session.state.isPlaying = false;
     report(session);
+    onState(session.userId, { isPlaying: false }, false);
     broadcast(session, "connect:session", view(session, true));
     if (session.devices.size === 0) {
       persist(session);
@@ -136,7 +141,10 @@ export function createConnectHub({
   const watchIdle = (session) => {
     clearTimeout(session.idleTimer);
     if (!session.activeDeviceId || session.state?.isPlaying) return;
-    session.idleTimer = setTimeout(() => release(session), idleMs);
+    session.idleTimer = setTimeout(() => {
+      if (keepActive(session.userId)) watchIdle(session);
+      else release(session);
+    }, idleMs);
   };
 
   /** The session and the device behind a socket, or null. */
@@ -238,6 +246,7 @@ export function createConnectHub({
       watchIdle(session);
       saveSoon(session);
       report(session);
+      onState(userId, session.state, true);
       emit(socketId, "connect:session", view(session, false));
       broadcast(session, "connect:session", view(session, true), socketId);
     },
@@ -253,6 +262,7 @@ export function createConnectHub({
       watchIdle(session);
       saveSoon(session);
       report(session);
+      onState(userId, patch, false);
       broadcast(session, "connect:state", patch, socketId);
     },
 
@@ -277,7 +287,37 @@ export function createConnectHub({
       saveSoon(session);
       broadcast(session, "connect:session", view(session, true));
       report(session);
+      onState(userId, session.state, true);
       return { ok: true };
+    },
+
+    /** The user's player now, null when not known. */
+    getState(userId) {
+      const session = sessions.get(userId);
+      if (!session?.state) return null;
+      settlePosition(session);
+      return session.state;
+    },
+
+    /** A command from outside the user's devices: a Jam's guest. */
+    commandActive(userId, payload) {
+      const session = sessions.get(userId);
+      const active = session?.devices.get(session.activeDeviceId);
+      if (!active?.socketId) return false;
+      emit(active.socketId, "connect:command", payload);
+      return true;
+    },
+
+    /** The player a user had before a Jam, unless a device of theirs is playing. */
+    async restore(userId, state) {
+      const saved = { ...state, isPlaying: false };
+      const session = await (sessions.get(userId) ?? loading.get(userId));
+      if (!session) return save(userId, saved);
+      if (session.devices.get(session.activeDeviceId)?.socketId) return;
+      session.state = saved;
+      session.positionAt = now();
+      persist(session);
+      release(session);
     },
 
     /** `gone`: nothing plays any more, the sender should do it itself. */

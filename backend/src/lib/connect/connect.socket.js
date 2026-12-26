@@ -8,10 +8,12 @@ const key = (userId) => `connect:session:${userId}`;
 let hub = null;
 
 /** Playback sessions across a user's devices; see connectHub.js. */
-export const initializeConnect = (io) => {
+export const initializeConnect = (io, { onState, keepActive } = {}) => {
   hub = createConnectHub({
     emit: (socketId, event, payload) => io.to(socketId).emit(event, payload),
     onPlayback: setDiscordPlayback,
+    onState,
+    keepActive,
     load: async (userId) => {
       const raw = redisClient.isReady ? await redisClient.get(key(userId)) : null;
       return raw ? JSON.parse(raw) : null;
@@ -23,6 +25,7 @@ export const initializeConnect = (io) => {
       });
     },
   });
+  return hub;
 };
 
 export const registerConnectHandlers = (socket) => {

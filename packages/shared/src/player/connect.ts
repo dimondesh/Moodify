@@ -118,10 +118,14 @@ export interface ConnectOptions {
   isSignedIn: () => boolean;
   /** The other device did not answer. */
   onUnreachable: () => void;
+  /** In a Jam everything plays at normal speed, whatever is set (./jam). */
+  normalSpeed?: () => boolean;
+  /** The server knows this device (after every connection). */
+  onRegistered?: () => void;
 }
 
 /** Everything another device needs to show the player or take it over. */
-const STATE_KEYS = [
+export const STATE_KEYS = [
   "currentSong",
   "queue",
   "userQueue",
@@ -149,7 +153,7 @@ const STATE_KEYS = [
   "masterVolume",
 ] as const satisfies readonly (keyof PlayerStore)[];
 
-type SessionState = Partial<Pick<PlayerStore, (typeof STATE_KEYS)[number]>> & {
+export type SessionState = Partial<Pick<PlayerStore, (typeof STATE_KEYS)[number]>> & {
   isPlaying: boolean;
   position: number;
   rate: number;
@@ -201,7 +205,7 @@ const slimSong = (song: Song): Song => {
 const isSong = (value: any): value is Song =>
   Boolean(value) && typeof value === "object" && "_id" in value && "title" in value;
 
-const slim = (value: unknown): unknown => {
+export const slim = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map((v) => (isSong(v) ? slimSong(v) : v));
   return isSong(value) ? slimSong(value) : value;
 };
@@ -222,7 +226,7 @@ const fingerprint = (key: string, value: unknown): unknown => {
 };
 
 /** Same result on both sides, so shown here at once and sent after. */
-const OPTIMISTIC = [
+export const OPTIMISTIC = [
   "setRepeatMode",
   "setSmartShuffleRepeatMode",
   "setAutoplayEnabled",
@@ -237,7 +241,7 @@ const OPTIMISTIC = [
 ] as const;
 
 /** Depend on the active device (randomness, requests): shown once it answers. */
-const FORWARDED = [
+export const FORWARDED = [
   "setCurrentSong",
   "toggleInstrumental",
   "removeFromQueue",
@@ -321,6 +325,7 @@ export function createConnect(options: ConnectOptions) {
   };
 
   const getRate = () => {
+    if (options.normalSpeed?.()) return 1;
     const s = settings.getState();
     return resolvePlaybackRate(s.playbackRateEnabled, s.playbackRatePreset, s.playbackRate);
   };
@@ -588,6 +593,7 @@ export function createConnect(options: ConnectOptions) {
       registered = true;
       onSession(session, true);
       for (const deliver of pending) deliver();
+      options.onRegistered?.();
     });
   };
 
@@ -847,6 +853,10 @@ export function createConnect(options: ConnectOptions) {
   if (socket.connected) register();
 
   return {
+    /** Makes this the active device if there is none. */
+    activate: () => {
+      if (registered && !connect.getState().activeDeviceId) claim();
+    },
     /** Moves playback to a device, this one included. */
     transferTo: (deviceId: string) => {
       const { activeDeviceId } = connect.getState();

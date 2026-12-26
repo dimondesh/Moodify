@@ -25,10 +25,12 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
 import { selectRemoteDevice } from '@moodify/shared/player/connect';
+import { isInJam } from '@moodify/shared/player/jam';
 import { artistNames } from '@/player/format';
 import { cycleRepeatMode, usePlayerControlsState, useShowSparkles } from '@/player/hooks';
 import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSettingsStore';
 import { useConnectStore } from '@/player/useConnectStore';
+import { useJamStore } from '@/player/useJamStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -305,6 +307,7 @@ export default function PlayerScreen() {
 </Glass>
             ) : null}
             <View style={styles.spacer} />
+            <JamButton />
             <DevicesButton />
             <ControlButton
               glass
@@ -351,6 +354,22 @@ function DevicesButton() {
       active={remote}
       label={t('connect.title')}
       onPress={openDevices}
+    />
+  );
+}
+
+/** Lit during a Jam. */
+function JamButton() {
+  const { t } = useTranslation();
+  const inJam = useJamStore(isInJam);
+  return (
+    <ControlButton
+      glass
+      testID="player-jam"
+      icon={icons.jam}
+      active={inJam}
+      label={t('jam.title')}
+      onPress={() => router.push('/jam')}
     />
   );
 }

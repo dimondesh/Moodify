@@ -66,6 +66,9 @@ import {
   ConnectDevicesButton,
   RemoteDeviceBar,
 } from "@/components/ConnectDevices";
+import { JamButton } from "@/components/jam/JamButton";
+import { isInJam } from "@moodify/shared/player/jam";
+import { useJamStore } from "@/stores/useJamStore";
 
 import { getArtistNames } from "@/lib/utils";
 import { useUIStore } from "@/stores/useUIStore";
@@ -355,6 +358,7 @@ function MediaSessionPositionSync() {
   const currentSong = usePlayerStore((s) => s.currentSong);
   const { playbackRateEnabled, playbackRatePreset, playbackRate } =
     useAudioSettingsStore();
+  const inJam = useJamStore(isInJam);
 
   useEffect(() => {
     if (
@@ -374,11 +378,9 @@ function MediaSessionPositionSync() {
           : null;
     if (safeDuration == null) return;
 
-    const rate = resolvePlaybackRate(
-      playbackRateEnabled,
-      playbackRatePreset,
-      playbackRate,
-    );
+    const rate = inJam
+      ? 1
+      : resolvePlaybackRate(playbackRateEnabled, playbackRatePreset, playbackRate);
     const safePosition = Math.min(
       Math.max(0, Number.isFinite(currentTime) ? currentTime : 0),
       safeDuration,
@@ -402,6 +404,7 @@ function MediaSessionPositionSync() {
     playbackRateEnabled,
     playbackRatePreset,
     playbackRate,
+    inJam,
   ]);
 
   return null;
@@ -1076,6 +1079,7 @@ const PlaybackControls = () => {
                         </div>
 
                         <div className="flex items-center gap-2 justify-end">
+                          <JamButton className="h-8 w-8" iconClassName="size-5" />
                           <ConnectDevicesButton
                             className="h-8 w-8"
                             iconClassName="size-5"
@@ -1381,6 +1385,7 @@ const PlaybackControls = () => {
               )}
 
               <div className="flex items-center gap-3">
+                <JamButton className="h-5 w-5" iconClassName="size-4.5" />
                 <ConnectDevicesButton
                   className="h-5 w-5"
                   iconClassName="size-4.5"

@@ -128,6 +128,8 @@ export default function RootLayout() {
             <Stack.Screen name="song-options" options={sheet} />
             <Stack.Screen name="menu" options={sheet} />
             <Stack.Screen name="devices" options={sheet} />
+            <Stack.Screen name="jam/index" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
+            <Stack.Screen name="jam/[code]" />
             {/* A list: fixed heights instead of fitting the content. */}
             <Stack.Screen
               name="add-to-playlist"

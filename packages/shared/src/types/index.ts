@@ -50,6 +50,8 @@ export interface Song {
   lyrics?: string;
   /** Search only: the lyric line the query matched. */
   lyricsMatch?: string;
+  /** In a Jam: who put it in the queue. */
+  jamAddedBy?: { id: string; name: string };
 }
 
 export interface RecentSearchItem {

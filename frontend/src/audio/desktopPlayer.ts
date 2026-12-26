@@ -11,7 +11,8 @@ import { invalidateListenHistory } from "@/lib/invalidateQueries";
 import { OFFLINE_MEDIA_CACHE } from "@/lib/offlineCacheNames";
 import { resolvePlaybackRate, useAudioSettingsStore } from "@/lib/webAudio";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { takeResumePosition, useConnectStore } from "@/stores/useConnectStore";
+import { jam, takeResumePosition, useConnectStore } from "@/stores/useConnectStore";
+import { useJamStore } from "@/stores/useJamStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { OFFLINE_PREFIX } from "./deckMessages";
@@ -67,6 +68,7 @@ async function start(engine: DesktopEngine) {
     showNowPlaying,
     hideNowPlaying,
     takeResume: takeResumePosition,
+    jam: { store: useJamStore, holdEnd: jam.holdEnd, setProbe: jam.setProbe },
     dev: import.meta.env.DEV,
   });
   // For the console.

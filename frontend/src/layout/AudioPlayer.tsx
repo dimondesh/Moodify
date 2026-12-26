@@ -2,10 +2,13 @@ import { useEffect, useRef, useCallback } from "react";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import {
   allowRemotePlayback,
+  jam,
   stopBlockedPlayback,
   takeResumePosition,
   useConnectStore,
 } from "../stores/useConnectStore";
+import { isInJam } from "@moodify/shared/player/jam";
+import { useJamStore } from "../stores/useJamStore";
 import {
   webAudioService,
   useAudioSettingsStore,
@@ -101,11 +104,10 @@ async function readOfflineAudioBlob(url: string): Promise<Blob | null> {
 function applyPlaybackRate(audio: HTMLAudioElement) {
   const { playbackRateEnabled, playbackRatePreset, playbackRate } =
     useAudioSettingsStore.getState();
-  const rate = resolvePlaybackRate(
-    playbackRateEnabled,
-    playbackRatePreset,
-    playbackRate,
-  );
+  // Together everybody plays at normal speed.
+  const rate = isInJam(useJamStore.getState())
+    ? 1
+    : resolvePlaybackRate(playbackRateEnabled, playbackRatePreset, playbackRate);
   audio.preservesPitch = false;
   audio.defaultPlaybackRate = rate;
   audio.playbackRate = rate;
@@ -169,6 +171,7 @@ const AudioPlayer = () => {
 
   const { playbackRateEnabled, playbackRatePreset, playbackRate } =
     useAudioSettingsStore();
+  const inJam = useJamStore(isInJam);
   const { isOffline } = useOfflineStore();
   const { user } = useAuthStore();
 
@@ -209,6 +212,9 @@ const AudioPlayer = () => {
       play();
       return;
     }
+
+    // A guest of a Jam: the host's device goes on to the next one.
+    if (jam.holdEnd()) return;
 
     const seekVersionBefore = state.seekVersion;
     void state.playNext().finally(() => {
@@ -803,7 +809,43 @@ const AudioPlayer = () => {
     playbackRatePreset,
     playbackRateEnabled,
     songId,
+    inJam,
   ]);
+
+  // A Jam keeps the sound of its members together.
+  useEffect(() => {
+    jam.setProbe({
+      position: () => {
+        const audio = audioRef.current;
+        const song = usePlayerStore.getState().currentSong;
+        return audio &&
+          audio.dataset.moodifySongId === song?._id &&
+          !sourceLoadingRef.current &&
+          !audio.paused &&
+          !audio.seeking &&
+          audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+          ? audio.currentTime
+          : null;
+      },
+      seek: (position) => {
+        if (audioRef.current) audioRef.current.currentTime = position;
+      },
+      restart: (position) => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        fallbackTriggeredRef.current = false;
+        audio.currentTime = position;
+        appDrivenRef.current = true;
+        void audio
+          .play()
+          .catch(() => {})
+          .finally(() => {
+            appDrivenRef.current = false;
+          });
+      },
+    });
+    return () => jam.setProbe(null);
+  }, []);
 
   // Element → store sync + end-of-track
   useEffect(() => {

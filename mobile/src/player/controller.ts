@@ -18,11 +18,13 @@ import { forgetFile, localPath } from '@/offline/db';
 import { isOffline } from '@/offline/network';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
+import { jam } from './connect';
 import { getSongMix } from './mixCache';
 import { hideNowPlaying, showNowPlaying, setUpRemoteControls } from './nowPlaying';
 import { selectEffects, selectPlaybackRate, useAudioSettingsStore } from './useAudioSettingsStore';
 import { usePlaybackStatus } from './usePlaybackStatus';
 import { useConnectStore } from './useConnectStore';
+import { useJamStore } from './useJamStore';
 import { usePlayerStore } from './usePlayerStore';
 import { setBackgroundTimers } from '../../modules/background-timers';
 
@@ -151,6 +153,8 @@ export function startPlayerController(): () => void {
       if (Platform.OS === 'android') AudioManager.observeAudioInterruptions(true);
     },
     onActivity: keepTimers,
+    jam: { store: useJamStore, holdEnd: jam.holdEnd, setProbe: jam.setProbe },
+    takeResume: jam.takeResume,
     attachSystem,
     dev: __DEV__,
   });

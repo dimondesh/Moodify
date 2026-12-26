@@ -25,6 +25,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import { cn } from "../lib/utils";
 import { useTranslation } from "react-i18next";
+import { JamInvites } from "@/components/jam/JamInvites";
 import { PlaylistFormDialog } from "@/components/PlaylistFormDialog";
 import { Drawer } from "vaul";
 const MainLayout = () => {
@@ -303,6 +304,7 @@ const MainLayout = () => {
         )}
       </ResizablePanelGroup>
       <PlaybackControls />
+      <JamInvites />
       {isCompactView &&
         !isChatConversation &&
         !isFullScreenPlayerOpen &&

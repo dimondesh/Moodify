@@ -46,6 +46,7 @@ import { createListenTracker, createPlayTracker, type PlayEvent } from '../lib/l
 import type { Song } from '../types';
 import { pairSeed, planAutoMix, type AutoMixPlan } from './automix';
 import type { ConnectState } from './connect';
+import { isInJam, type AudioProbe, type JamState } from './jam';
 import { peekNextSong, peekPreviousSong, peekUpcoming } from './peekNextSong';
 import type { PlaybackContext, PlayerStore } from './playerStore';
 import { crossfadeStart, planTrackTransition, STEM_FADE_SEC } from './transitions';
@@ -158,6 +159,15 @@ export interface PlayerPlatform<Settings extends PlayerSettings> {
   onActivity?(isPlaying: boolean): void;
   /** Where a song taken over from another device goes on from, once; else 0. */
   takeResume?(songId: string): number;
+  /**
+   * Listening together (./jam): normal speed, plain cuts between tracks, and a
+   * guest's track end waits for the host's.
+   */
+  jam?: {
+    store: Pick<Store<JamState>, 'getState' | 'subscribe'>;
+    holdEnd(): boolean;
+    setProbe(probe: AudioProbe | null): void;
+  };
   /** System events; returns how to stop. */
   attachSystem?(controls: PlayerControls): () => void;
   dev: boolean;
@@ -272,8 +282,10 @@ export function startPlayerController<Settings extends PlayerSettings>(
   let outgoingListen: (ListenFrom & { tracker: ReturnType<typeof createListenTracker> }) | null =
     null;
 
-  const rate = () => selectPlaybackRate(useAudioSettingsStore.getState());
-  const crossfadeSec = () => useAudioSettingsStore.getState().crossfadeSeconds;
+  const inJam = () => Boolean(platform.jam && isInJam(platform.jam.store.getState()));
+  const rate = () => (inJam() ? 1 : selectPlaybackRate(useAudioSettingsStore.getState()));
+  const crossfadeSec = () =>
+    inJam() ? 0 : useAudioSettingsStore.getState().crossfadeSeconds;
 
   const cancelCrossfadeTimer = () => {
     if (crossfadeTimer) clearTimeout(crossfadeTimer);
@@ -751,6 +763,7 @@ export function startPlayerController<Settings extends PlayerSettings>(
       refreshNowPlaying();
       return;
     }
+    if (platform.jam?.holdEnd()) return;
     const seekVersionBefore = s.seekVersion;
     void s.playNext().finally(() => {
       const after = get();
@@ -895,6 +908,7 @@ export function startPlayerController<Settings extends PlayerSettings>(
 
   const automixApplies = (s: PlayerStore) =>
     useAudioSettingsStore.getState().automixEnabled &&
+    !inJam() &&
     rate() === 1 &&
     s.currentPlaybackContext?.type !== 'album' &&
     s.repeatMode !== 'one';
@@ -1009,6 +1023,8 @@ export function startPlayerController<Settings extends PlayerSettings>(
     const s = get();
     const song = s.currentSong;
     if (!song || !s.isPlaying || engine.gaplessArmed || engine.transitioning) return;
+    // The host's device says when a guest's goes on.
+    if (platform.jam?.store.getState().following) return;
     if (crossfadeFor === song._id || crossfadeTimer || automixFor(song._id)) return;
     if ((duration - position) / rate() > GAPLESS_ARM_SEC) return;
     // A crossfade will take this end.
@@ -1307,13 +1323,45 @@ export function startPlayerController<Settings extends PlayerSettings>(
     }
   });
 
+  let appliedRate = rate();
+  const syncRate = () => {
+    const next = rate();
+    if (next === appliedRate) return;
+    appliedRate = next;
+    engine.setRate(next);
+    if (next !== 1) dropAutoMix('speed setting');
+    refreshNowPlaying();
+  };
+
+  const unsubJam = platform.jam?.store.subscribe((s, prev) => {
+    if (isInJam(s) === isInJam(prev)) return;
+    syncRate();
+    cancelCrossfadeTimer();
+    crossfadeFor = null;
+    if (inJam()) dropAutoMix('jam');
+  });
+  platform.jam?.setProbe({
+    position: () => {
+      const snap = engine.snapshot();
+      const song = get().currentSong;
+      return song && loaded.songId === song._id && !loadPending && snap.state === 'playing' && !snap.buffering
+        ? snap.position
+        : null;
+    },
+    seek: (position) => {
+      engine.seek(position);
+      lastPos = position;
+      lastProgressAt = Date.now();
+    },
+    restart: (position) => {
+      endHandled = false;
+      engine.seek(position);
+      engine.play();
+    },
+  });
+
   const unsubSettings = useAudioSettingsStore.subscribe((s, prev) => {
-    const next = selectPlaybackRate(s);
-    if (next !== selectPlaybackRate(prev)) {
-      engine.setRate(next);
-      if (next !== 1) dropAutoMix('speed setting');
-      refreshNowPlaying();
-    }
+    syncRate();
     if (s.automixEnabled !== prev.automixEnabled && !s.automixEnabled) dropAutoMix('turned off');
     platform.applyEffects?.(s, prev);
   });
@@ -1326,7 +1374,7 @@ export function startPlayerController<Settings extends PlayerSettings>(
     log,
   });
 
-  engine.setRate(rate());
+  engine.setRate(appliedRate);
   engine.setVolume(get().masterVolume / 100);
   platform.applyEffects?.(useAudioSettingsStore.getState(), null);
   reconcileSource();
@@ -1346,6 +1394,8 @@ export function startPlayerController<Settings extends PlayerSettings>(
     unsubPlayer();
     unsubConnect();
     unsubSettings();
+    unsubJam?.();
+    platform.jam?.setProbe(null);
     detachSystem?.();
     engine.stop();
     hideNowPlaying();

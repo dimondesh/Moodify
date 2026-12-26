@@ -18,6 +18,11 @@ import {
   initializeConnect,
   registerConnectHandlers,
 } from "../connect/connect.socket.js";
+import {
+  initializeJam,
+  jamConnectHooks,
+  registerJamHandlers,
+} from "../jam/jam.socket.js";
 export let io;
 
 export const initializeSocket = (server) => {
@@ -35,7 +40,7 @@ export const initializeSocket = (server) => {
     // A device's whole queue travels in one message (connect:claim).
     maxHttpBufferSize: 5e6,
   });
-  initializeConnect(io);
+  initializeJam(io, initializeConnect(io, jamConnectHooks));
 
   // One account can hold several sockets (phone and web, two tabs, a reconnect
   // before the old socket timed out). Each joins the room named by the user id:
@@ -87,6 +92,11 @@ export const initializeSocket = (server) => {
 
       socket.userId = user._id.toString();
       socket.data.isAnonymous = Boolean(user.isAnonymous);
+      socket.data.profile = {
+        id: socket.userId,
+        name: user.fullName,
+        images: user.images ?? [],
+      };
       console.log(
         `Socket.IO Middleware: User ${socket.userId} (MongoDB _id) authenticated.`
       );
@@ -113,6 +123,7 @@ export const initializeSocket = (server) => {
     socket.join(userId);
     registerConnectHandlers(socket);
     if (!socket.data.isAnonymous) {
+      registerJamHandlers(socket);
       userSockets.set(userId, socket.id);
       if (!userActivities.has(userId)) userActivities.set(userId, "Idle");
     }

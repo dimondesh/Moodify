@@ -3,6 +3,7 @@ import { cn, getArtistNames } from "@/lib/utils";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import type { Song } from "@moodify/shared/types";
+import { JamAddedBy } from "@/components/jam/JamAddedBy";
 import SongOptionsMenu from "@/components/SongOptionsMenu";
 
 interface QueueDropdownItemProps {
@@ -60,6 +61,7 @@ export function QueueDropdownItem({
         </div>
         <div className="truncate text-xs text-gray-400">
           {getArtistNames(Array.isArray(song.artist) ? song.artist : [], [])}
+        <JamAddedBy song={song} />
         </div>
       </div>
 

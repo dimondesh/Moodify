@@ -11,6 +11,7 @@ import {
   type ConnectDevice,
   type ConnectState,
 } from "@moodify/shared/player/connect";
+import { createJam, isInJam } from "@moodify/shared/player/jam";
 import i18n from "@/lib/i18n";
 import { isDesktopApp } from "@/lib/desktopApp";
 import { isIosDevice, webAudioFxSupported } from "@/lib/platform";
@@ -19,6 +20,7 @@ import { unlockAudioElement } from "@/lib/audioBridge";
 import { useAudioSettingsStore } from "@/lib/webAudio";
 import { useAuthStore } from "./useAuthStore";
 import { useChatStore } from "./useChatStore";
+import { useJamStore } from "./useJamStore";
 import { usePlayerStore } from "./usePlayerStore";
 
 export const useConnectStore = create<ConnectState>(() => initialConnectState);
@@ -108,8 +110,35 @@ function describeDevice(): Omit<ConnectDevice, "id" | "canPlay"> {
 let controller: ReturnType<typeof createConnect> | null = null;
 /** Clicked before the controller was there. */
 let unlocked = false;
+let mayPlay = false;
+
+/** Before createConnect: both wrap the player's actions, this one first. */
+export const jam = createJam({
+  player: usePlayerStore,
+  jam: useJamStore,
+  connect: useConnectStore,
+  socket: useChatStore.getState().socket,
+  getUser: () => {
+    const { user, accessToken } = useAuthStore.getState();
+    return user && accessToken && !user.isAnonymous
+      ? { id: user.id, name: user.fullName }
+      : null;
+  },
+  mayPlay: () => mayPlay || unlocked,
+  onNotice: (notice) => {
+    const message = i18n.t(`jam.notice.${notice}`);
+    const id = `jam.${notice}`;
+    if (notice === "ended") toast(message, { id });
+    else toast.error(message, { id });
+  },
+  // JamInvites shows them.
+  onInvite: () => {},
+  takeSound: () => transferPlayback(useConnectStore.getState().deviceId),
+  activate: () => controller?.activate(),
+});
 
 void Promise.all([tabDeviceId(), mayStartSound()]).then(([id, canPlay]) => {
+  mayPlay = canPlay;
   controller = createConnect({
     player: usePlayerStore,
     connect: useConnectStore,
@@ -122,6 +151,8 @@ void Promise.all([tabDeviceId(), mayStartSound()]).then(([id, canPlay]) => {
     },
     onUnreachable: () =>
       toast.error(i18n.t("connect.unreachable"), { id: "connect.unreachable" }),
+    onRegistered: jam.register,
+    normalSpeed: () => isInJam(useJamStore.getState()),
   });
 });
 
@@ -131,10 +162,12 @@ useConnectStore.subscribe((s, prev) => {
 });
 
 export const takeResumePosition = (songId: string) =>
-  controller?.takeResume(songId) ?? 0;
+  jam.takeResume(songId) || (controller?.takeResume(songId) ?? 0);
 
 /** The browser refused to start the sound without a click on this page. */
 export function stopBlockedPlayback() {
+  mayPlay = false;
+  unlocked = false;
   usePlayerStore.setState({ isPlaying: false });
   controller?.setCanPlay(false);
 }
