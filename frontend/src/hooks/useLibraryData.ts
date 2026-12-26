@@ -69,7 +69,9 @@ export function useLibraryData() {
     (s) => s.downloadedItemIds.size > 0,
   );
 
-  const [downloadedItems, setDownloadedItems] = useState<LibraryItem[]>([]);
+  const [downloadedItems, setDownloadedItems] = useState<
+    LibraryItem[] | null
+  >(null);
 
   // Offline forces the "downloaded" filter; coming back online restores what
   // the user had before (unless they picked another filter meanwhile).
@@ -121,7 +123,7 @@ export function useLibraryData() {
     () =>
       filterLibraryItems({
         libraryItems,
-        downloadedItems,
+        downloadedItems: downloadedItems ?? [],
         entityTypeFilter,
         librarySearchQuery,
         artists,
@@ -137,17 +139,21 @@ export function useLibraryData() {
     ],
   );
 
+  // Read from this device: how many there are is unknown until they arrive.
+  const isLoadingDownloaded =
+    entityTypeFilter === "downloaded" && downloadedItems === null;
+
   const isInitialLoad =
     (isLoadingLibrary && albums.length === 0 && playlists.length === 0) ||
     (isLoadingPlaylists && myPlaylists === undefined);
   const isLoading = isInitialLoad && !isOffline;
   const errorMessage =
-    (libraryError as string | null) || (playlistsError as string | null);
+    (libraryError as string | null) || (playlistsError?.message ?? null);
 
   return {
     libraryItems,
     filteredLibraryItems,
-    downloadedItems,
+    isLoadingDownloaded,
     myPlaylists: resolvedMyPlaylists,
     artists,
     isDownloaded,

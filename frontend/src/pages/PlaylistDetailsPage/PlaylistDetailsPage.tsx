@@ -317,7 +317,7 @@ const PlaylistDetailsPage = () => {
           {t("pages.playlist.errorTitle")}
         </h1>
         <p className="text-red-500">
-          {t("pages.playlist.error")}: {error}
+          {t("errors.somethingWentWrong")}
         </p>
       </div>
     );

@@ -6,6 +6,7 @@ import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import type { Song } from "@moodify/shared/types";
 import { JamAddedBy } from "@/components/jam/JamAddedBy";
+import { PlayingIndicator } from "@/components/queue/PlayingIndicator";
 import SongOptionsMenu from "@/components/SongOptionsMenu";
 
 interface QueuePanelItemProps {
@@ -64,6 +65,7 @@ function QueuePanelItem({
             isCurrent ? "text-[#8b5cf6]" : "text-white",
           )}
         >
+          {isCurrent && <PlayingIndicator />}
           {song.title}
         </div>
         <div className="truncate text-xs text-gray-400">

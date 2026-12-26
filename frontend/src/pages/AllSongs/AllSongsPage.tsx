@@ -61,7 +61,7 @@ const AllSongsPage = () => {
   if (error)
     return (
       <div className="p-4 text-red-500">
-        {t("common.error")}: {error}
+        {t("errors.somethingWentWrong")}
       </div>
     );
   if (!songs || songs.length === 0) {

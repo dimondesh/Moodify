@@ -1,3 +1,4 @@
+import MoodifyLoader from "@/components/ui/MoodifyLoader";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -351,18 +352,6 @@ export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
     });
 
   const renderList = () => {
-    if (isPending) {
-      return (
-        <div className={GRID} aria-hidden="true">
-          {Array.from({ length: 5 }, (_, i) => (
-            <div
-              key={i}
-              className="aspect-square animate-pulse rounded-md bg-zinc-800/50"
-            />
-          ))}
-        </div>
-      );
-    }
     if (isError && !requests) {
       return <p className="text-zinc-400">{t("albumRequests.loadError")}</p>;
     }
@@ -523,6 +512,16 @@ export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
   const viewLabel = t(
     `albumRequests.${viewMode === "grid" ? "listView" : "gridView"}`,
   );
+
+  // Only a loader until the list arrives: it decides where the field goes, and
+  // how many albums there are is unknown.
+  if (isPending) {
+    return (
+      <div className="flex h-full min-h-[60vh] items-center justify-center">
+        <MoodifyLoader />
+      </div>
+    );
+  }
 
   if (inPanel) {
     return (

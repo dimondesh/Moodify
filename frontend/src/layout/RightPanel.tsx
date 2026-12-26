@@ -6,6 +6,7 @@ import { List, ListPlus, MonitorSpeaker, Users, X } from "lucide-react";
 import { DeviceList } from "@/components/ConnectDevices";
 import { QueuePanel } from "@/components/queue/QueuePanel";
 import { Button } from "@/components/ui/button";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { AlbumRequests } from "@/pages/AlbumRequestsPage/AlbumRequestsPage";
 import { useUIStore, type RightPanelView } from "@/stores/useUIStore";
 import FriendsActivity from "./FriendsActivity";
@@ -27,6 +28,7 @@ export function RightPanel({
 }) {
   const { t } = useTranslation();
   const isIosDevice = useUIStore((s) => s.isIosDevice);
+  const reducedMotion = useReducedMotion();
   const { title, Icon } = VIEWS[view];
 
   const content: Record<RightPanelView, () => ReactNode> = {
@@ -68,7 +70,7 @@ export function RightPanel({
         {/* The key replays it for every view; the panel itself opens at once. */}
         <div
           key={view}
-          className="h-full animate-in fade-in slide-in-from-bottom-4 duration-300 ease-out motion-reduce:animate-none"
+          className={reducedMotion ? "h-full" : "panel-enter h-full"}
         >
           {content[view]()}
         </div>

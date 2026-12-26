@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import LyricsPage from "@/pages/LyricsPage/LyricsPage";
 import { useConnectStore } from "@/stores/useConnectStore";
 import { useUIStore } from "@/stores/useUIStore";
@@ -37,6 +38,7 @@ export function DesktopFullScreenPlayer({
   const { pathname } = useLocation();
   const isRemote = useConnectStore((s) => s.remote);
   const isLyricsHidden = useUIStore((s) => s.isFullScreenLyricsHidden);
+  const reducedMotion = useReducedMotion();
   const openedAtPath = useRef(pathname);
 
   useEffect(() => {
@@ -70,10 +72,10 @@ export function DesktopFullScreenPlayer({
     >
       <CoverDominantBackdrop accentColor={accentColor} />
       <div className="relative z-10 flex h-full">
-        <div
-          className={`grid h-full min-w-0 flex-1 gap-10 px-10 xl:gap-16 xl:px-16 ${isLyricsHidden ? "grid-cols-1" : "grid-cols-2"}`}
-        >
-          <div className="flex min-w-0 flex-col items-center justify-center">
+        <div className="relative h-full min-w-0 flex-1 overflow-hidden">
+          <div
+            className={`flex h-full min-w-0 flex-col items-center justify-center pl-10 xl:pl-16 ${reducedMotion ? "" : "transition-[width,padding] duration-500 ease-in-out"} ${isLyricsHidden ? "w-full pr-10 xl:pr-16" : "w-1/2 pr-5 xl:pr-8"}`}
+          >
             <div className="w-full max-w-[min(40rem,calc(100vh-17rem))]">
               <CoverImage
                 entity={song}
@@ -106,11 +108,12 @@ export function DesktopFullScreenPlayer({
               </p>
             </div>
           </div>
-          {!isLyricsHidden && (
-            <div className="min-h-0 min-w-0">
-              <LyricsPage variant="fullscreen" />
-            </div>
-          )}
+          {/* Kept mounted and at its own width, so the lines fade out without rewrapping. */}
+          <div
+            className={`absolute inset-y-0 right-0 w-1/2 pl-5 pr-10 xl:pl-8 xl:pr-16 ${reducedMotion ? "" : "transition-[opacity,translate,visibility] duration-500 ease-in-out"} ${isLyricsHidden ? "invisible translate-x-12 opacity-0" : ""}`}
+          >
+            <LyricsPage variant="fullscreen" />
+          </div>
         </div>
         {panel && <div className="w-80 shrink-0">{panel}</div>}
       </div>

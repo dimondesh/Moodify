@@ -4,11 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 
-interface ErrorFallbackUIProps {
-  error: Error | null;
-}
-
-export const ErrorFallbackUI: React.FC<ErrorFallbackUIProps> = ({ error }) => {
+export const ErrorFallbackUI: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -41,9 +37,6 @@ export const ErrorFallbackUI: React.FC<ErrorFallbackUIProps> = ({ error }) => {
               {t("errors.reloadPage")}
             </button>
           </div>
-          {process.env.NODE_ENV === "development" && error && (
-            <p className="text-gray-500 text-sm mt-2">{error.message}</p>
-          )}
         </CardContent>
       </Card>
     </div>

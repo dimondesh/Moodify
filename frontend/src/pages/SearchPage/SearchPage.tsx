@@ -106,7 +106,7 @@ const SearchPage = () => {
           )}
 
           {queryParam && isSearchLoading && <SearchResultsSkeleton />}
-          {error && <p className="text-red-500">{error}</p>}
+          {error && <p className="text-red-500">{t("errors.somethingWentWrong")}</p>}
 
           {queryParam && !isSearchLoading && !error && !hasResults && (
             <p className="text-gray-400 text-center">

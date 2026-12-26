@@ -282,3 +282,21 @@ body {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
+/* The right panel's content sliding in. It moves by `top`, not by `transform`:
+   a transformed layer is drawn differently, and icons shifted against their
+   labels the moment the animation ended. */
+.panel-enter {
+  position: relative;
+  animation: panel-enter 300ms ease-out;
+}
+
+@keyframes panel-enter {
+  from {
+    top: 1rem;
+    opacity: 0;
+  }
+  to {
+    top: 0;
+    opacity: 1;
+  }
+}

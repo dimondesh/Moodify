@@ -36,7 +36,7 @@ class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       // Если произошла ошибка, рендерим наш красивый компонент
-      return <ErrorFallbackUI error={this.state.error} />;
+      return <ErrorFallbackUI />;
     }
 
     // В противном случае, рендерим дочерние компоненты как обычно

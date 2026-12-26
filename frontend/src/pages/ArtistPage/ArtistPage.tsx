@@ -195,7 +195,7 @@ const ArtistPage = () => {
   if (error) {
     return (
       <main className="flex items-center justify-center h-full text-red-500">
-        <p>{error.message}</p>
+        <p>{t("errors.somethingWentWrong")}</p>
       </main>
     );
   }

@@ -5,6 +5,7 @@ import { GripVertical, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, formatDuration, getArtistNames } from "@/lib/utils";
 import type { Song } from "@moodify/shared/types";
+import { PlayingIndicator } from "@/components/queue/PlayingIndicator";
 import { JamAddedBy } from "@/components/jam/JamAddedBy";
 import { getImageUrlByKey } from "@/lib/imageUrl";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
@@ -107,6 +108,7 @@ function QueueItemContent({
             isCurrent ? "text-[#8b5cf6]" : "text-white",
           )}
         >
+          {isCurrent && <PlayingIndicator />}
           {song.title}
         </div>
         <div className={styles.subtitle}>

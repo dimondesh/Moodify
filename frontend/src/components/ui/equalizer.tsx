@@ -1,4 +1,19 @@
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+
 const Equalizer = () => {
+  const reducedMotion = useReducedMotion();
+
+  // Still bars of different heights with "Reduce motion".
+  if (reducedMotion) {
+    return (
+      <div className="flex items-end gap-[2px] w-4 h-4">
+        {["h-[50%]", "h-full", "h-[70%]", "h-[40%]"].map((height) => (
+          <div key={height} className={`w-[2px] bg-violet-500 ${height}`} />
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-end gap-[2px] w-4 h-4">
       <div className="w-[2px] bg-violet-500 animate-[eqJump_1.2s_steps(5,end)_infinite] [animation-delay:0s]" />

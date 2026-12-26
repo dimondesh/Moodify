@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/button";
+import MoodifyLoader from "../components/ui/MoodifyLoader";
 import PlaylistSkeleton from "../components/ui/skeletons/PlaylistSkeleton";
 import React from "react";
 import { useAuthStore } from "../stores/useAuthStore";
@@ -48,6 +49,7 @@ const LeftSidebar = () => {
     errorMessage,
     hasDownloadedItems,
     isOffline,
+    isLoadingDownloaded,
   } = useLibraryData();
 
   const GridSkeleton = React.memo(() => (
@@ -133,7 +135,9 @@ const LeftSidebar = () => {
           </div>
         )}
 
-        {showLoading ? (
+        {isLoadingDownloaded || (showLoading && entityTypeFilter === "downloaded") ? (
+          <MoodifyLoader className="py-16" />
+        ) : showLoading ? (
           libraryViewMode === "grid" ? (
             <GridSkeleton />
           ) : (
@@ -142,7 +146,7 @@ const LeftSidebar = () => {
         ) : !user ? (
           <LoginPrompt />
         ) : errorMessage && !isOffline ? (
-          <p className="text-red-500 px-2 text-sm text-center">{errorMessage}</p>
+          <p className="text-red-500 px-2 text-sm text-center">{t("errors.somethingWentWrong")}</p>
         ) : filteredLibraryItems.length === 0 ? (
           <p className="text-zinc-400 px-2">
             {librarySearchQuery.trim()

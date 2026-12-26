@@ -11,6 +11,7 @@ import { useQuickCreatePlaylist } from "@/hooks/useQuickCreatePlaylist";
 import { useLibraryData } from "@/hooks/useLibraryData";
 import { getLibraryItemDisplay } from "@/lib/libraryDisplay";
 import EntityTypeFilter from "@/layout/EntityTypeFilter";
+import MoodifyLoader from "@/components/ui/MoodifyLoader";
 import LibraryPageSkeleton from "./LibraryPageSkeleton";
 import { LibrarySearchBar } from "@/components/library/LibrarySearchBar";
 import { LibraryItemRow } from "@/components/library/LibraryItemRow";
@@ -40,6 +41,7 @@ const LibraryPage = () => {
     errorMessage,
     hasDownloadedItems,
     isOffline,
+    isLoadingDownloaded,
   } = useLibraryData();
 
   if (isLoading && !entityTypeFilter) return <LibraryPageSkeleton />;
@@ -50,7 +52,7 @@ const LibraryPage = () => {
         <h1 className="text-2xl sm:text-3xl mb-6 font-bold">
           {t("sidebar.library")}
         </h1>
-        <p className="text-red-500 mt-4 text-center">{errorMessage}</p>
+        <p className="text-red-500 mt-4 text-center">{t("errors.somethingWentWrong")}</p>
       </div>
     );
   }
@@ -128,7 +130,9 @@ const LibraryPage = () => {
             </div>
 
             <div className="flex flex-col gap-2">
-              {filteredLibraryItems.length === 0 ? (
+              {isLoadingDownloaded ? (
+                <MoodifyLoader className="py-16" />
+              ) : filteredLibraryItems.length === 0 ? (
                 <p className="text-gray-400 px-2">
                   {librarySearchQuery.trim()
                     ? t("sidebar.noSearchResults")

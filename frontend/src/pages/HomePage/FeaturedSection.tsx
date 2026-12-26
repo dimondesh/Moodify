@@ -100,7 +100,7 @@ const FeaturedSectionComponent = ({
 
   if (error) {
     return (
-      <p className="text-red-500 mb-4 text-lg">{error.message}</p>
+      <p className="text-red-500 mb-4 text-lg">{t("errors.somethingWentWrong")}</p>
     );
   }
 

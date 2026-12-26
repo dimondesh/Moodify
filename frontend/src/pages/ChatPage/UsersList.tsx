@@ -36,7 +36,7 @@ const UsersList = ({
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center p-4 h-full text-red-500">
-        <p>Error loading users: {error}</p>
+        <p>{t("errors.somethingWentWrong")}</p>
       </div>
     );
   }
