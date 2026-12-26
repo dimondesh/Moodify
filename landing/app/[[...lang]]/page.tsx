@@ -1,10 +1,14 @@
+import { Fragment } from "react";
 import { Downloads } from "@/components/Downloads";
-import { LanguageLinks, LanguageMenu } from "@/components/LanguageLinks";
+import { Faq } from "@/components/Faq";
+import { Footer, Header } from "@/components/Frame";
 import { Lit } from "@/components/Lit";
 import { PrimaryDownload } from "@/components/PrimaryDownload";
+import { Questions } from "@/components/Questions";
 import { Story } from "@/components/Story";
+import { schemaOf } from "@/lib/schema";
 import { megabytes, PLAYER, releases, type Release } from "@/lib/site";
-import { TEXTS, type Lang } from "@/lib/texts";
+import { readPath, TEXTS, type Lang } from "@/lib/texts";
 
 /** Without scripts the steps stand one under another. */
 const NO_SCRIPT = `
@@ -16,16 +20,28 @@ const NO_SCRIPT = `
 .lit { color: #fff; }`;
 
 export default async function Page({ params }: { params: Promise<{ lang?: string[] }> }) {
-  const lang = ((await params).lang?.[0] ?? "en") as Lang;
+  const { lang, page } = readPath((await params).lang);
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaOf(lang, page)).replace(/</g, "\\u003c") }}
+      />
+      {page === "faq" ? <Faq lang={lang} /> : <Home lang={lang} />}
+    </>
+  );
+}
+
+function Home({ lang }: { lang: Lang }) {
   const t = TEXTS[lang];
   const { mac, android } = releases;
   // Each half stands on its own colour.
   const [before, after] = t.devices.title.split(/(?<=,) /);
   const block = ({ title, text }: { title: string; text: string }) => (
-    <>
+    <Fragment key={title}>
       <h2>{title}</h2>
       <p>{text}</p>
-    </>
+    </Fragment>
   );
   const file = (release: Release | null) =>
     release ? (
@@ -54,22 +70,9 @@ export default async function Page({ params }: { params: Promise<{ lang?: string
         <Story
           voiceLabel={t.voice.label}
           motion={t.motion}
-          bar={
-            <header className="bar">
-              <span className="brand">
-                <img src="/logo.svg" alt="" width={44} height={44} />
-                Moodify
-              </span>
-              <div className="bar-links">
-                <LanguageMenu current={lang} label={t.language} />
-                <a className="pill" href={`${PLAYER}/login`}>
-                  {t.signIn}
-                </a>
-              </div>
-            </header>
-          }
+          bar={<Header lang={lang} />}
           steps={[
-            <>
+            <Fragment key="hero">
               <h1>{t.headline}</h1>
               <p>{t.lead}</p>
               <div className="actions">
@@ -79,16 +82,16 @@ export default async function Page({ params }: { params: Promise<{ lang?: string
                   labels={{ mac: t.downloadMac, android: t.downloadAndroid, web: t.openBrowser, all: t.otherPlatforms }}
                 />
               </div>
-            </>,
+            </Fragment>,
             block(t.voice),
             block(t.automix),
             block(t.mixes),
-            <>
+            <Fragment key="devices">
               <h2>
                 <span>{before}</span> <span>{after}</span>
               </h2>
               <p>{t.devices.text}</p>
-            </>,
+            </Fragment>,
           ]}
         />
 
@@ -128,15 +131,11 @@ export default async function Page({ params }: { params: Promise<{ lang?: string
             ]}
           />
         </div>
+
+        <Questions lang={lang} />
       </main>
 
-      <footer>
-        <span className="brand">
-          <img src="/logo.svg" alt="" width={36} height={36} />
-          Moodify
-        </span>
-        <LanguageLinks current={lang} label={t.language} />
-      </footer>
+      <Footer lang={lang} page="home" />
     </>
   );
 }

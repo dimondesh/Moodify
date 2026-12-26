@@ -208,7 +208,8 @@ export function Scene({ state }: { state: RefObject<SceneState> }) {
     seen.observe(host);
 
     const onMove = (event: PointerEvent) => {
-      if (event.pointerType === "mouse") target = (event.clientX / width) * 2 - 1;
+      // Before the first measure there is no width: dividing by it would spoil `lean` for good.
+      if (event.pointerType === "mouse" && width) target = (event.clientX / width) * 2 - 1;
     };
     const onLeave = () => (target = 0);
     const onScroll = () => reduced.matches && start();

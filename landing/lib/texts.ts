@@ -7,8 +7,30 @@ export const LANG_NAMES: Record<Lang, string> = {
   uk: "Українська",
 };
 
+export const LANG_LOCALES: Record<Lang, string> = { en: "en_US", ru: "ru_RU", uk: "uk_UA" };
+
+export const PAGES = ["home", "faq"] as const;
+export type Page = (typeof PAGES)[number];
+
 /** English has no prefix. */
-export const langPath = (lang: Lang) => (lang === "en" ? "/" : `/${lang}/`);
+export const pagePath = (lang: Lang, page: Page = "home") =>
+  (lang === "en" ? "/" : `/${lang}/`) + (page === "home" ? "" : `${page}/`);
+
+/** Paths of a page in every language, for search engines. */
+export const languagesOf = (page: Page) => ({
+  ...Object.fromEntries(LANGS.map((lang) => [lang, pagePath(lang, page)])),
+  "x-default": pagePath("en", page),
+});
+
+/** Every page as the parts of its path, and back. */
+export const ALL_PATHS = LANGS.flatMap((lang) =>
+  PAGES.map((page) => ({ lang: pagePath(lang, page).split("/").filter(Boolean) })),
+);
+
+export const readPath = (parts: string[] = []): { lang: Lang; page: Page } => ({
+  lang: LANGS.find((lang) => lang === parts[0]) ?? "en",
+  page: parts.at(-1) === "faq" ? "faq" : "home",
+});
 
 interface Block {
   title: string;
@@ -16,6 +38,8 @@ interface Block {
 }
 
 export interface Texts {
+  /** Of the page, in search results and on the browser's tab. */
+  title: string;
   description: string;
   headline: string;
   lead: string;
@@ -44,10 +68,11 @@ export interface Texts {
 
 export const TEXTS: Record<Lang, Texts> = {
   en: {
+    title: "Moodify: free music player with vocal remover and AutoMix",
     description:
-      "A music player that takes the voice out of a song, mixes tracks on the beat and builds mixes by sound. For Mac, Android and the browser.",
+      "Free music player for Mac, Android and the browser. Remove vocals from songs, sing karaoke with synced lyrics, mix tracks with AutoMix, listen offline.",
     headline: "A player that hears the music",
-    lead: "It takes the voice out of a song, mixes tracks on the beat and finds music that sounds alike.",
+    lead: "A free music player for Mac, Android and the browser. It removes the vocals from a song, mixes tracks on the beat and finds music that sounds alike.",
     openBrowser: "Open in browser",
     signIn: "Log in",
     downloadMac: "Download for Mac",
@@ -55,7 +80,7 @@ export const TEXTS: Record<Lang, Texts> = {
     otherPlatforms: "Download",
     voice: {
       title: "Turn the voice off",
-      text: "One button leaves only the music of a song. It works with any track.",
+      text: "One button removes the vocals and leaves the instrumental. The lyrics move in time with the song, so it's karaoke too.",
       label: "Voice",
     },
     automix: {
@@ -115,10 +140,11 @@ export const TEXTS: Record<Lang, Texts> = {
     motion: { pause: "Stop the animation", play: "Play the animation" },
   },
   ru: {
+    title: "Moodify: бесплатный музыкальный плеер с минусовками и AutoMix",
     description:
-      "Музыкальный плеер, который убирает голос из песни, сводит треки в такт и собирает миксы по звучанию. Для Mac, Android и браузера.",
+      "Бесплатный музыкальный плеер для Mac, Android и браузера. Убирает голос из песни, превращает её в караоке, сводит треки и играет музыку без интернета.",
     headline: "Плеер, который слышит музыку",
-    lead: "Он убирает голос из песни, сводит треки в такт и находит музыку, похожую по звучанию.",
+    lead: "Бесплатный музыкальный плеер для Mac, Android и браузера. Убирает голос из песни, сводит треки в такт и находит музыку, похожую по звучанию.",
     openBrowser: "Открыть в браузере",
     signIn: "Войти",
     downloadMac: "Скачать для Mac",
@@ -126,7 +152,7 @@ export const TEXTS: Record<Lang, Texts> = {
     otherPlatforms: "Скачать",
     voice: {
       title: "Выключи голос",
-      text: "Одна кнопка, и от песни остаётся только музыка. Работает с любым треком.",
+      text: "Одна кнопка убирает голос из песни и оставляет минусовку. Текст идёт в такт, так что это ещё и караоке.",
       label: "Голос",
     },
     automix: {
@@ -190,10 +216,11 @@ export const TEXTS: Record<Lang, Texts> = {
     motion: { pause: "Остановить анимацию", play: "Включить анимацию" },
   },
   uk: {
+    title: "Moodify: безкоштовний музичний плеєр із мінусовками й AutoMix",
     description:
-      "Музичний плеєр, який прибирає голос із пісні, зводить треки в такт і збирає мікси за звучанням. Для Mac, Android і браузера.",
+      "Безкоштовний музичний плеєр для Mac, Android і браузера. Прибирає голос із пісні, перетворює її на караоке, зводить треки й грає музику без інтернету.",
     headline: "Плеєр, який чує музику",
-    lead: "Він прибирає голос із пісні, зводить треки в такт і знаходить музику, схожу за звучанням.",
+    lead: "Безкоштовний музичний плеєр для Mac, Android і браузера. Прибирає голос із пісні, зводить треки в такт і знаходить музику, схожу за звучанням.",
     openBrowser: "Відкрити в браузері",
     signIn: "Увійти",
     downloadMac: "Завантажити для Mac",
@@ -201,7 +228,7 @@ export const TEXTS: Record<Lang, Texts> = {
     otherPlatforms: "Завантажити",
     voice: {
       title: "Вимкни голос",
-      text: "Одна кнопка, і від пісні залишається тільки музика. Працює з будь-яким треком.",
+      text: "Одна кнопка прибирає голос із пісні й залишає мінусовку. Текст іде в такт, тож це ще й караоке.",
       label: "Голос",
     },
     automix: {

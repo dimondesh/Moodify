@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { detect } from "@/lib/platform";
+import { usePlatform } from "@/lib/platform";
 
 export interface Panel {
   id: "mac" | "android" | "web" | "iphone";
@@ -55,8 +55,9 @@ const DRAWINGS: Record<Panel["id"], ReactNode> = {
 
 /** Four tall panels, one of them open: at first the one for this device. */
 export function Downloads({ panels }: { panels: Panel[] }) {
-  const [open, setOpen] = useState<Panel["id"]>("mac");
-  useEffect(() => setOpen(detect()), []);
+  const platform = usePlatform();
+  const [chosen, setOpen] = useState<Panel["id"]>();
+  const open = chosen ?? platform;
   // A mouse on its way across opens nothing.
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(rest.current), []);

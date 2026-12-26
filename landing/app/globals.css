@@ -193,25 +193,24 @@ dt {
   z-index: 1;
 }
 
+/* One piece, black: it may lie on a white cover. */
 .bar-links {
   display: flex;
-  gap: 8px;
-}
-
-/* They may lie on a white cover. */
-.pill,
-.language-menu summary {
-  display: block;
-  margin: 0;
-  padding: 10px 20px;
-  border-radius: 24px;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 28px;
   background: var(--background);
-  text-decoration: none;
 }
 
-.pill:hover,
-.language-menu summary:hover {
-  background: var(--line);
+.bar-links > a {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  border-radius: 22px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s;
 }
 
 .language-menu {
@@ -219,23 +218,97 @@ dt {
 }
 
 .language-menu summary {
-  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 22px;
   list-style: none;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s;
 }
 
 .language-menu summary::-webkit-details-marker {
   display: none;
 }
 
-.language-menu .languages {
+.language-menu summary:hover,
+.language-menu[open] summary {
+  background: var(--line);
+}
+
+.language-menu svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+/* As tall as its languages, up to a limit; then it scrolls. */
+.language-menu nav {
   position: absolute;
-  top: calc(100% + 8px);
   right: 0;
-  flex-direction: column;
-  gap: 0;
-  padding: 8px 20px;
+  bottom: calc(100% + 8px);
+  min-width: 200px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
   border-radius: 20px;
-  background: var(--background);
+  background: var(--panel);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+}
+
+.language-menu nav a {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.language-menu nav a:hover {
+  background: var(--line);
+}
+
+.language-menu nav a[aria-current] {
+  background: var(--violet);
+}
+
+.bar-links .bar-sign-in {
+  padding: 0 18px;
+}
+
+.bar-links .bar-sign-in:hover {
+  background: var(--line);
+}
+
+.bar-links .bar-download {
+  gap: 8px;
+  padding: 0 20px;
+  background: #fff;
+  color: #0f0f0f;
+  font-weight: 700;
+}
+
+.bar-links .bar-download:hover {
+  background: #ddd6fe;
+}
+
+.bar-download svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .motion {
@@ -267,12 +340,13 @@ dt {
   gap: 10px;
   font-size: 22px;
   font-weight: 700;
+  text-decoration: none;
 }
 
 h1 {
   /* Four lines, the text and the buttons fit under the header. */
-  font-size: min(11.6vw, calc((100vh - 300px) / 3.3), 230px);
-  font-size: min(11.6vw, calc((100svh - 300px) / 3.3), 230px);
+  font-size: min(11.6vw, calc((100vh - 350px) / 3.3), 230px);
+  font-size: min(11.6vw, calc((100svh - 350px) / 3.3), 230px);
   line-height: 0.82;
 }
 
@@ -506,6 +580,161 @@ details ol {
   list-style: decimal;
 }
 
+.questions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 40px 5vw;
+  align-items: start;
+  padding: clamp(80px, 11vw, 170px) var(--side);
+}
+
+.questions > h2 {
+  font-size: clamp(56px, 8vw, 130px);
+}
+
+.questions details {
+  border-bottom: 2px solid var(--line);
+}
+
+.questions summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: auto;
+  margin: 0;
+  padding: 20px 0;
+  list-style: none;
+  text-decoration: none;
+}
+
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+
+.questions summary h3 {
+  font-size: clamp(28px, 2.7vw, 42px);
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+.questions summary:hover h3 {
+  color: #b99cff;
+}
+
+/* A plus; a minus when open. */
+.questions summary::after {
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background:
+    linear-gradient(#fff, #fff) center / 100% 3px no-repeat,
+    linear-gradient(#fff, #fff) center / 3px 100% no-repeat;
+}
+
+.questions details[open] summary::after {
+  background-size:
+    100% 3px,
+    3px 0;
+}
+
+.questions details p {
+  max-width: 36em;
+  padding: 0 46px 28px 0;
+  color: #d4d4d4;
+}
+
+.questions .button {
+  margin-top: 36px;
+}
+
+/* The page of questions: everything open, to be read and searched through. */
+.faq-top {
+  background: var(--violet);
+}
+
+.faq-top h1 {
+  padding: clamp(28px, 5vw, 72px) var(--side) 0;
+  font-size: clamp(76px, 15vw, 230px);
+}
+
+.faq-top p {
+  max-width: 34em;
+  margin-top: 24px;
+  padding: 0 var(--side);
+  font-size: clamp(18px, 1.6vw, 24px);
+}
+
+.faq-top > nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 32px var(--side) 12px;
+}
+
+.faq-top > nav a {
+  padding: 10px 20px;
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 2px #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.faq-top > nav a:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
+.faq-edge {
+  display: block;
+  width: 100%;
+  height: clamp(70px, 11vw, 160px);
+  margin-top: -1px;
+  fill: var(--violet);
+}
+
+.faq-group {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 28px 5vw;
+  align-items: start;
+  padding: clamp(40px, 5vw, 80px) var(--side);
+}
+
+.faq-group h2 {
+  position: sticky;
+  top: 40px;
+  font-size: clamp(48px, 6vw, 100px);
+}
+
+.faq-group > div {
+  display: grid;
+  gap: 44px;
+}
+
+.faq-group article {
+  scroll-margin-top: 40px;
+}
+
+.faq-group h3 {
+  font-size: clamp(28px, 2.7vw, 42px);
+  line-height: 1;
+}
+
+.faq-group p {
+  max-width: 36em;
+  margin-top: 12px;
+  color: #d4d4d4;
+}
+
+.faq-group article:target h3 {
+  color: #b99cff;
+}
+
+.faq-end {
+  padding: clamp(60px, 8vw, 130px) var(--side);
+}
+
 footer {
   display: flex;
   flex-wrap: wrap;
@@ -513,26 +742,6 @@ footer {
   justify-content: space-between;
   gap: 20px 40px;
   padding: 40px var(--side) 48px;
-}
-
-.languages {
-  display: flex;
-  gap: 20px;
-}
-
-.languages a {
-  text-decoration: none;
-}
-
-.languages a {
-  padding: 8px 0;
-}
-
-.languages a:hover,
-.languages a[aria-current] {
-  text-decoration: underline;
-  text-underline-offset: 6px;
-  text-decoration-thickness: 2px;
 }
 
 @media (max-width: 760px), (max-aspect-ratio: 1) {
@@ -577,6 +786,56 @@ footer {
 
   .step-4 p {
     max-width: 11.5em;
+  }
+
+  /* The first screen has the same button right below. */
+  .bar-links .bar-download {
+    display: none;
+  }
+
+  .bar-links > a {
+    height: 40px;
+  }
+
+  .bar-links .bar-sign-in {
+    padding: 0 12px;
+  }
+
+  .bar {
+    padding-inline: 16px;
+  }
+
+  .bar .brand {
+    gap: 8px;
+    font-size: 19px;
+  }
+
+  .bar .brand img {
+    width: 38px;
+    height: 38px;
+  }
+
+  footer {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .language-menu nav {
+    right: auto;
+    left: 0;
+  }
+
+  .language-menu summary {
+    margin-left: -16px;
+  }
+
+  .questions,
+  .faq-group {
+    grid-template-columns: 1fr;
+  }
+
+  .faq-group h2 {
+    position: static;
   }
 
   .actions {
