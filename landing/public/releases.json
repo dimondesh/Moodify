@@ -10,8 +10,8 @@
     }
   },
   "android": {
-    "version": "1.2.0",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.2.0/Moodify-1.2.0.apk",
-    "size": 58997007
+    "version": "1.3.0",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.3.0/Moodify-1.3.0.apk",
+    "size": 59506084
   }
 }
