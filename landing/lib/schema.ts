@@ -5,6 +5,9 @@ import { LANGS, pagePath, TEXTS, type Lang, type Page } from "@/lib/texts";
 const ORGANIZATION = { "@id": `${SITE}/#organization` };
 const APP = { "@id": `${SITE}/#app` };
 
+/** How people write the name in Russian and Ukrainian. */
+const SPELLINGS = ["Мудифай", "Мудіфай"];
+
 const site = [
   {
     "@type": "Organization",
@@ -17,7 +20,7 @@ const site = [
     "@type": "WebSite",
     "@id": `${SITE}/#website`,
     name: "Moodify Music",
-    alternateName: "Moodify",
+    alternateName: ["Moodify", ...SPELLINGS],
     url: `${SITE}/`,
     inLanguage: LANGS,
     publisher: ORGANIZATION,
@@ -31,6 +34,7 @@ function app(lang: Lang) {
     "@type": "SoftwareApplication",
     ...APP,
     name: "Moodify",
+    alternateName: SPELLINGS,
     description: t.description,
     url: SITE + pagePath(lang),
     inLanguage: lang,

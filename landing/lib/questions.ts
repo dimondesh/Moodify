@@ -20,7 +20,7 @@ interface Questions {
 }
 
 /** The ones on the first page; the rest are on /faq/ only. */
-const FIRST = ["free", "vocals", "karaoke", "automix", "offline", "windows-iphone"];
+const FIRST = ["what", "free", "vocals", "karaoke", "automix", "offline", "windows-iphone"];
 
 export const firstQuestions = (lang: Lang) =>
   QUESTIONS[lang].groups.flatMap(({ list }) => list).filter(({ id }) => FIRST.includes(id));
@@ -38,6 +38,12 @@ export const QUESTIONS: Record<Lang, Questions> = {
         id: "start",
         title: "Getting started",
         list: [
+          {
+            id: "what",
+            question: "What is Moodify?",
+            answer:
+              "A free music player with its own catalog of songs, for Mac, Android and the browser. It can turn off the voice in a song, join tracks without gaps and make mixes of music that sounds alike.",
+          },
           {
             id: "free",
             question: "Is Moodify free?",
@@ -177,6 +183,12 @@ export const QUESTIONS: Record<Lang, Questions> = {
         title: "С чего начать",
         list: [
           {
+            id: "what",
+            question: "Что такое Moodify (Мудифай)?",
+            answer:
+              "Мудифай — это бесплатный музыкальный плеер со своим каталогом песен для Mac, Android и браузера. Он умеет выключать голос в песне, сводить треки без пауз и собирать миксы из музыки, похожей по звучанию.",
+          },
+          {
             id: "free",
             question: "Moodify бесплатный?",
             answer: "Да. Музыкальный плеер бесплатный на Mac, Android и в браузере, подписки нет.",
@@ -315,6 +327,12 @@ export const QUESTIONS: Record<Lang, Questions> = {
         id: "start",
         title: "З чого почати",
         list: [
+          {
+            id: "what",
+            question: "Що таке Moodify (Мудіфай)?",
+            answer:
+              "Мудіфай — це безкоштовний музичний плеєр із власним каталогом пісень для Mac, Android і браузера. Він уміє вимикати голос у пісні, зводити треки без пауз і збирати мікси з музики, схожої за звучанням.",
+          },
           {
             id: "free",
             question: "Moodify безкоштовний?",
