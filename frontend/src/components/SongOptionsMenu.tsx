@@ -84,7 +84,12 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
 
   if (variant === "dropdown") {
     return (
-      <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
+      // Not modal: it opens dialogs, see PlaylistDetailsPage.
+      <DropdownMenu
+        open={dropdownOpen}
+        onOpenChange={setDropdownOpen}
+        modal={false}
+      >
         <DropdownMenuTrigger asChild>{triggerButton}</DropdownMenuTrigger>
         <SongOptionsDropdownContent
           song={song}

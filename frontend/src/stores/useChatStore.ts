@@ -320,8 +320,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             "Socket.IO: 'message_sent' event - Message sent confirmation:",
             message,
           );
-          const currentMessages = get().messages;
-          if (!currentMessages.some((m) => m._id === message._id)) {
+          const { messages: currentMessages, selectedUser } = get();
+          // Sharing also sends to friends whose chat is not the open one.
+          if (
+            selectedUser?._id === message.receiverId &&
+            !currentMessages.some((m) => m._id === message._id)
+          ) {
             set((state) => ({
               messages: [...state.messages, message],
             }));

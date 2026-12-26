@@ -194,7 +194,11 @@ export const initializeSocket = (server) => {
       console.log(`[Socket] Emitting activity_updated: ${userId}`, visible);
     });
 
-    socket.on("send_message", async (data) => {
+    socket.on("send_message", async (data, ack) => {
+      // Sharing waits for the answer; a plain message listens to the events.
+      const answers = typeof ack === "function";
+      const fail = (reason) =>
+        answers ? ack({ error: reason }) : socket.emit("message_error", reason);
       try {
         const { receiverId, content, type, shareDetails } = data;
 
@@ -202,10 +206,7 @@ export const initializeSocket = (server) => {
 
         if (!receiverId || !content) {
           console.error("send_message error: receiverId or content missing.");
-          socket.emit(
-            "message_error",
-            "Receiver ID or message content missing."
-          );
+          fail("Receiver ID or message content missing.");
           return;
         }
         const [sender, receiver, senderFollowsReceiver, receiverFollowsSender] =
@@ -223,7 +224,7 @@ export const initializeSocket = (server) => {
           ]);
 
         if (!sender || !receiver) {
-          socket.emit("message_error", "User not found.");
+          fail("User not found.");
           return;
         }
 
@@ -231,10 +232,7 @@ export const initializeSocket = (server) => {
           console.log(
             `Message blocked: User ${senderId} and ${receiverId} are not mutual followers.`
           );
-          socket.emit(
-            "message_error",
-            "You can only message mutual followers."
-          );
+          fail("You can only message mutual followers.");
           return;
         }
 
@@ -251,14 +249,11 @@ export const initializeSocket = (server) => {
               .select("isPublic")
               .lean();
             if (!playlist) {
-              socket.emit("message_error", "Entity not found.");
+              fail("Entity not found.");
               return;
             }
             if (!playlist.isPublic) {
-              socket.emit(
-                "message_error",
-                "This playlist is private and cannot be shared.",
-              );
+              fail("This playlist is private and cannot be shared.");
               return;
             }
           }
@@ -273,9 +268,10 @@ export const initializeSocket = (server) => {
         io.to(String(receiverId)).emit("receive_message", message);
 
         socket.emit("message_sent", message);
+        if (answers) ack({ ok: true });
       } catch (error) {
         console.error("Message error:", error);
-        socket.emit("message_error", error.message);
+        fail(error.message);
       }
     });
     socket.on("typing_started", ({ receiverId }) => {

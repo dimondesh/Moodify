@@ -12,6 +12,7 @@ import type { Song } from "@moodify/shared/types";
 import type { SongOptionsContext } from "@/components/SongOptionsMenu";
 import toast from "react-hot-toast";
 import { giveTrackFeedback } from "@/lib/trackFeedback";
+import { getArtistNames } from "@/lib/utils";
 
 export function useSongOptionsActions(
   song: Song,
@@ -86,9 +87,15 @@ export function useSongOptionsActions(
   }, [sessionUser, onClose]);
 
   const openShare = useCallback(() => {
-    openShareDialog({ type: "song", id: song._id });
+    openShareDialog({
+      type: "song",
+      id: song._id,
+      title: song.title,
+      subtitle: getArtistNames(song.artist),
+      images: song.images,
+    });
     onClose();
-  }, [openShareDialog, song._id, onClose]);
+  }, [openShareDialog, song, onClose]);
 
   const handleRemoveFromPlaylist = useCallback(() => {
     if (!playlistId) return;

@@ -28,6 +28,7 @@ import { cn } from "../lib/utils";
 import { useTranslation } from "react-i18next";
 import { JamInvites } from "@/components/jam/JamInvites";
 import { PlaylistFormDialog } from "@/components/PlaylistFormDialog";
+import { ShareDialog } from "./ShareDialog";
 import { Drawer } from "vaul";
 
 /** Panel sizes are percents of the window; the queue needs about 280px. */
@@ -320,6 +321,7 @@ const MainLayout = () => {
         !isChatConversation &&
         !isFullScreenPlayerOpen &&
         !isMobileLyricsFullScreen && <BottomNavigationBar />}
+      <ShareDialog entity={shareEntity} onClose={closeAllDialogs} />
       <PlaylistFormDialog
         isOpen={!!editingPlaylist}
         playlist={editingPlaylist}

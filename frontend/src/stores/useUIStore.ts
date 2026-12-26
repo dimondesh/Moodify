@@ -2,11 +2,16 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Playlist } from "@moodify/shared/types";
+import type { ShareType } from "@moodify/shared/lib/share";
+import type { ImageVariant, Playlist } from "@moodify/shared/types";
 
-interface ShareEntity {
-  type: "song" | "album" | "playlist";
+/** What is shared; the rest is for the header of the dialog. */
+export interface ShareEntity {
+  type: ShareType;
   id: string;
+  title: string;
+  subtitle: string;
+  images?: ImageVariant[];
 }
 
 interface SongRemovalInfo {

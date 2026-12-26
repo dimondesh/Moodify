@@ -13,7 +13,6 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { DownloadButton } from "@/layout/DownloadButton";
 import PlaylistDetailsSkeleton from "@/components/ui/skeletons/PlaylistDetailsSkeleton";
 import { Share } from "lucide-react";
-import { ShareDialog } from "@/layout/ShareDialog";
 import { useUIStore } from "@/stores/useUIStore";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
@@ -42,7 +41,7 @@ const AlbumPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const playSongId = searchParams.get("play");
   const navigate = useNavigate();
-  const { closeAllDialogs, shareEntity } = useUIStore();
+  const openShareDialog = useUIStore((s) => s.openShareDialog);
 
   const {
     data: currentAlbum,
@@ -285,22 +284,23 @@ const AlbumPage = () => {
               itemTitle={currentAlbum.title}
               disabled={!user}
             />
-            <ShareDialog
-              entityType="album"
-              entityId={currentAlbum._id}
+            <Button
+              variant="ghost2"
+              size="icon"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-md p-2 transition-colors group"
+              title={t("common.share")}
+              onClick={() =>
+                openShareDialog({
+                  type: "album",
+                  id: currentAlbum._id,
+                  title: currentAlbum.title,
+                  subtitle: artistNames,
+                  images: currentAlbum.images,
+                })
+              }
             >
-              <Button
-                variant="ghost2"
-                size="icon"
-                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-md p-2 transition-colors group ${
-                  !user ? "opacity-50 cursor-not-allowed" : ""
-                }`}
-                title={!user ? t("auth.loginRequired") : t("common.share")}
-                disabled={!user}
-              >
-                <Share className="size-8 text-white/80 group-hover:text-white transition-colors" />
-              </Button>
-            </ShareDialog>
+              <Share className="size-8 text-white/80 group-hover:text-white transition-colors" />
+            </Button>
           </div>
 
           <CollectionSongList
@@ -320,14 +320,6 @@ const AlbumPage = () => {
           />
         </div>
       </CollectionGradientLayout>
-      {shareEntity?.type === "song" && (
-        <ShareDialog
-          isOpen={true}
-          onClose={closeAllDialogs}
-          entityType="song"
-          entityId={shareEntity.id}
-        />
-      )}
       {!isMobile && currentAlbum && (
         <AlbumCoverDialog
           open={isCoverModalOpen}

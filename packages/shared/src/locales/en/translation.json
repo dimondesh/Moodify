@@ -240,7 +240,11 @@
   },
   "searchpage": {
     "topResult": "Top result",
-    "kind": {"song": "Song", "album": "Album", "artist": "Artist"},
+    "kind": {
+      "song": "Song",
+      "album": "Album",
+      "artist": "Artist"
+    },
     "allResultsFor": "All results for “{{query}}”",
     "resultsFor": "Search results for",
     "findYourFavorites": "Find your favorite songs, albums, and playlists here",
@@ -268,7 +272,19 @@
     "language": "Language",
     "allStyles": "All styles",
     "allLanguages": "All languages",
-    "languages": {"en": "English", "ru": "Russian", "uk": "Ukrainian", "es": "Spanish", "ko": "Korean", "de": "German", "ja": "Japanese", "pt": "Portuguese", "ar": "Arabic", "yo": "Yoruba", "none": "Instrumental"},
+    "languages": {
+      "en": "English",
+      "ru": "Russian",
+      "uk": "Ukrainian",
+      "es": "Spanish",
+      "ko": "Korean",
+      "de": "German",
+      "ja": "Japanese",
+      "pt": "Portuguese",
+      "ar": "Arabic",
+      "yo": "Yoruba",
+      "none": "Instrumental"
+    },
     "albums": "Albums",
     "artists": "Artists",
     "playlists": "Playlists",
@@ -983,13 +999,10 @@
     "noData": "No data to display.",
     "searchMusic": "Search Music",
     "resultsFor": "Results for",
-    "noFriendsFound": "No friends to share",
     "mixes": "Mixes",
     "share": "Share",
-    "copyLink": "Copy link",
     "linkCopied": "Link copied!",
     "copyFailed": "Failed to copy link",
-    "orSendToFriend": "Or send to a friend",
     "custom": "Custom",
     "andMore": "and more",
     "moreOptions": "More options",
@@ -1003,9 +1016,6 @@
     "mixRemovedFromLibrary": "Mix removed from library",
     "mixAddedToLibrary": "Mix added to library",
     "failedToChangeFollowStatus": "Failed to change follow status",
-    "checkOutThis": "Check out this",
-    "sharedToChat": "Shared to chat!",
-    "shareWithFriend": "Share with a friend",
     "send": "Send",
     "added": "Added",
     "add": "Add",
@@ -1015,21 +1025,11 @@
     "failedToUpdateLibrary": "Failed to update library.",
     "mutualFollowersRequired": "You must be mutual followers to chat",
     "with": "with",
-    "noFriendsToShare": "No friends to share with",
     "all": "All",
     "playlists": "Playlists",
     "albums": "Albums",
     "artists": "Artists",
-    "downloaded": "Downloaded",
-    "selectFriendToShare": "Select a friend to share this {{entity}} with",
-    "entities": {
-      "instrumental": {
-        "song": "song",
-        "album": "album",
-        "playlist": "playlist",
-        "mix": "mix"
-      }
-    }
+    "downloaded": "Downloaded"
   },
   "equalizerPresets": {
     "flat": "Flat",
@@ -1112,7 +1112,6 @@
     "account": "Account",
     "connecting": "Connecting…",
     "messageNotSent": "Message not sent",
-    "shareLink": "Share link",
     "profileUpdated": "Profile updated",
     "profileUpdateFailed": "Could not update the profile",
     "decrease": "Decrease",
@@ -1139,5 +1138,18 @@
     "hidden": "Hidden from this mix",
     "undo": "Undo",
     "error": "Couldn't save. Try again."
+  },
+  "share": {
+    "title": "Share",
+    "copyLink": "Copy link",
+    "copied": "Link copied",
+    "more": "More",
+    "message": "Add a message",
+    "search": "Find a friend",
+    "noMatches": "No one found",
+    "noFriends": "Friends show up here: people you follow who follow you back",
+    "sent": "Sent",
+    "failed": "Couldn't send. Try again",
+    "failedSome": "Not everyone got it. Try again"
   }
 }

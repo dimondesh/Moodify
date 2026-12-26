@@ -70,7 +70,6 @@ import { useLibraryStore } from "@/stores/useLibraryStore";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import { DownloadButton } from "@/layout/DownloadButton";
-import { ShareDialog } from "@/layout/ShareDialog";
 import { useUIStore } from "@/stores/useUIStore";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
@@ -123,7 +122,6 @@ const PlaylistDetailsPage = () => {
     playlistToDelete,
     openDeletePlaylistDialog,
     songToRemoveFromPlaylist,
-    shareEntity,
     openShareDialog,
     closeAllDialogs,
   } = useUIStore();
@@ -372,6 +370,14 @@ const PlaylistDetailsPage = () => {
     currentPlaylist.owner,
     t("common.unknownArtist"),
   );
+  const sharePlaylist = () =>
+    openShareDialog({
+      type: "playlist",
+      id: currentPlaylist._id,
+      title: displayTitle,
+      subtitle: ownerName,
+      images: currentPlaylist.images,
+    });
   const playlistDescriptionText = getPlaylistDisplayDescription(
     currentPlaylist,
     t,
@@ -637,12 +643,7 @@ const PlaylistDetailsPage = () => {
                         <Button
                           variant="ghost"
                           className={`justify-start p-3 h-auto text-base `}
-                          onClick={() => {
-                            openShareDialog({
-                              type: "playlist",
-                              id: currentPlaylist._id,
-                            });
-                          }}
+                          onClick={sharePlaylist}
                           title={t("admin.albums.share")}
                         >
                           <Share className="mr-4 h-5 w-5" />
@@ -710,12 +711,7 @@ const PlaylistDetailsPage = () => {
                     {currentPlaylist.isPublic && (
                       <DropdownMenuItem
                         className={`cursor-pointer hover:bg-zinc-800/50 `}
-                        onSelect={() =>
-                          openShareDialog({
-                            type: "playlist",
-                            id: currentPlaylist._id,
-                          })
-                        }
+                        onSelect={sharePlaylist}
                         title={t("admin.albums.share")}
                       >
                         <Share className="mr-2 h-4 w-4" />
@@ -816,26 +812,6 @@ const PlaylistDetailsPage = () => {
         onCancel={closeAllDialogs}
         t={t}
       />
-
-      {currentPlaylist && currentPlaylist.isPublic && (
-        <ShareDialog
-          isOpen={
-            shareEntity?.type === "playlist" &&
-            shareEntity.id === currentPlaylist._id
-          }
-          onClose={closeAllDialogs}
-          entityType="playlist"
-          entityId={currentPlaylist._id}
-        />
-      )}
-      {shareEntity?.type === "song" && (
-        <ShareDialog
-          isOpen={true}
-          onClose={closeAllDialogs}
-          entityType="song"
-          entityId={shareEntity.id}
-        />
-      )}
     </>
   );
 };

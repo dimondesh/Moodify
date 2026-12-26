@@ -37,11 +37,7 @@ interface ChatStore {
   openChat: (partnerId: string) => Promise<void>;
   closeChat: (partnerId: string) => void;
   /** False when there is no connection: the text should stay in the input. */
-  sendMessage: (
-    receiverId: string,
-    content: string,
-    share?: { entityType: 'song' | 'album' | 'playlist'; entityId: string },
-  ) => boolean;
+  sendMessage: (receiverId: string, content: string) => boolean;
   setTyping: (receiverId: string, typing: boolean) => void;
 }
 
@@ -226,7 +222,7 @@ export const useChatStore = create<ChatStore>()((set, get) => {
       if (get().activeChatId === partnerId) set({ activeChatId: null, messages: [] });
     },
 
-    sendMessage: (receiverId, content, share) => {
+    sendMessage: (receiverId, content) => {
       const senderId = useAuthStore.getState().user?.id;
       if (!socket.connected || !senderId) {
         toast.error(i18n.t('mobile.messageNotSent'));
@@ -236,8 +232,7 @@ export const useChatStore = create<ChatStore>()((set, get) => {
         receiverId,
         senderId,
         content,
-        type: share ? 'share' : 'text',
-        shareDetails: share,
+        type: 'text',
       });
       return true;
     },

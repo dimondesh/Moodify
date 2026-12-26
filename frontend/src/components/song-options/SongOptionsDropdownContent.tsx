@@ -19,7 +19,6 @@ import {
 import CheckedIcon from "@/components/ui/checkedIcon";
 import { Song } from "@moodify/shared/types";
 import { SongAddToPlaylistSubmenu } from "./SongAddToPlaylistSubmenu";
-import { SongShareSubmenu } from "./SongShareSubmenu";
 import { SONG_MENU_ITEM, SONG_MENU_SUB_TRIGGER, SONG_MENU_SURFACE } from "./menuStyles";
 import type { useSongOptionsActions } from "./useSongOptionsActions";
 
@@ -51,6 +50,7 @@ export function SongOptionsDropdownContent({
     goToArtist,
     goToAlbum,
     toggleLiked,
+    openShare,
     handleRemoveFromPlaylist,
     handleAddToQueue,
     canHideFromMix,
@@ -164,24 +164,15 @@ export function SongOptionsDropdownContent({
         </DropdownMenuSub>
       )}
 
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger className={SONG_MENU_SUB_TRIGGER}>
-          <Share />
-          <span>
-            {t(
-              isPlaylist ? "admin.albums.share" : "albumPage.options.share",
-              "Share",
-            )}
-          </span>
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent
-          className={SONG_MENU_SURFACE}
-          sideOffset={4}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <SongShareSubmenu songId={song._id} onRequestClose={onClose} />
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
+      <DropdownMenuItem className={SONG_MENU_ITEM} onSelect={openShare}>
+        <Share />
+        <span>
+          {t(
+            isPlaylist ? "admin.albums.share" : "albumPage.options.share",
+            "Share",
+          )}
+        </span>
+      </DropdownMenuItem>
 
       {canHideFromMix && (
         <DropdownMenuItem className={SONG_MENU_ITEM} onSelect={hideFromMix}>

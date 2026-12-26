@@ -25,7 +25,6 @@ import {
   Shuffle,
   Sparkles,
 } from "lucide-react";
-import { ShareDialog } from "@/layout/ShareDialog";
 import { DesktopFullScreenPlayer } from "./DesktopFullScreenPlayer";
 import { RightPanel } from "./RightPanel";
 import { SaveSongToLibraryControl } from "./SaveSongToLibraryControl";
@@ -508,6 +507,7 @@ const PlaybackControls = () => {
   const [isQueueDrawerOpen, setIsQueueDrawerOpen] = useState(false);
 
   const rightPanel = useUIStore((s) => s.rightPanel);
+  const openShareDialog = useUIStore((s) => s.openShareDialog);
   const setRightPanel = useUIStore((s) => s.setRightPanel);
   // Over the full screen player, which starts without a panel.
   const isFullScreenLyricsHidden = useUIStore(
@@ -1112,30 +1112,23 @@ const PlaybackControls = () => {
                             iconClassName="size-5"
                             onOpenQueue={() => handleQueueDrawerOpenChange(true)}
                           />
-                          <ShareDialog
-                            entityType="song"
-                            entityId={currentSong._id}
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="hover:text-white text-zinc-400"
+                            title={t("player.share")}
+                            onClick={() =>
+                              openShareDialog({
+                                type: "song",
+                                id: currentSong._id,
+                                title: currentSong.title,
+                                subtitle: getArtistNames(currentSong.artist),
+                                images: currentSong.images,
+                              })
+                            }
                           >
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className={`hover:text-white text-zinc-400 ${
-                                !user || isOffline
-                                  ? "opacity-50 cursor-not-allowed"
-                                  : ""
-                              }`}
-                              disabled={!user || isOffline}
-                              title={
-                                isOffline
-                                  ? t("offline.unavailable")
-                                  : !user
-                                    ? t("auth.loginRequired")
-                                    : t("player.share")
-                              }
-                            >
-                              <Share className="size-5" />
-                            </Button>
-                          </ShareDialog>
+                            <Share className="size-5" />
+                          </Button>
                           <Button
                             size="icon"
                             variant="ghost"

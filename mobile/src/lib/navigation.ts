@@ -3,9 +3,10 @@
  * (mini player stays); screens presented over the tabs (player, queue, sheets)
  * are dismissed first.
  */
-import { Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { SITE_URL } from '@moodify/shared/lib/entityDisplay';
+import { sharePath, type ShareType } from '@moodify/shared/lib/share';
 import type { DisplayItem, Song } from '@moodify/shared/types';
 import { putPageData } from '@/stores/usePageDataStore';
 
@@ -50,8 +51,7 @@ export function openAllSongs(title: string, songs: Song[]) {
   router.push({ pathname: '/all-songs', params: { key: putPageData({ title, songs }) } });
 }
 
-const SHARE_PATHS = { song: 'track', album: 'albums', playlist: 'playlists' } as const;
-export type ShareType = keyof typeof SHARE_PATHS;
+export type { ShareType };
 
 /** Send to a friend in chat, or hand the web link to the system (web: ShareDialog). */
 export function shareEntity(type: ShareType, id: string, { replace = false } = {}) {
@@ -60,7 +60,11 @@ export function shareEntity(type: ShareType, id: string, { replace = false } = {
   else router.push(href);
 }
 
+export const shareUrl = (type: ShareType, id: string) =>
+  new URL(sharePath(type, id), SITE_URL).href;
+
 export function shareLink(type: ShareType, id: string) {
-  const url = `${SITE_URL}${SHARE_PATHS[type]}/${id}`;
-  void Share.share({ url, message: url }).catch(() => {});
+  const url = shareUrl(type, id);
+  // Android has no `url`, and iOS would share both as two links.
+  void Share.share(Platform.OS === 'ios' ? { url } : { message: url }).catch(() => {});
 }

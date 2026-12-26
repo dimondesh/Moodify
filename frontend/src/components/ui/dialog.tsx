@@ -58,15 +58,18 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onOverlayClick,
   onClick,
   onPointerDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  /** The overlay keeps clicks from Radix, so a click outside closes only with this. */
+  onOverlayClick?: () => void;
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      <DialogOverlay onClick={onOverlayClick} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
