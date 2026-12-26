@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Link2, LogOut, UserPlus, Users, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Link2,
+  LogOut,
+  Radio,
+  UserPlus,
+  X,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import type { JamSession } from "@moodify/shared/player/jam";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { getUserAvatarUrl } from "@/lib/cdn";
 import { cn } from "@/lib/utils";
@@ -17,74 +21,127 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useChatStore } from "@/stores/useChatStore";
 import { jam } from "@/stores/useConnectStore";
 import { useJamStore } from "@/stores/useJamStore";
+import { usePlayerStore } from "@/stores/usePlayerStore";
+import { useUIStore } from "@/stores/useUIStore";
 
-/** Playback bar button: listening together with friends. */
-export function JamButton({
-  className,
-  iconClassName,
-}: {
-  className?: string;
-  iconClassName?: string;
-}) {
+/** Above the queue: starting a Jam, or who listens and its settings. */
+export function JamSection() {
   const { t } = useTranslation();
   const session = useJamStore((s) => s.session);
-  const canUse = useAuthStore((s) => Boolean(s.user && !s.user.isAnonymous));
-  if (!canUse) return null;
+  const expanded = useUIStore((s) => s.isJamExpanded);
+  const setExpanded = useUIStore((s) => s.setIsJamExpanded);
 
+  if (!session) {
+    return <StartJam className="border-b border-white/10 p-3" />;
+  }
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          className={cn(
-            "relative hover:text-white hover:bg-transparent!",
-            session ? "text-[#8b5cf6]" : "text-gray-400",
-            className,
-          )}
-          title={t("jam.title")}
-          aria-label={t("jam.title")}
-        >
-          <Users className={iconClassName} />
-          {session && (
-            <span className="absolute -right-1.5 -top-1.5 min-w-3.5 rounded-full bg-[#8b5cf6] px-1 text-center text-[9px] font-bold leading-3.5 text-white">
-              {session.members.length}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
-      {/* As the devices menu: usable over the mobile player's modal drawer. */}
-      <PopoverContent
-        side="top"
-        align="end"
-        collisionPadding={8}
-        data-vaul-no-drag
-        className="pointer-events-auto z-[80] max-h-[min(32rem,var(--radix-popover-content-available-height))] w-80 overflow-y-auto border-white/10 p-4"
+    <section className="border-b border-white/10 p-3" aria-label={t("jam.title")}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full items-center gap-3 rounded-md p-1 text-left hover:bg-white/10 focus-visible:bg-white/10 focus:outline-none"
       >
-        {session ? <JamPanel session={session} /> : <StartJam />}
-      </PopoverContent>
-    </Popover>
+        <JamMembers session={session} />
+        <ChevronDown
+          className={cn(
+            "size-4 shrink-0 text-zinc-400 transition-transform",
+            expanded && "rotate-180",
+          )}
+        />
+      </button>
+      {expanded && (
+        <div className="px-1 pt-3">
+          <JamPanel session={session} />
+        </div>
+      )}
+    </section>
   );
 }
 
-function StartJam() {
+/** Under the devices: the same start; a running Jam is shown above the queue. */
+export function JamInDevices({ onOpenQueue }: { onOpenQueue: () => void }) {
+  const session = useJamStore((s) => s.session);
+  const setExpanded = useUIStore((s) => s.setIsJamExpanded);
+  const className = "mt-2 border-t border-white/10 px-2 pb-2 pt-3";
+
+  if (!session) {
+    return <StartJam className={className} onStarted={onOpenQueue} />;
+  }
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() => {
+          setExpanded(true);
+          onOpenQueue();
+        }}
+        className="flex w-full items-center gap-3 rounded-md p-1 text-left hover:bg-white/10 focus-visible:bg-white/10 focus:outline-none"
+      >
+        <JamMembers session={session} />
+        <ChevronRight className="size-4 shrink-0 text-zinc-400" />
+      </button>
+    </div>
+  );
+}
+
+function JamMembers({ session }: { session: JamSession }) {
   const { t } = useTranslation();
+  return (
+    <>
+      <span className="flex shrink-0 -space-x-2">
+        {session.members.slice(0, 3).map((member) => (
+          <Avatar key={member.id} className="size-7 ring-2 ring-[#0f0f0f]">
+            <AvatarImage src={getUserAvatarUrl(member)} />
+            <AvatarFallback>{member.name[0]}</AvatarFallback>
+          </Avatar>
+        ))}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-[#a78bfa]">
+          {t("jam.title")}
+        </span>
+        <span className="block truncate text-xs text-zinc-400">
+          {t("jam.members", { count: session.members.length })}
+        </span>
+      </span>
+    </>
+  );
+}
+
+function StartJam({
+  className,
+  onStarted,
+}: {
+  className: string;
+  onStarted?: () => void;
+}) {
+  const { t } = useTranslation();
+  const canUse = useAuthStore((s) => Boolean(s.user && !s.user.isAnonymous));
+  const hasSong = usePlayerStore((s) => Boolean(s.currentSong));
+  const setExpanded = useUIStore((s) => s.setIsJamExpanded);
   const [starting, setStarting] = useState(false);
-  const start = () => {
+  // A Jam starts from what is playing.
+  if (!canUse || !hasSong) return null;
+
+  const start = async () => {
     setStarting(true);
-    void jam.create().finally(() => setStarting(false));
+    const started = await jam.create().finally(() => setStarting(false));
+    if (!started) return;
+    setExpanded(true);
+    onStarted?.();
   };
   return (
-    <div className="space-y-3">
-      <h3 className="text-base font-semibold text-white">{t("jam.title")}</h3>
-      <p className="text-sm text-zinc-400">{t("jam.about")}</p>
+    <div className={className}>
       <Button
-        className="w-full bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
+        className="w-full bg-white/10 text-white hover:bg-white/20"
         disabled={starting}
-        onClick={start}
+        onClick={() => void start()}
       >
+        <Radio className="size-4" />
         {t("jam.start")}
       </Button>
+      <p className="mt-2 text-xs text-zinc-400">{t("jam.about")}</p>
     </div>
   );
 }
@@ -107,46 +164,41 @@ function JamPanel({ session }: { session: JamSession }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-white">
-          {t("jam.members", { count: session.members.length })}
-        </h3>
-        <ul className="space-y-1">
-          {session.members.map((member) => (
-            <li key={member.id} className="flex items-center gap-3 py-1">
-              <Avatar className={cn("size-8", !member.online && "opacity-50")}>
-                <AvatarImage src={getUserAvatarUrl(member)} />
-                <AvatarFallback>{member.name[0]}</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm text-white">
-                  {member.name}
-                  {member.id === userId && (
-                    <span className="text-zinc-400"> ({t("jam.you")})</span>
-                  )}
-                </div>
-                {(member.id === session.hostId || !member.online) && (
-                  <div className="text-xs text-zinc-400">
-                    {member.online ? t("jam.host") : t("jam.offline")}
-                  </div>
+      <ul className="space-y-1">
+        {session.members.map((member) => (
+          <li key={member.id} className="flex items-center gap-3 py-1">
+            <Avatar className={cn("size-8", !member.online && "opacity-50")}>
+              <AvatarImage src={getUserAvatarUrl(member)} />
+              <AvatarFallback>{member.name[0]}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm text-white">
+                {member.name}
+                {member.id === userId && (
+                  <span className="text-zinc-400"> ({t("jam.you")})</span>
                 )}
               </div>
-              {isHost && member.id !== userId && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-7 text-zinc-400 hover:text-white"
-                  title={t("jam.remove", { name: member.name })}
-                  aria-label={t("jam.remove", { name: member.name })}
-                  onClick={() => jam.kick(member.id)}
-                >
-                  <X className="size-4" />
-                </Button>
+              {(member.id === session.hostId || !member.online) && (
+                <div className="text-xs text-zinc-400">
+                  {member.online ? t("jam.host") : t("jam.offline")}
+                </div>
               )}
-            </li>
-          ))}
-        </ul>
-      </div>
+            </div>
+            {isHost && member.id !== userId && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7 text-zinc-400 hover:text-white"
+                title={t("jam.remove", { name: member.name })}
+                aria-label={t("jam.remove", { name: member.name })}
+                onClick={() => jam.kick(member.id)}
+              >
+                <X className="size-4" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
 
       <Button variant="secondary" className="w-full" onClick={copyLink}>
         {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}

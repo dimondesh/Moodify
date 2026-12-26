@@ -1,6 +1,6 @@
 // src/layout/DesktopFullScreenPlayer.tsx
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
@@ -16,6 +16,8 @@ interface DesktopFullScreenPlayerProps {
   onClose: () => void;
   onAlbumClick: (albumId: string) => void;
   onArtistClick: (artistId: string) => void;
+  /** The right panel, when it is open here. */
+  panel: ReactNode;
 }
 
 /**
@@ -28,6 +30,7 @@ export function DesktopFullScreenPlayer({
   onClose,
   onAlbumClick,
   onArtistClick,
+  panel,
 }: DesktopFullScreenPlayerProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
@@ -64,43 +67,46 @@ export function DesktopFullScreenPlayer({
       className={`fixed inset-x-0 top-0 ${isRemote ? "bottom-26" : "bottom-20"} isolate z-40 overflow-hidden animate-in fade-in slide-in-from-bottom-8 duration-300 ease-out`}
     >
       <CoverDominantBackdrop accentColor={accentColor} />
-      <div className="relative z-10 grid h-full grid-cols-2 gap-10 px-10 xl:gap-16 xl:px-16">
-        <div className="flex min-w-0 flex-col items-center justify-center">
-          <div className="w-full max-w-[min(40rem,calc(100vh-17rem))]">
-            <CoverImage
-              entity={song}
-              size="large"
-              sizes="640px"
-              defaultUrl={CDN_DEFAULT_ALBUM_COVER}
-              alt={song.title}
-              className="aspect-square w-full rounded-lg object-cover shadow-2xl"
-              loading="eager"
-            />
-            <button
-              onClick={() => song.albumId && onAlbumClick(song.albumId)}
-              className="mt-6 block max-w-full truncate text-left text-3xl font-bold text-white hover:underline focus:outline-none focus-visible:underline"
-            >
-              {song.title}
-            </button>
-            <p className="mt-1 truncate text-lg text-zinc-300">
-              {Array.isArray(song.artist) &&
-                song.artist.map((artist, index) => (
-                  <span key={artist._id}>
-                    <button
-                      onClick={() => onArtistClick(artist._id)}
-                      className="hover:underline focus:outline-none focus-visible:underline"
-                    >
-                      {artist.name}
-                    </button>
-                    {index < song.artist.length - 1 && ", "}
-                  </span>
-                ))}
-            </p>
+      <div className="relative z-10 flex h-full">
+        <div className="grid h-full min-w-0 flex-1 grid-cols-2 gap-10 px-10 xl:gap-16 xl:px-16">
+          <div className="flex min-w-0 flex-col items-center justify-center">
+            <div className="w-full max-w-[min(40rem,calc(100vh-17rem))]">
+              <CoverImage
+                entity={song}
+                size="large"
+                sizes="640px"
+                defaultUrl={CDN_DEFAULT_ALBUM_COVER}
+                alt={song.title}
+                className="aspect-square w-full rounded-lg object-cover shadow-2xl"
+                loading="eager"
+              />
+              <button
+                onClick={() => song.albumId && onAlbumClick(song.albumId)}
+                className="mt-6 block max-w-full truncate text-left text-3xl font-bold text-white hover:underline focus:outline-none focus-visible:underline"
+              >
+                {song.title}
+              </button>
+              <p className="mt-1 truncate text-lg text-zinc-300">
+                {Array.isArray(song.artist) &&
+                  song.artist.map((artist, index) => (
+                    <span key={artist._id}>
+                      <button
+                        onClick={() => onArtistClick(artist._id)}
+                        className="hover:underline focus:outline-none focus-visible:underline"
+                      >
+                        {artist.name}
+                      </button>
+                      {index < song.artist.length - 1 && ", "}
+                    </span>
+                  ))}
+              </p>
+            </div>
+          </div>
+          <div className="min-h-0 min-w-0">
+            <LyricsPage variant="fullscreen" />
           </div>
         </div>
-        <div className="min-h-0 min-w-0">
-          <LyricsPage variant="fullscreen" />
-        </div>
+        {panel && <div className="w-80 shrink-0">{panel}</div>}
       </div>
     </section>
   );

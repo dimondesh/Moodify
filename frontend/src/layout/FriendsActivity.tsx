@@ -1,6 +1,6 @@
 // frontend/src/layout/FriendsActivity.tsx
 
-import { HeadphonesIcon, Users } from "lucide-react";
+import { HeadphonesIcon } from "lucide-react";
 import { LiveListeningIndicator } from "@/components/LiveListeningIndicator";
 import { useChatStore } from "../stores/useChatStore";
 import { useEffect, useMemo } from "react";
@@ -77,16 +77,7 @@ const FriendsActivity = () => {
 
   return (
     <div className="h-full bg-[#0f0f0f] flex flex-col">
-      <div className="p-4 flex justify-between items-center border-b border-[#2a2a2a]">
-        <div className="flex items-center gap-3">
-          <Users className="size-4 shrink-0 text-gray-300" />
-          <h2 className="font-semibold text-sm text-gray-300">
-            {t("friendsActivity.title")}
-          </h2>
-        </div>
-      </div>
-
-      <ScrollArea className="flex-1 pr-2 -mr-2">
+      <ScrollArea className="min-h-0 flex-1 pr-2 -mr-2">
         <div className="p-2 space-y-0.5">
           {visibleUsers.length === 0 ? (
             <p className="text-gray-400 text-center text-sm p-4">

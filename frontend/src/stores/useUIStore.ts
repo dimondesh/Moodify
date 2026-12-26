@@ -17,6 +17,7 @@ interface SongRemovalInfo {
 type LibraryFilter = "all" | "downloaded";
 import type { EntityTypeFilter } from "@/lib/libraryItems";
 type LibraryViewMode = "list" | "grid";
+export type RightPanelView = "friends" | "queue" | "devices" | "albums";
 
 interface UIStore {
   editingPlaylist: Playlist | null;
@@ -30,7 +31,10 @@ interface UIStore {
   libraryFilter: LibraryFilter;
   entityTypeFilter: EntityTypeFilter | null;
   isIosDevice: boolean;
-  isFriendsActivityOpen: boolean;
+  /** What the column on the right shows, null when it is closed. */
+  rightPanel: RightPanelView | null;
+  /** The Jam's members and settings above the queue. */
+  isJamExpanded: boolean;
   isChatConversationOpen: boolean;
   librarySearchQuery: string;
   libraryViewMode: LibraryViewMode;
@@ -40,7 +44,8 @@ interface UIStore {
   setIsIosDevice: (isIos: boolean) => void;
   setLibraryFilter: (filter: LibraryFilter) => void;
   setEntityTypeFilter: (filter: EntityTypeFilter | null) => void;
-  setIsFriendsActivityOpen: (isOpen: boolean) => void;
+  setRightPanel: (view: RightPanelView | null) => void;
+  setIsJamExpanded: (isExpanded: boolean) => void;
   setChatConversationOpen: (isOpen: boolean) => void;
   setLibrarySearchQuery: (query: string) => void;
   setLibraryViewMode: (mode: LibraryViewMode) => void;
@@ -70,7 +75,8 @@ export const useUIStore = create<UIStore>()(
       libraryFilter: "all",
       entityTypeFilter: null,
       isIosDevice: false,
-      isFriendsActivityOpen: true,
+      rightPanel: "friends",
+      isJamExpanded: false,
       isChatConversationOpen: false,
       librarySearchQuery: "",
       libraryViewMode: "grid",
@@ -80,8 +86,8 @@ export const useUIStore = create<UIStore>()(
       setIsIosDevice: (isIos: boolean) => set({ isIosDevice: isIos }),
       setLibraryFilter: (filter) => set({ libraryFilter: filter }),
       setEntityTypeFilter: (filter) => set({ entityTypeFilter: filter }),
-      setIsFriendsActivityOpen: (isOpen) =>
-        set({ isFriendsActivityOpen: isOpen }),
+      setRightPanel: (view) => set({ rightPanel: view }),
+      setIsJamExpanded: (isExpanded) => set({ isJamExpanded: isExpanded }),
       setChatConversationOpen: (isOpen) =>
         set({ isChatConversationOpen: isOpen }),
       setLibrarySearchQuery: (query) => set({ librarySearchQuery: query }),
@@ -114,8 +120,19 @@ export const useUIStore = create<UIStore>()(
     }),
     {
       name: "ui-store",
+      version: 1,
+      // Version 0 only knew whether the friends were shown.
+      migrate: (persisted, version) => {
+        const { isFriendsActivityOpen, ...state } = persisted as Partial<UIStore> & {
+          isFriendsActivityOpen?: boolean;
+        };
+        if (version === 0 && isFriendsActivityOpen === false) {
+          state.rightPanel = null;
+        }
+        return state as UIStore;
+      },
       partialize: (state) => ({
-        isFriendsActivityOpen: state.isFriendsActivityOpen,
+        rightPanel: state.rightPanel,
         libraryFilter: state.libraryFilter,
         entityTypeFilter: state.entityTypeFilter,
         isIosDevice: state.isIosDevice,

@@ -7,7 +7,7 @@ import {
   ResizablePanelGroup,
 } from "../components/ui/resizable";
 import LeftSidebar from "./LeftSidebar";
-import FriendsActivity from "./FriendsActivity";
+import { RightPanel } from "./RightPanel";
 import AudioPlayer from "./AudioPlayer";
 import DesktopPlayer from "./DesktopPlayer";
 import { isDesktopApp } from "@/lib/desktopApp";
@@ -21,13 +21,19 @@ import LyricsPage from "@/pages/LyricsPage/LyricsPage";
 import DynamicTitleUpdater from "@/components/DynamicTitleUpdater";
 import { useContainerScroll } from "../hooks/useContainerScroll";
 import { useUIStore } from "../stores/useUIStore";
+import { useAuthStore } from "../stores/useAuthStore";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
+import { DESKTOP_MEDIA_QUERY, MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import { cn } from "../lib/utils";
 import { useTranslation } from "react-i18next";
 import { JamInvites } from "@/components/jam/JamInvites";
 import { PlaylistFormDialog } from "@/components/PlaylistFormDialog";
 import { Drawer } from "vaul";
+
+/** Panel sizes are percents of the window; the queue needs about 280px. */
+const getRightPanelMinSize = () =>
+  Math.max(15, Math.ceil((280 / window.innerWidth) * 100));
+
 const MainLayout = () => {
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
   const location = useLocation();
@@ -59,6 +65,7 @@ const MainLayout = () => {
   };
 
   const [isCompactView, setIsCompactView] = useState(false);
+  const [rightPanelMinSize, setRightPanelMinSize] = useState(getRightPanelMinSize);
   const {
     currentSong,
     isFullScreenPlayerOpen,
@@ -79,8 +86,14 @@ const MainLayout = () => {
     playlistToDelete,
     songToRemoveFromPlaylist,
     isUserSheetOpen,
-    isFriendsActivityOpen,
+    rightPanel,
+    setRightPanel,
   } = useUIStore();
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
+  const signedIn = useAuthStore((s) => Boolean(s.user));
+  const needsAccount = rightPanel === "devices" || rightPanel === "albums";
+  const shownPanel =
+    isDesktop && (signedIn || !needsAccount) ? rightPanel : null;
 
   const isAnyDialogOpen =
     !!editingPlaylist ||
@@ -128,6 +141,7 @@ const MainLayout = () => {
     const checkScreenSize = () => {
       const isCompact = window.innerWidth < 1024;
       setIsCompactView(isCompact);
+      setRightPanelMinSize(getRightPanelMinSize());
     };
 
     checkScreenSize();
@@ -282,23 +296,20 @@ const MainLayout = () => {
           </div>
         </ResizablePanel>
 
-        {!isMobile && isFriendsActivityOpen && (
+        {shownPanel && (
           <>
             <ResizableHandle
               id="right-handle"
               className="w-1 bg-zinc-800/50 transition-colors hover:bg-[#8b5cf6]"
             />
             <ResizablePanel
-              id="friends-activity-panel"
+              id="right-panel"
               order={3}
-              defaultSize={15}
-              minSize={15}
-              maxSize={20}
-              collapsible={false}
-              collapsedSize={0}
-              className="hidden lg:block"
+              defaultSize={rightPanelMinSize}
+              minSize={rightPanelMinSize}
+              maxSize={Math.max(30, rightPanelMinSize)}
             >
-              <FriendsActivity />
+              <RightPanel view={shownPanel} onViewChange={setRightPanel} />
             </ResizablePanel>
           </>
         )}

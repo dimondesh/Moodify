@@ -9,7 +9,6 @@ import {
   Settings,
   UserIcon,
   Users,
-  UsersIcon,
   HomeIcon,
   Home,
   Compass,
@@ -39,7 +38,7 @@ import {
 } from "@/components/ui/drawer";
 import { useUIStore } from "@/stores/useUIStore";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
+import { DESKTOP_MEDIA_QUERY, MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import WaveAnalyzer from "@/layout/WaveAnalyzer";
 import SearchBox from "@/components/search/SearchBox";
 import { useTranslation } from "react-i18next";
@@ -60,6 +59,7 @@ const Topbar = () => {
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const { user: authUser, logout } = useAuthStore();
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const waveAnalyzerSetting = useAudioSettingsStore(
     (s) => s.waveAnalyzerEnabled,
   );
@@ -73,8 +73,8 @@ const Topbar = () => {
   const {
     isUserSheetOpen,
     setUserSheetOpen,
-    isFriendsActivityOpen,
-    setIsFriendsActivityOpen,
+    rightPanel,
+    setRightPanel,
   } = useUIStore();
 
   const { unreadMessages } = useChatStore();
@@ -312,21 +312,20 @@ const Topbar = () => {
             </Button>
           )}
 
-          {!isMobile && (
+          {isDesktop && (
             <Button
               size="icon"
               variant="ghost"
               className={`hover:bg-transparent! h-8 w-8 ${
-                isFriendsActivityOpen ? "text-[#8b5cf6]" : "text-gray-400"
+                rightPanel === "friends" ? "text-[#8b5cf6]" : "text-gray-400"
               }`}
-              onClick={() => setIsFriendsActivityOpen(!isFriendsActivityOpen)}
+              onClick={() =>
+                setRightPanel(rightPanel === "friends" ? null : "friends")
+              }
+              aria-pressed={rightPanel === "friends"}
               title={t("topbar.friendsActivity")}
             >
-              {isFriendsActivityOpen ? (
-                <UsersIcon className="w-4 h-4" />
-              ) : (
-                <Users className="w-4 h-4" />
-              )}
+              <Users className="w-4 h-4" />
             </Button>
           )}
           {authUser && (
@@ -444,14 +443,14 @@ const Topbar = () => {
                       {t("topbar.profile")}
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild className="p-0">
-                    <Link
-                      to="/requests"
-                      className="flex items-center w-full p-2 cursor-pointer hover:bg-zinc-800/50 rounded-sm"
-                    >
-                      <ListPlus className="w-4 h-4 mr-2" />
-                      {t("topbar.addAlbum")}
-                    </Link>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      isDesktop ? setRightPanel("albums") : navigate("/requests")
+                    }
+                    className="p-2 cursor-pointer hover:bg-zinc-800/50"
+                  >
+                    <ListPlus className="w-4 h-4 mr-2" />
+                    {t("topbar.addAlbum")}
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="p-0">
                     <Link

@@ -3,6 +3,7 @@ import { Drawer } from "vaul";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { JamSection } from "@/components/jam/JamSection";
 import { QueueList } from "@/components/queue/QueueList";
 import { useQueueList } from "@/hooks/useQueueList";
 
@@ -69,6 +70,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
             data-vaul-no-drag
             onWheel={(e) => e.stopPropagation()}
           >
+            <JamSection />
             {queue.length === 0 ? (
               <div className="px-3 py-8 text-center text-zinc-400">
                 {t("player.queue.empty")}
@@ -83,7 +85,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({
                 onRemoveSong={onRemoveSong}
                 onPlaySong={onPlaySong}
                 onClearUserQueue={onClearUserQueue}
-                density="comfortable"
               />
             )}
           </div>

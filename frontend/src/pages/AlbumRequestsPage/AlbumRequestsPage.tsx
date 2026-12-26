@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
@@ -11,6 +11,7 @@ import {
   Link2,
   List,
   Loader2,
+  Plus,
   RotateCw,
   X,
 } from "lucide-react";
@@ -40,6 +41,8 @@ import {
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import { cn } from "@/lib/utils";
 import { CircularProgress } from "@/components/ui/circular-progress";
+import { DESKTOP_MEDIA_QUERY } from "@/constants/breakpoints";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUIStore } from "@/stores/useUIStore";
 
@@ -262,7 +265,7 @@ const RequestRow = ({
           </p>
           <p className="flex gap-1 text-xs text-zinc-400">
             {request.status === "failed" && <FailedIcon />}
-            <span className="truncate">{subtitle}</span>
+            <span className="line-clamp-2">{subtitle}</span>
           </p>
         </div>
       </AlbumLink>
@@ -299,9 +302,9 @@ const RequestRow = ({
   );
 };
 
-const AlbumRequestsPage = () => {
+/** Adding albums by a link and the list of them: a page, or the right panel. */
+export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
   const { t } = useTranslation();
-  const user = useAuthStore((s) => s.user);
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [existing, setExisting] = useState<{
@@ -313,7 +316,8 @@ const AlbumRequestsPage = () => {
   const create = useCreateAlbumRequest();
 
   const clear = useClearAlbumRequests();
-  const viewMode = useUIStore((st) => st.albumRequestsViewMode);
+  const pageViewMode = useUIStore((st) => st.albumRequestsViewMode);
+  const viewMode = inPanel ? "list" : pageViewMode;
   const setViewMode = useUIStore((st) => st.setAlbumRequestsViewMode);
 
   const send = (value: string, onDone: (error?: string) => void) => {
@@ -401,7 +405,9 @@ const AlbumRequestsPage = () => {
             linkError && "ring-red-500/70",
           )}
         >
-          <Link2 className="size-4 shrink-0 text-zinc-400 @2xl:hidden @4xl:block" />
+          {!inPanel && (
+            <Link2 className="size-4 shrink-0 text-zinc-400 @2xl:hidden @4xl:block" />
+          )}
           <input
             value={link}
             onChange={(e) => {
@@ -421,10 +427,19 @@ const AlbumRequestsPage = () => {
           <button
             type="submit"
             disabled={!link.trim() || create.isPending}
-            className="relative h-8 shrink-0 rounded-full bg-[#8b5cf6] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#7c3aed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:bg-white/10 disabled:text-zinc-400"
+            title={inPanel ? t("albumRequests.submit") : undefined}
+            aria-label={t("albumRequests.submit")}
+            className={cn(
+              "relative h-8 shrink-0 rounded-full bg-[#8b5cf6] text-sm font-semibold text-white transition-colors hover:bg-[#7c3aed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:bg-white/10 disabled:text-zinc-400",
+              inPanel ? "flex w-8 items-center justify-center" : "px-4",
+            )}
           >
             <span className={cn(create.isPending && "invisible")}>
-              {t("albumRequests.submit")}
+              {inPanel ? (
+                <Plus className="size-4" />
+              ) : (
+                t("albumRequests.submit")
+              )}
             </span>
             {create.isPending && (
               <Loader2 className="absolute inset-0 m-auto size-4 animate-spin" />
@@ -458,6 +473,38 @@ const AlbumRequestsPage = () => {
       </p>
     );
 
+  const renderClear = () =>
+    requests?.some((r) => r.status !== "processing") && (
+      <AlertDialog>
+        <AlertDialogTrigger
+          className={cn(headerButton, "w-auto px-3 text-sm")}
+        >
+          {t("albumRequests.clear")}
+        </AlertDialogTrigger>
+        <AlertDialogContent className="border-zinc-700 bg-zinc-900 text-white">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-white">
+              {t("albumRequests.clearTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-zinc-400">
+              {t("albumRequests.clearHint")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-none bg-zinc-800 text-white hover:bg-zinc-700">
+              {t("albumRequests.cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
+              onClick={() => remove()}
+            >
+              {t("albumRequests.clear")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    );
+
   /** Nothing in the list: the field is the whole page. */
   const renderEmpty = () => (
     <div className="mx-auto flex min-h-[60vh] max-w-md flex-col justify-center text-center">
@@ -473,13 +520,34 @@ const AlbumRequestsPage = () => {
     </div>
   );
 
-  if (!user) {
-    return <UnauthorizedPage />;
-  }
-
   const viewLabel = t(
     `albumRequests.${viewMode === "grid" ? "listView" : "gridView"}`,
   );
+
+  if (inPanel) {
+    return (
+      <div className="@container h-full overflow-y-auto p-4 hide-scrollbar">
+        {renderForm()}
+        {requests?.length === 0 ? (
+          open && (
+            <p className="mt-3 px-1 text-sm text-zinc-400">
+              {t("albumRequests.hint")}
+            </p>
+          )
+        ) : (
+          <>
+            <div className="mb-1 mt-4 flex min-h-10 items-center justify-between">
+              <h3 className="text-sm font-semibold text-white">
+                {t("albumRequests.listTitle")}
+              </h3>
+              {renderClear()}
+            </div>
+            {renderList()}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -499,36 +567,7 @@ const AlbumRequestsPage = () => {
               <div className="order-last basis-full @2xl:order-none @2xl:basis-80 @4xl:basis-96">
                 {renderForm()}
               </div>
-              {requests?.some((r) => r.status !== "processing") && (
-                <AlertDialog>
-                  <AlertDialogTrigger
-                    className={cn(headerButton, "w-auto px-3 text-sm")}
-                  >
-                    {t("albumRequests.clear")}
-                  </AlertDialogTrigger>
-                  <AlertDialogContent className="border-zinc-700 bg-zinc-900 text-white">
-                    <AlertDialogHeader>
-                      <AlertDialogTitle className="text-white">
-                        {t("albumRequests.clearTitle")}
-                      </AlertDialogTitle>
-                      <AlertDialogDescription className="text-zinc-400">
-                        {t("albumRequests.clearHint")}
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel className="border-none bg-zinc-800 text-white hover:bg-zinc-700">
-                        {t("albumRequests.cancel")}
-                      </AlertDialogCancel>
-                      <AlertDialogAction
-                        className="bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
-                        onClick={() => remove()}
-                      >
-                        {t("albumRequests.clear")}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              )}
+              {renderClear()}
               {Boolean(requests?.length) && (
                 <button
                   type="button"
@@ -553,6 +592,24 @@ const AlbumRequestsPage = () => {
       </div>
     </>
   );
+}
+
+/** Wide windows have the panel for this: the link opens it over the home page. */
+const AlbumRequestsPage = () => {
+  const signedIn = useAuthStore((s) => Boolean(s.user));
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
+  const setRightPanel = useUIStore((s) => s.setRightPanel);
+  const navigate = useNavigate();
+  const toPanel = signedIn && isDesktop;
+
+  useEffect(() => {
+    if (!toPanel) return;
+    setRightPanel("albums");
+    navigate("/", { replace: true });
+  }, [toPanel, setRightPanel, navigate]);
+
+  if (!signedIn) return <UnauthorizedPage />;
+  return toPanel ? null : <AlbumRequests />;
 };
 
 export default AlbumRequestsPage;

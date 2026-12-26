@@ -35,8 +35,6 @@ export interface SongOptionsMenuProps {
   className?: string;
   /** When set, shows "Remove from queue" in the dropdown menu (e.g. queue panel). */
   onRemoveFromQueue?: () => void;
-  /** Use inside another dropdown so nested menus don't steal focus. */
-  nested?: boolean;
 }
 
 const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
@@ -48,7 +46,6 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   mixId,
   className,
   onRemoveFromQueue,
-  nested = false,
 }) => {
   const { t } = useTranslation();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -87,7 +84,7 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
 
   if (variant === "dropdown") {
     return (
-      <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen} modal={!nested}>
+      <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
         <DropdownMenuTrigger asChild>{triggerButton}</DropdownMenuTrigger>
         <SongOptionsDropdownContent
           song={song}

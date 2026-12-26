@@ -14,36 +14,44 @@ import { useTranslation } from "react-i18next";
 import type { Song } from "@moodify/shared/types";
 import type { QueueSections } from "@moodify/shared/lib/queueDisplay";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   SortableQueueItem,
   QueueCurrentItem,
-  type QueueItemDensity,
 } from "@/components/queue/SortableQueueItem";
-import { QueueDropdownItem } from "@/components/queue/QueueDropdownItem";
-
-export type QueueListVariant = "dropdown" | "drawer";
+import {
+  QueuePanelCurrentItem,
+  SortableQueuePanelItem,
+} from "@/components/queue/QueuePanelItem";
 
 interface QueueListProps {
   sections: QueueSections;
   upcomingLabel: string;
-  variant: QueueListVariant;
+  /** The right panel or the mobile drawer. */
+  variant: "panel" | "drawer";
   sensors: SensorDescriptor<SensorOptions>[];
   onDragEnd: (event: DragEndEvent) => void;
   onRemoveSong: (songId: string, e: React.MouseEvent) => void;
   onPlaySong: (song: Song, e: React.MouseEvent) => void;
   onClearUserQueue?: () => void;
-  density: QueueItemDensity;
 }
 
 function QueueSectionHeader({
   title,
   action,
+  className,
 }: {
   title: string;
+  className: string;
   action?: React.ReactNode;
 }) {
   return (
-    <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/95 px-3 py-1.5 backdrop-blur-sm">
+    <div
+      className={cn(
+        "sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-zinc-800/80 px-3 py-1.5 backdrop-blur-sm",
+        className,
+      )}
+    >
       <h4 className="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-zinc-400">
         {title}
       </h4>
@@ -71,95 +79,22 @@ function ClearUserQueueButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function QueueDropdownList({
+export function QueueList({
   sections,
   upcomingLabel,
-  onRemoveSong,
-  onPlaySong,
-  onClearUserQueue,
-}: Pick<
-  QueueListProps,
-  | "sections"
-  | "upcomingLabel"
-  | "onRemoveSong"
-  | "onPlaySong"
-  | "onClearUserQueue"
->) {
-  const { t } = useTranslation();
-  const { current, userAdded, upcoming } = sections;
-
-  const handleRemove = (songId: string) => {
-    onRemoveSong(songId, { stopPropagation: () => {} } as React.MouseEvent);
-  };
-
-  return (
-    <>
-      {current && (
-        <>
-          <QueueSectionHeader title={t("player.queue.nowPlaying")} />
-          <QueueDropdownItem
-            song={current}
-            isCurrent
-            onPlay={onPlaySong}
-            onRemove={handleRemove}
-          />
-        </>
-      )}
-
-      {(userAdded.length > 0 || upcoming.length > 0) && (
-        <>
-          {userAdded.length > 0 && (
-            <>
-              <QueueSectionHeader
-                title={t("player.queue.nextInQueue")}
-                action={
-                  onClearUserQueue ? (
-                    <ClearUserQueueButton onClick={onClearUserQueue} />
-                  ) : undefined
-                }
-              />
-              {userAdded.map((song) => (
-                <QueueDropdownItem
-                  key={song._id}
-                  song={song}
-                  onPlay={onPlaySong}
-                  onRemove={handleRemove}
-                />
-              ))}
-            </>
-          )}
-
-          {upcoming.length > 0 && (
-            <>
-              <QueueSectionHeader title={upcomingLabel} />
-              {upcoming.map((song) => (
-                <QueueDropdownItem
-                  key={song._id}
-                  song={song}
-                  onPlay={onPlaySong}
-                  onRemove={handleRemove}
-                />
-              ))}
-            </>
-          )}
-        </>
-      )}
-    </>
-  );
-}
-
-function QueueDrawerList({
-  sections,
-  upcomingLabel,
+  variant,
   sensors,
   onDragEnd,
   onRemoveSong,
   onPlaySong,
   onClearUserQueue,
-  density,
 }: QueueListProps) {
   const { t } = useTranslation();
   const { current, userAdded, upcoming } = sections;
+  const inPanel = variant === "panel";
+  const Item = inPanel ? SortableQueuePanelItem : SortableQueueItem;
+  const actions = { onRemove: onRemoveSong, onPlay: onPlaySong };
+  const headerClassName = inPanel ? "bg-[#0f0f0f]/95" : "bg-zinc-900/95";
   const draggableSongs = [...userAdded, ...upcoming];
 
   return (
@@ -170,13 +105,15 @@ function QueueDrawerList({
     >
       {current && (
         <>
-          <QueueSectionHeader title={t("player.queue.nowPlaying")} />
-          <QueueCurrentItem
-            song={current}
-            density={density}
-            onRemove={onRemoveSong}
-            onPlay={onPlaySong}
+          <QueueSectionHeader
+            className={headerClassName}
+            title={t("player.queue.nowPlaying")}
           />
+          {inPanel ? (
+            <QueuePanelCurrentItem song={current} {...actions} />
+          ) : (
+            <QueueCurrentItem song={current} {...actions} />
+          )}
         </>
       )}
 
@@ -188,6 +125,7 @@ function QueueDrawerList({
           {userAdded.length > 0 && (
             <>
               <QueueSectionHeader
+                className={headerClassName}
                 title={t("player.queue.nextInQueue")}
                 action={
                   onClearUserQueue ? (
@@ -196,28 +134,19 @@ function QueueDrawerList({
                 }
               />
               {userAdded.map((song) => (
-                <SortableQueueItem
-                  key={song._id}
-                  song={song}
-                  density={density}
-                  onRemove={onRemoveSong}
-                  onPlay={onPlaySong}
-                />
+                <Item key={song._id} song={song} {...actions} />
               ))}
             </>
           )}
 
           {upcoming.length > 0 && (
             <>
-              <QueueSectionHeader title={upcomingLabel} />
+              <QueueSectionHeader
+                className={headerClassName}
+                title={upcomingLabel}
+              />
               {upcoming.map((song) => (
-                <SortableQueueItem
-                  key={song._id}
-                  song={song}
-                  density={density}
-                  onRemove={onRemoveSong}
-                  onPlay={onPlaySong}
-                />
+                <Item key={song._id} song={song} {...actions} />
               ))}
             </>
           )}
@@ -226,10 +155,3 @@ function QueueDrawerList({
     </DndContext>
   );
 }
-
-export const QueueList: React.FC<QueueListProps> = (props) => {
-  if (props.variant === "dropdown") {
-    return <QueueDropdownList {...props} />;
-  }
-  return <QueueDrawerList {...props} />;
-};

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { ShareDialog } from "@/layout/ShareDialog";
 import { DesktopFullScreenPlayer } from "./DesktopFullScreenPlayer";
+import { RightPanel } from "./RightPanel";
 import { SaveSongToLibraryControl } from "./SaveSongToLibraryControl";
 import Repeat from "@/components/ui/repeat-icon";
 import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
@@ -66,15 +67,13 @@ import {
   ConnectDevicesButton,
   RemoteDeviceBar,
 } from "@/components/ConnectDevices";
-import { JamButton } from "@/components/jam/JamButton";
 import { isInJam } from "@moodify/shared/player/jam";
 import { useJamStore } from "@/stores/useJamStore";
 
 import { getArtistNames } from "@/lib/utils";
-import { useUIStore } from "@/stores/useUIStore";
+import { useUIStore, type RightPanelView } from "@/stores/useUIStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
 import { useAuthStore } from "../stores/useAuthStore";
-import { QueueDropdown } from "@/components/queue/QueueDropdown";
 import { QueueDrawer } from "@/components/queue/QueueDrawer";
 import Repeat1 from "@/components/ui/repeat-one-icon";
 
@@ -410,6 +409,17 @@ function MediaSessionPositionSync() {
   return null;
 }
 
+/** On the queue button during a Jam: how many listen. */
+function JamCount() {
+  const count = useJamStore((s) => s.session?.members.length);
+  if (!count) return null;
+  return (
+    <span className="absolute -right-1.5 -top-1.5 min-w-3.5 rounded-full bg-[#8b5cf6] px-1 text-center text-[9px] font-bold leading-3.5 text-white">
+      {count}
+    </span>
+  );
+}
+
 const PlaybackControls = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -497,6 +507,13 @@ const PlaybackControls = () => {
   const [isCompactView, setIsCompactView] = useState(false);
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [isQueueDrawerOpen, setIsQueueDrawerOpen] = useState(false);
+
+  const rightPanel = useUIStore((s) => s.rightPanel);
+  const setRightPanel = useUIStore((s) => s.setRightPanel);
+  // Over the full screen player, which starts without a panel.
+  const [fullScreenPanel, setFullScreenPanel] = useState<RightPanelView | null>(
+    null,
+  );
 
   const { resolveAccentColor } = useDominantColor();
   const headerAlbumTitle = useHeldValue(currentSong?.albumTitle);
@@ -629,7 +646,15 @@ const PlaybackControls = () => {
   const isDesktopFullScreenOpen =
     isFullScreenPlayerOpen || isMobileLyricsFullScreen;
 
+  const shownPanel = isDesktopFullScreenOpen ? fullScreenPanel : rightPanel;
+  const togglePanel = (view: RightPanelView) => {
+    const next = shownPanel === view ? null : view;
+    if (isDesktopFullScreenOpen) setFullScreenPanel(next);
+    else setRightPanel(next);
+  };
+
   const closeDesktopFullScreen = useCallback(() => {
+    setFullScreenPanel(null);
     setIsMobileLyricsFullScreen(false);
     setIsFullScreenPlayerOpen(false);
     if (document.fullscreenElement) {
@@ -1079,11 +1104,10 @@ const PlaybackControls = () => {
                         </div>
 
                         <div className="flex items-center gap-2 justify-end">
-                          <JamButton className="h-8 w-8" iconClassName="size-5" />
                           <ConnectDevicesButton
                             className="h-8 w-8"
                             iconClassName="size-5"
-                            withVolume
+                            onOpenQueue={() => handleQueueDrawerOpenChange(true)}
                           />
                           <ShareDialog
                             entityType="song"
@@ -1112,11 +1136,12 @@ const PlaybackControls = () => {
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="text-zinc-400 hover:text-white h-8 w-8"
+                            className="relative text-zinc-400 hover:text-white h-8 w-8"
                             onClick={() => handleQueueDrawerOpenChange(true)}
                             title={t("player.queue.title")}
                           >
                             <List className="size-5" />
+                            <JamCount />
                           </Button>
                         </div>
                       </div>
@@ -1144,6 +1169,14 @@ const PlaybackControls = () => {
             onClose={closeDesktopFullScreen}
             onAlbumClick={handleAlbumClick}
             onArtistClick={handleArtistClick}
+            panel={
+              fullScreenPanel && (
+                <RightPanel
+                  view={fullScreenPanel}
+                  onViewChange={setFullScreenPanel}
+                />
+              )
+            }
           />
         )}
         <footer
@@ -1385,12 +1418,22 @@ const PlaybackControls = () => {
               )}
 
               <div className="flex items-center gap-3">
-                <JamButton className="h-5 w-5" iconClassName="size-4.5" />
-                <ConnectDevicesButton
-                  className="h-5 w-5"
-                  iconClassName="size-4.5"
-                  withVolume={isIosDevice}
-                />
+                {user && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
+                      shownPanel === "devices" || isRemote
+                        ? "text-[#8b5cf6]"
+                        : "text-gray-400"
+                    }`}
+                    onClick={() => togglePanel("devices")}
+                    aria-pressed={shownPanel === "devices"}
+                    title={t("connect.title")}
+                  >
+                    <MonitorSpeaker className="size-4.5" />
+                  </Button>
+                )}
                 {!isIosDevice && (
                   <>
                     <Button
@@ -1416,16 +1459,19 @@ const PlaybackControls = () => {
                     />
                   </>
                 )}
-                <QueueDropdown>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="hover:text-white hover:bg-transparent! text-gray-400 h-5 w-5"
-                    title={t("player.queue.title")}
-                  >
-                    <List className="size-4.5" />
-                  </Button>
-                </QueueDropdown>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={`relative hover:text-white hover:bg-transparent! h-5 w-5 ${
+                    shownPanel === "queue" ? "text-[#8b5cf6]" : "text-gray-400"
+                  }`}
+                  onClick={() => togglePanel("queue")}
+                  aria-pressed={shownPanel === "queue"}
+                  title={t("player.queue.title")}
+                >
+                  <List className="size-4.5" />
+                  <JamCount />
+                </Button>
                 <Button
                   size="icon"
                   variant="ghost"

@@ -1,4 +1,6 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, SyntheticEvent } from "react";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { cn, getArtistNames } from "@/lib/utils";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
@@ -6,19 +8,22 @@ import type { Song } from "@moodify/shared/types";
 import { JamAddedBy } from "@/components/jam/JamAddedBy";
 import SongOptionsMenu from "@/components/SongOptionsMenu";
 
-interface QueueDropdownItemProps {
+interface QueuePanelItemProps {
   song: Song;
   isCurrent?: boolean;
   onPlay: (song: Song, e: MouseEvent) => void;
-  onRemove: (songId: string) => void;
+  onRemove: (songId: string, e: MouseEvent) => void;
 }
 
-export function QueueDropdownItem({
+function QueuePanelItem({
   song,
   isCurrent = false,
   onPlay,
   onRemove,
-}: QueueDropdownItemProps) {
+  isDragging = false,
+  ...rootProps
+}: QueuePanelItemProps &
+  Omit<React.ComponentProps<"div">, "onPlay"> & { isDragging?: boolean }) {
   const handlePlay = (e: MouseEvent) => {
     e.stopPropagation();
     onPlay(song, e);
@@ -26,9 +31,11 @@ export function QueueDropdownItem({
 
   return (
     <div
+      {...rootProps}
       className={cn(
         "group flex cursor-default items-center gap-2 px-3 py-2 hover:bg-zinc-800/50",
         isCurrent && "bg-[#8b5cf6]/20",
+        isDragging && "opacity-50",
       )}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest("button")) return;
@@ -69,12 +76,45 @@ export function QueueDropdownItem({
         song={song}
         context="album"
         variant="dropdown"
-        nested
-        className="opacity-0 group-hover:opacity-100"
+        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
         onRemoveFromQueue={
-          isCurrent ? undefined : () => onRemove(song._id)
+          isCurrent
+            ? undefined
+            : () =>
+                onRemove(song._id, { stopPropagation: () => {} } as MouseEvent)
         }
       />
     </div>
+  );
+}
+
+export const QueuePanelCurrentItem = (
+  props: Omit<QueuePanelItemProps, "isCurrent">,
+) => <QueuePanelItem {...props} isCurrent />;
+
+/** The whole row drags; it takes no keyboard focus, so Space keeps pausing music. */
+export function SortableQueuePanelItem(
+  props: Omit<QueuePanelItemProps, "isCurrent">,
+) {
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: props.song._id });
+
+  // React also sends here what happens in the row's menu, drawn outside the row.
+  const startDrag = (name: "onPointerDown" | "onTouchStart") =>
+    (event: SyntheticEvent<HTMLDivElement>) => {
+      if (event.currentTarget.contains(event.target as Node)) {
+        listeners?.[name]?.(event);
+      }
+    };
+
+  return (
+    <QueuePanelItem
+      {...props}
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      isDragging={isDragging}
+      onPointerDown={startDrag("onPointerDown")}
+      onTouchStart={startDrag("onTouchStart")}
+    />
   );
 }
