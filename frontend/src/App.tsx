@@ -59,7 +59,7 @@ function App() {
   const canonicalUrl =
     location.pathname === "/"
       ? SITE_URL
-      : `https://moodify-music.com${location.pathname}`;
+      : `${SITE_URL.replace(/\/$/, "")}${location.pathname}`;
 
   useEffect(() => {
     setIsIosDevice(isIosDevice());

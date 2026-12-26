@@ -10,6 +10,7 @@ import { AccountDrawer } from '@/components/AccountDrawer';
 import { Toaster } from '@/components/Toaster';
 import { queryClient } from '@/lib/queryClient';
 import { maybeRunPlayerAutotest } from '@/dev/playerAutotest';
+import { startUpdates } from '@/lib/updates';
 import { startOffline } from '@/offline/setup';
 import '@/player/connect';
 import { startPlayerController } from '@/player/controller';
@@ -62,8 +63,10 @@ export default function RootLayout() {
     const stop = startPlayerController();
     const stopChat = startChat();
     const stopOffline = startOffline();
+    const stopUpdates = startUpdates();
     maybeRunPlayerAutotest();
     return () => {
+      stopUpdates();
       stopOffline();
       stopChat();
       stop();

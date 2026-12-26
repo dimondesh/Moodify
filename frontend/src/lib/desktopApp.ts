@@ -16,11 +16,22 @@ export type DesktopCommand =
   | { type: "toggle" | "next" | "previous" | "like" }
   | { type: "navigate"; path: string };
 
+export interface DesktopUpdate {
+  version: string;
+  status: "available" | "downloading" | "installing" | "failed";
+  /** Of the download, 0 to 1. */
+  progress: number;
+}
+
 export interface DesktopBridge {
   publish(state: DesktopPlayerState): void;
   onCommand(listener: (command: DesktopCommand) => void): () => void;
   /** The Dock icon; kept for the next start. */
   setIcon(icon: AppIcon): void;
+  /** Calls at once and on every change; null while there is no new version. Since 1.1.0. */
+  onUpdate?(listener: (update: DesktopUpdate | null) => void): () => void;
+  /** Download, replace the app and restart; after a failure, open the downloads page. */
+  installUpdate?(): void;
   /** Sign in with Google in the system browser: a Google access token. */
   googleLogin(): Promise<string>;
 }

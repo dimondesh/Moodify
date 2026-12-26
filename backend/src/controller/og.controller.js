@@ -3,6 +3,10 @@ import { Album } from "../models/album.model.js";
 import { Playlist } from "../models/playlist.model.js";
 import { getLargeImageUrl } from "../lib/media/imageVariants.service.js";
 
+const SITE_URL = (
+  process.env.CLIENT_ORIGIN_URL || "https://open.moodify-music.com"
+).replace(/\/+$/, "");
+
 export const generateOGMeta = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -10,7 +14,7 @@ export const generateOGMeta = async (req, res, next) => {
 
     let title = "Moodify Music";
     let description = "Your music — your vibe";
-    let image = "https://moodify-music.com/Moodify.png";
+    let image = `${SITE_URL}/Moodify.png`;
     let type = "music.song";
 
     if (path.startsWith("/track/")) {
@@ -52,7 +56,7 @@ export const generateOGMeta = async (req, res, next) => {
         <meta name="description" content="${description}" />
         
         <meta property="og:type" content="${type}" />
-        <meta property="og:url" content="https://moodify-music.com${path}" />
+        <meta property="og:url" content="${SITE_URL}${path}" />
         <meta property="og:title" content="${title}" />
         <meta property="og:description" content="${description}" />
         <meta property="og:image" content="${image}" />

@@ -43,6 +43,7 @@ import { MOBILE_MEDIA_QUERY } from "@/constants/breakpoints";
 import WaveAnalyzer from "@/layout/WaveAnalyzer";
 import SearchBox from "@/components/search/SearchBox";
 import { useTranslation } from "react-i18next";
+import UpdateButton from "@/components/UpdateButton";
 import MoodifyLogo from "@/components/MoodifyLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getUserAvatarUrl } from "@/lib/cdn";
@@ -299,6 +300,7 @@ const Topbar = () => {
             isSearchVisible ? "hidden" : "flex"
           }`}
         >
+          <UpdateButton />
           {authUser && (
             <Button
               size="icon"

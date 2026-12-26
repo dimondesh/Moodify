@@ -41,6 +41,16 @@
       "byUser": "От {{name}}"
     }
   },
+  "updates": {
+    "available": "Обновить",
+    "availableTitle": "Вышел Moodify {{version}}",
+    "downloading": "Загрузка {{percent}}%",
+    "installing": "Перезапуск…",
+    "failed": "Скачать обновление",
+    "failedTitle": "Приложение не смогло обновиться само: скачайте новую версию на сайте",
+    "reloadTitle": "Готова новая версия: страница перезагрузится",
+    "error": "Не удалось скачать обновление"
+  },
   "topbar": {
     "searchPlaceholder": "Исполнители, треки или плейлисты",
     "cancel": "Отмена",

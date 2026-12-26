@@ -13,6 +13,13 @@ if (window.location.origin === origin) {
       return () => ipcRenderer.off("player:command", handle);
     },
     setIcon: (icon) => ipcRenderer.send("app:icon", icon),
+    onUpdate: (listener) => {
+      const handle = (_event, update) => listener(update);
+      ipcRenderer.on("update:state", handle);
+      void ipcRenderer.invoke("update:get").then(listener);
+      return () => ipcRenderer.off("update:state", handle);
+    },
+    installUpdate: () => ipcRenderer.send("update:install"),
     googleLogin: () => ipcRenderer.invoke("auth:google"),
   });
 }

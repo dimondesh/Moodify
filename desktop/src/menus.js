@@ -26,13 +26,14 @@ const playbackItems = (state, text, command, keys = false) => {
 export const menuKey = (state) =>
   JSON.stringify([state?.song, state?.isPlaying, state?.liked, state?.canLike, state?.language]);
 
-export function setAppMenu(state, text, command, showWindow) {
+export function setAppMenu(state, text, command, showWindow, askForUpdate) {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
         role: "appMenu",
         submenu: [
           { role: "about" },
+          { label: text.checkForUpdates, click: () => void askForUpdate() },
           { type: "separator" },
           {
             label: text.settings,

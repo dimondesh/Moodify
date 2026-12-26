@@ -23,6 +23,7 @@ import { Button } from '@/components/Button';
 import { icons } from '@/components/Icon';
 import { IconButton } from '@/components/IconButton';
 import { PasswordRules } from '@/components/PasswordRules';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { TextField } from '@/components/TextField';
 import { isGoogleConfigured } from '@/lib/google';
 import { isStrongPassword } from '@/lib/password';
@@ -529,6 +530,9 @@ export default function LoginScreen() {
             {body}
           </View>
         </ScrollView>
+        <View style={styles.update}>
+          <UpdateBanner />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -572,6 +576,7 @@ const styles = StyleSheet.create({
     // As tall as the top bar: the form is centred on the screen, not under the bar.
     paddingBottom: 44 + spacing.md,
   },
+  update: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
   logo: { width: 48, height: 48, alignSelf: 'center', marginBottom: spacing.xl },
   header: { alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xl },
   title: { ...typography.title, color: colors.foreground, textAlign: 'center' },

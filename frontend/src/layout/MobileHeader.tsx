@@ -1,5 +1,6 @@
 // src/components/ui/MobileHeader.tsx
 
+import UpdateButton from "@/components/UpdateButton";
 import { useLocation } from "react-router-dom";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUIStore } from "@/stores/useUIStore";
@@ -117,6 +118,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
       </h1>
 
       <div className="flex items-center gap-2">
+        <UpdateButton />
         {authUser ? (
           <Drawer
             direction="right"

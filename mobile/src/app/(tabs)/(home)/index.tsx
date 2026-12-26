@@ -6,6 +6,7 @@ import type { Album, DisplayItem, Song } from '@moodify/shared/types';
 import { Cover } from '@/components/Cover';
 import { EntityCarousel } from '@/components/EntityCarousel';
 import { OfflineState } from '@/components/OfflineState';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { Screen } from '@/components/Screen';
 import { LoadingState, MessageState } from '@/components/States';
 import { useHomeBootstrap } from '@/hooks/queries';
@@ -115,6 +116,7 @@ export default function HomeScreen() {
         <ScrollView
           testID="home-feed"
           contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + tabBar }]}>
+          <UpdateBanner inset />
           {home.isError && sections.length === 0 ? (
             <MessageState message={t('errors.loadingFailed')} onRetry={() => void home.refetch()} />
           ) : (

@@ -8,7 +8,7 @@ its bridge there (`frontend/src/lib/desktopApp.ts`).
 ```bash
 npm install
 npm run dev     # the site from http://localhost:5173 (start it with `npm run dev` in the root)
-npm run build   # dist/Moodify-<version>-arm64.dmg, opens https://moodify-music.com
+npm run build   # dist/Moodify-<version>-arm64.dmg and -mac.zip, opens https://open.moodify-music.com
 ```
 
 - The built app shows the deployed site: a change in `frontend/` reaches it with
@@ -17,5 +17,6 @@ npm run build   # dist/Moodify-<version>-arm64.dmg, opens https://moodify-music.
 - The build is signed ad hoc. On another Mac Gatekeeper blocks the first start
   (System Settings → Privacy & Security → Open Anyway); without that it needs a
   Developer ID certificate and notarization.
+- Updates (`src/updater.js`): the page shows an "Update" button when `releases.json` has a newer version; the app downloads the .zip, checks its SHA-512, replaces itself and restarts. `MOODIFY_RELEASES_URL` overrides the address, for tests. Releasing: see AGENTS.md.
 - The icon is `build/icon.icon` (Icon Composer); building it needs Xcode 26+.
 - The Dock icon can be changed in the settings (`src/dockIcon.js`, images in `icons/`). macOS keeps it only while the app runs; Finder always shows `build/icon.icon`.

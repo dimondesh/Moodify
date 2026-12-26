@@ -1,0 +1,151 @@
+/**
+ * Updates. The site says which version is out (landing/public/releases.json);
+ * on "Update" the app downloads the .zip, checks it, puts the new bundle in its
+ * own place and starts it. Electron's own updater needs a Developer ID
+ * signature, which the app doesn't have.
+ */
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import path from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
+import originalFs from "original-fs";
+import { app, net, shell } from "electron";
+
+const RELEASES_URL = process.env.MOODIFY_RELEASES_URL || "https://moodify-music.com/releases.json";
+const DOWNLOADS_PAGE = "https://moodify-music.com/#mac";
+const CHECK_EVERY_MS = 4 * 60 * 60_000;
+const BUNDLE_ID = "com.moodify.desktop";
+const STAGE_PREFIX = "update-";
+
+// The usual fs shows app.asar as a folder, and a bundle can't be removed with it.
+const { mkdtemp, readdir, rename, rm } = originalFs.promises;
+const run = promisify(execFile);
+
+/** Moodify.app of the running process. */
+const bundlePath = () => path.resolve(process.execPath, "../../..");
+
+/** Is version `a` (1.2.3) after `b`? */
+export function isNewer(a, b) {
+  const [left, right] = [a, b].map((v) => v.split(".").map(Number));
+  const at = left.findIndex((part, i) => part !== right[i]);
+  return at !== -1 && left[at] > right[at];
+}
+
+/** null, or { version, status: "available" | "downloading" | "installing" | "failed", progress } */
+let state = null;
+let release = null;
+let onChange = () => {};
+
+export const updateState = () => state;
+
+function set(next) {
+  state = next;
+  onChange(state);
+}
+
+/** Resolves with whether there is a new version. */
+export async function checkForUpdate() {
+  if (state?.status === "downloading" || state?.status === "installing") return true;
+  const response = await net.fetch(RELEASES_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error(`releases.json: ${response.status}`);
+  const { mac } = await response.json();
+  if (!mac || !isNewer(mac.version, app.getVersion())) return false;
+  // The same version again: keep "failed" as it is.
+  if (state?.version !== mac.version) set({ version: mac.version, status: "available", progress: 0 });
+  release = mac;
+  return true;
+}
+
+async function download({ url, size, sha512 }, file) {
+  const response = await net.fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const hash = createHash("sha512");
+  let received = 0;
+  const count = new Transform({
+    transform(chunk, _encoding, done) {
+      hash.update(chunk);
+      received += chunk.length;
+      const progress = Math.min(1, received / size);
+      if (progress - state.progress >= 0.01) set({ ...state, progress });
+      done(null, chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(response.body), count, createWriteStream(file));
+  if (hash.digest("base64") !== sha512) throw new Error("the download does not match its checksum");
+}
+
+/** Unpacks the archive and makes sure that it holds this app in the version promised. */
+async function unpack(zip, directory, version) {
+  await run("/usr/bin/ditto", ["-x", "-k", zip, directory]);
+  const name = (await readdir(directory)).find((entry) => entry.endsWith(".app"));
+  if (!name) throw new Error("no app in the archive");
+  const bundle = path.join(directory, name);
+  const read = async (key) => {
+    const plist = path.join(bundle, "Contents/Info.plist");
+    const { stdout } = await run("/usr/bin/plutil", ["-extract", key, "raw", "-o", "-", plist]);
+    return stdout.trim();
+  };
+  if ((await read("CFBundleIdentifier")) !== BUNDLE_ID) throw new Error("another app in the archive");
+  if ((await read("CFBundleShortVersionString")) !== version) throw new Error("another version in the archive");
+  await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle]);
+  return bundle;
+}
+
+/** Both are on the same disk or this throws, with the old app still in its place. */
+async function swap(fresh, stage) {
+  const current = bundlePath();
+  const old = path.join(stage, "old.app");
+  await rename(current, old);
+  try {
+    await rename(fresh, current);
+  } catch (error) {
+    await rename(old, current);
+    throw error;
+  }
+}
+
+/**
+ * Installs the update and restarts. After a failure the next call opens the
+ * downloads page instead: the app may be in a folder it can't change.
+ */
+export async function installUpdate(quit) {
+  if (!state || !release) return;
+  if (state.status === "failed") return void shell.openExternal(DOWNLOADS_PAGE);
+  if (state.status !== "available") return;
+  const { version, zip } = release;
+  set({ version, status: "downloading", progress: 0 });
+  let stage;
+  try {
+    if (!app.isPackaged) throw new Error("only the built app can be updated");
+    stage = await mkdtemp(path.join(app.getPath("userData"), STAGE_PREFIX));
+    const file = path.join(stage, "update.zip");
+    await download(zip, file);
+    set({ version, status: "installing", progress: 1 });
+    await swap(await unpack(file, path.join(stage, "new"), version), stage);
+  } catch (error) {
+    console.error("update:", error);
+    if (stage) await rm(stage, { recursive: true, force: true }).catch(() => {});
+    return set({ version, status: "failed", progress: 0 });
+  }
+  // `stage` holds the version running now; the next start removes it.
+  app.relaunch();
+  quit();
+}
+
+async function removeLeftovers() {
+  const directory = app.getPath("userData");
+  for (const entry of await readdir(directory)) {
+    if (entry.startsWith(STAGE_PREFIX)) await rm(path.join(directory, entry), { recursive: true, force: true });
+  }
+}
+
+export function startUpdates(listener) {
+  onChange = listener;
+  const check = () => checkForUpdate().catch((error) => console.warn("update check:", error.message));
+  removeLeftovers().catch(() => {});
+  void check();
+  setInterval(check, CHECK_EVERY_MS);
+}

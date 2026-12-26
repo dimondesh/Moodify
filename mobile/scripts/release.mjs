@@ -43,7 +43,14 @@ function android() {
   if (!env.JAVA_HOME && existsSync(studioJava)) env.JAVA_HOME = studioJava;
   run(
     './gradlew',
-    [':app:assembleRelease', '-PreactNativeArchitectures=arm64-v8a', '--console=plain'],
+    [
+      // Gradle doesn't see the EXPO_PUBLIC_* values: it would keep a bundle with other ones.
+      ':app:createBundleReleaseJsAndAssets',
+      '--rerun',
+      ':app:assembleRelease',
+      '-PreactNativeArchitectures=arm64-v8a',
+      '--console=plain',
+    ],
     join(ROOT, 'android'),
   );
 

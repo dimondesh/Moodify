@@ -7,14 +7,15 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { app, BrowserWindow, ipcMain, nativeTheme, screen, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, session, shell } from "electron";
 import { restoreDockIcon, setDockIcon } from "./dockIcon.js";
 import { googleLogin, handleGoogleRedirect } from "./googleLogin.js";
 import { menuKey, setAppMenu, setDockMenu } from "./menus.js";
 import { strings } from "./strings.js";
+import { checkForUpdate, installUpdate, startUpdates, updateState } from "./updater.js";
 
 const HERE = import.meta.dirname;
-const APP_URL = process.env.MOODIFY_URL || "https://moodify-music.com";
+const APP_URL = process.env.MOODIFY_URL || "https://open.moodify-music.com";
 const APP_ORIGIN = new URL(APP_URL).origin;
 /** Connecting Discord goes through its page and comes back (/discord/callback). */
 const VISITED_HOSTS = new Set(["discord.com"]);
@@ -142,11 +143,41 @@ function createWindow() {
   void win.loadURL(APP_URL).catch(() => {});
 }
 
+const quitForUpdate = () => {
+  // Hiding is what closing the window does otherwise.
+  quitting = true;
+  saveBounds();
+  app.quit();
+};
+
+/** "Check for Updates…" in the app menu: always answers. */
+async function askForUpdate() {
+  const { upToDate, updateFound, updateNow, later, checkFailed, checkFailedHint } = text();
+  const version = app.getVersion();
+  let found;
+  try {
+    found = await checkForUpdate();
+  } catch {
+    return void dialog.showMessageBox({ message: checkFailed, detail: checkFailedHint });
+  }
+  if (!found) return void dialog.showMessageBox({ message: upToDate, detail: `Moodify ${version}` });
+  const { response } = await dialog.showMessageBox({
+    message: updateFound,
+    detail: `Moodify ${version} → ${updateState().version}`,
+    buttons: [updateNow, later],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+  showWindow();
+  void installUpdate(quitForUpdate);
+}
+
 function refresh() {
   const key = menuKey(state);
   if (key === shownMenus) return;
   shownMenus = key;
-  setAppMenu(state, text(), command, showWindow);
+  setAppMenu(state, text(), command, showWindow, askForUpdate);
   setDockMenu(state, text(), command);
 }
 
@@ -160,6 +191,8 @@ ipcMain.on("player:state", (event, next) => {
   refresh();
 });
 ipcMain.on("app:icon", (event, icon) => fromApp(event) && setDockIcon(icon));
+ipcMain.handle("update:get", (event) => (fromApp(event) ? updateState() : null));
+ipcMain.on("update:install", (event) => fromApp(event) && void installUpdate(quitForUpdate));
 ipcMain.handle("auth:google", (event) => {
   if (!fromApp(event)) throw new Error("not allowed");
   return googleLogin(state?.language);
@@ -185,5 +218,6 @@ if (!app.requestSingleInstanceLock()) {
     restoreDockIcon();
     createWindow();
     refresh();
+    startUpdates((update) => win?.webContents.send("update:state", update));
   });
 }

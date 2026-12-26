@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>Live:</strong> <a href="https://moodify-music.com/">moodify-music.com</a>
+  <strong>Live:</strong> <a href="https://moodify-music.com/">moodify-music.com</a>, web player: <a href="https://open.moodify-music.com/">open.moodify-music.com</a>
 </p>
 
 ---
@@ -23,6 +23,7 @@ The repository is a monorepo:
 | Directory | Role |
 |-----------|------|
 | `frontend/` | React + TypeScript PWA (Vite) |
+| `landing/` | Landing page with downloads (Next.js, static export) |
 | `backend/` | Express API, Socket.IO, cron worker, admin endpoints |
 | `analyzer/` | Python microservice — BPM, key, Camelot, beat grid (Essentia + Madmom) |
 | `embedding/` | Python microservice — MusiCNN audio embeddings for recommendations |

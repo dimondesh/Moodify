@@ -1,0 +1,15 @@
+import releasesJson from "../public/releases.json";
+
+export const SITE = "https://moodify-music.com";
+export const PLAYER = "https://open.moodify-music.com";
+
+export interface Release {
+  version: string;
+  /** What a person downloads: the .dmg or the .apk. */
+  url: string;
+  size: number;
+}
+
+export const releases = releasesJson as { mac: Release | null; android: Release | null };
+
+export const megabytes = (bytes: number) => Math.round(bytes / 1e6);

@@ -21,11 +21,14 @@ import {
 export let io;
 
 export const initializeSocket = (server) => {
-  const allowedOrigin = process.env.CLIENT_ORIGIN_URL;
+  const allowedOrigins = [
+    process.env.CLIENT_ORIGIN_URL,
+    process.env.SITE_ORIGIN_URL,
+  ].filter(Boolean);
 
   io = new Server(server, {
     cors: {
-      origin: allowedOrigin,
+      origin: allowedOrigins,
       credentials: true,
     },
     connectTimeout: 10000,

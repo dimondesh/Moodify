@@ -14,7 +14,7 @@ export const getSitemap = async (req, res) => {
 
     // Берем URL из .env или используем твой новый домен напрямую
     const baseUrl =
-      process.env.CLIENT_ORIGIN_URL || "https://moodify-music.com";
+      process.env.CLIENT_ORIGIN_URL || "https://open.moodify-music.com";
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>
     <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

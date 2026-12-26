@@ -19,6 +19,7 @@ import { IconButton } from '@/components/IconButton';
 import { AppIconPicker } from '@/components/settings/AppIconPicker';
 import { DiscordRow } from '@/components/settings/DiscordRow';
 import { Row, Section, SelectRow, SwitchRow } from '@/components/settings/Rows';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { Slider } from '@/components/Slider';
 import { StackHeader } from '@/components/StackHeader';
 import { FormScrollView } from '@/components/FormScrollView';
@@ -587,6 +588,7 @@ export default function SettingsScreen() {
           title={t('topbar.logout')}
           onPress={() => void useAuthStore.getState().logout()}
         />
+        <UpdateBanner />
         <Text testID="app-version" style={[styles.description, styles.version]}>
           Moodify {Constants.expoConfig?.version}
         </Text>

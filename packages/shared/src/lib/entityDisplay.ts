@@ -21,7 +21,7 @@ export type Translate = (
 ) => string;
 
 export const SITE_NAME = "Moodify Music";
-export const SITE_URL = "https://moodify-music.com/";
+export const SITE_URL = "https://open.moodify-music.com/";
 
 /** System playlists (owner === null) use the site name. */
 export const playlistOwnerLabel = (

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="robots" content="noindex" />
+<title>Moodify</title>
+<script>
+  // Opened by the web player in a hidden frame, once, on its first visit to the
+  // new domain (frontend/src/lib/movedDomain.ts): gives it the sign-in and the
+  // settings kept on this one. Only that origin can receive the message.
+  const PLAYER = "https://open.moodify-music.com";
+  const KEYS = [
+    "moodify-auth-storage",
+    "moodify-player-storage",
+    "audio-settings-storage",
+    "ui-store",
+    "moodify-app-icon",
+  ];
+  if (window.parent !== window) {
+    const entries = {};
+    for (const key of KEYS) {
+      const value = localStorage.getItem(key);
+      if (value !== null) entries[key] = value;
+    }
+    window.parent.postMessage({ type: "moodify-handoff", entries }, PLAYER);
+  }
+</script>

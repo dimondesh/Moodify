@@ -8,6 +8,7 @@ Monorepo. Root `package.json` is only for the unified `npm run dev` orchestrator
 - `packages/shared/` — TS source shared by frontend and mobile (API modules, types, query keys, locales, pure logic). No build step and no npm workspaces: consumed via the `@moodify/shared/*` alias (frontend `tsconfig.json` + `vite.config.ts`, mobile `tsconfig.json` + `metro.config.js`). Its only bare import, `axios`, resolves from the consuming app; each app calls `configureApi()` / `configureStorage()` at startup (`frontend/src/lib/sharedSetup.ts`).
 - `mobile/` — Expo (React Native) app, dev build; see `mobile/README.md`
 - `desktop/` — Electron app for macOS: the web app in a window plus menus; see `desktop/README.md`
+- `landing/` — Next.js landing page of `moodify-music.com`, exported to static files (`npm run dev` on :3100). The web player lives on `open.moodify-music.com`
 - `backend/` — Express 5, plain JS ESM (no TypeScript), Mongo + Redis + BullMQ
 - `analyzer/`, `embedding/` — FastAPI Python services (ports 5001 / 5006), via root `docker-compose.yml`
 
@@ -39,6 +40,12 @@ In production API+cron are PM2 apps (`ecosystem.config.cjs`: `moodify-api`, `moo
 ## Backend scripts
 
 One-off migrations live in `src/scripts/migrations`, jobs in `src/scripts/jobs`, all wired as npm scripts (`migrate:*`, `generate:*`, `pipeline:*`). They mutate real MongoDB data — read before running.
+
+## Releases of the apps
+
+The Mac and Android apps look at `https://moodify-music.com/releases.json` (`landing/public/releases.json`) and offer the version there; the landing page's download buttons use the same file. To release: raise the version (`desktop/package.json` or `mobile/app.json`), build (`npm run build` in `desktop/`, `npm run release:android` in `mobile/`), then `node scripts/publish-release.mjs mac|android` puts the files on GitHub Releases and updates `releases.json`; commit it and push. The web player updates by itself through its service worker.
+
+`moodify-music.com/api` and `/socket.io` must keep working: installed apps use them.
 
 ## Deploy
 

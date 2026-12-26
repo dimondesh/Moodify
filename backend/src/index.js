@@ -56,7 +56,9 @@ const { userSockets, userActivities } = initializeSocket(httpServer);
 const allowedOrigins = [
   process.env.CLIENT_ORIGIN_URL,
   process.env.ADMIN_ORIGIN_URL,
-];
+  // The domain the web player moved from: the first macOS app still opens it.
+  process.env.SITE_ORIGIN_URL,
+].filter(Boolean);
 
 console.log(
   `CORS middleware configured for origins: ${allowedOrigins.join(", ")}`,

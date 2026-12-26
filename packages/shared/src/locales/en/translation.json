@@ -41,6 +41,16 @@
       "dailyMix": "Daily Mix"
     }
   },
+  "updates": {
+    "available": "Update",
+    "availableTitle": "Moodify {{version}} is out",
+    "downloading": "Downloading {{percent}}%",
+    "installing": "Restarting…",
+    "failed": "Download the update",
+    "failedTitle": "The app couldn't update itself: get the new version on the site",
+    "reloadTitle": "A new version is ready: the page will reload",
+    "error": "Couldn't download the update"
+  },
   "topbar": {
     "searchPlaceholder": "Artists, songs, or playlists",
     "cancel": "Cancel",

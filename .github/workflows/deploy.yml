@@ -18,17 +18,25 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            landing/package-lock.json
 
       # Built here, not on the server: it has 1 GB of RAM. All VITE_* values end
       # up in the public bundle, so none of them is a secret.
       - name: Build frontend
         working-directory: frontend
         env:
-          VITE_API_URL: https://moodify-music.com/api
-          VITE_SOCKETIO_URL: https://moodify-music.com
+          VITE_API_URL: https://open.moodify-music.com/api
+          VITE_SOCKETIO_URL: https://open.moodify-music.com
           VITE_GOOGLE_CLIENT_ID: 1045637765876-4e2d17j02gmo1uc4t7v5rg4j44c9rqfv.apps.googleusercontent.com
           VITE_BUNNY_PULL_ZONE_HOSTNAME: moodify-private.b-cdn.net
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build landing
+        working-directory: landing
         run: |
           npm ci
           npm run build
@@ -44,6 +52,17 @@ jobs:
           strip_components: 2
           rm: true
 
+      - name: Upload landing
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_IP }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: landing/out/
+          target: /var/www/moodify-landing-new
+          strip_components: 2
+          rm: true
+
       - name: Connect and Deploy
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -56,4 +75,6 @@ jobs:
             ./deploy.sh
             # New files appear together at the end, old ones go after that.
             rsync -a --delay-updates --delete-delay /var/www/moodify-dist-new/ frontend/dist/
-            chown -R www-data:www-data frontend/dist
+            mkdir -p /var/www/moodify-landing
+            rsync -a --delay-updates --delete-delay /var/www/moodify-landing-new/ /var/www/moodify-landing/
+            chown -R www-data:www-data frontend/dist /var/www/moodify-landing
