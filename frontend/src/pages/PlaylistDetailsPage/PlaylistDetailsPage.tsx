@@ -392,9 +392,12 @@ const PlaylistDetailsPage = () => {
         : "N/A";
     }
     if (currentPlaylist.type === "USER_CREATED") {
-      return song.addedAt
-        ? format(new Date(song.addedAt), "MMM dd, yyyy")
-        : "\u2014";
+      // Unknown for songs added before playlists kept it: the earliest day it could be.
+      const earliest = [song.createdAt, currentPlaylist.createdAt]
+        .filter(Boolean)
+        .map((date) => new Date(date).getTime());
+      const added = song.addedAt ?? (earliest.length ? Math.max(...earliest) : null);
+      return added ? format(new Date(added), "MMM dd, yyyy") : "\u2014";
     }
     return song.createdAt
       ? format(new Date(song.createdAt), "MMM dd, yyyy")
