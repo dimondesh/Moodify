@@ -2,11 +2,12 @@
  * Release builds against the production API.
  *   npm run release:android   releases/Moodify-<version>.apk
  *   npm run release:ios       builds and installs on the connected iPhone
+ *   npm run release:ipa       releases/Moodify-<version>.ipa, unsigned: AltStore signs it
  * The version is `expo.version` in app.json. The build number comes from it
  * (1.2.3 is 10203), and both are written into the generated native projects.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -72,17 +73,43 @@ function connectedIphone() {
   );
 }
 
-function ios() {
+const XCODE = [
+  '-workspace', 'Moodify.xcworkspace',
+  '-scheme', 'Moodify',
+  '-configuration', 'Release',
+  '-destination', 'generic/platform=iOS',
+];
+
+function setIosVersion() {
   const plist = join(ROOT, 'ios/Moodify/Info.plist');
   run('plutil', ['-replace', 'CFBundleShortVersionString', '-string', version, plist]);
   run('plutil', ['-replace', 'CFBundleVersion', '-string', String(buildNumber), plist]);
+}
 
-  const settings = [
-    '-workspace', 'Moodify.xcworkspace',
-    '-scheme', 'Moodify',
-    '-configuration', 'Release',
-    '-destination', 'generic/platform=iOS',
-  ];
+/** For the site: no signature of ours, AltStore puts on the one of whoever installs it. */
+function ipa() {
+  setIosVersion();
+  const derived = join(ROOT, 'ios/build/ipa');
+  run(
+    'xcodebuild',
+    [...XCODE, '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', '-quiet', 'build'],
+    join(ROOT, 'ios'),
+  );
+
+  const staging = mkdtempSync(join(tmpdir(), 'moodify-ipa-'));
+  const payload = join(staging, 'Payload');
+  run('ditto', [join(derived, `Build/Products/Release-iphoneos/${name}.app`), join(payload, `${name}.app`)]);
+  mkdirSync(join(ROOT, 'releases'), { recursive: true });
+  const file = join(ROOT, 'releases', `${name}-${version}.ipa`);
+  rmSync(file, { force: true });
+  run('ditto', ['-c', '-k', '--norsrc', '--noextattr', '--keepParent', payload, file]);
+  rmSync(staging, { recursive: true });
+  console.log(`\n${file}`);
+}
+
+function ios() {
+  setIosVersion();
+  const settings = XCODE;
   run('xcodebuild', [...settings, '-allowProvisioningUpdates', '-quiet', 'build'], join(ROOT, 'ios'));
 
   const { stdout } = spawnSync('xcodebuild', [...settings, '-showBuildSettings'], {
@@ -100,8 +127,8 @@ function ios() {
   run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', device.identifier, app]);
 }
 
-const targets = { android, ios };
+const targets = { android, ios, ipa };
 const target = targets[process.argv[2]];
-if (!target) throw new Error('Usage: node scripts/release.mjs android|ios');
+if (!target) throw new Error('Usage: node scripts/release.mjs android|ios|ipa');
 console.log(`${name} ${version} (${buildNumber})`);
 target();

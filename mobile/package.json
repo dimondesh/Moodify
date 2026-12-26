@@ -65,6 +65,7 @@
     "ios:build": "expo run:ios",
     "release:android": "node scripts/release.mjs android",
     "release:ios": "node scripts/release.mjs ios",
+    "release:ipa": "node scripts/release.mjs ipa",
     "postinstall": "patch-package"
   },
   "private": true,

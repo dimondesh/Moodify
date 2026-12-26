@@ -29,7 +29,7 @@ const site = [
 
 function app(lang: Lang) {
   const t = TEXTS[lang];
-  const { mac, android } = releases;
+  const { mac, android, ios } = releases;
   return {
     "@type": "SoftwareApplication",
     ...APP,
@@ -42,7 +42,7 @@ function app(lang: Lang) {
     applicationSubCategory: "Music streaming",
     operatingSystem: "macOS, Android, Windows, Linux, iOS",
     installUrl: PLAYER,
-    downloadUrl: [mac?.url, android?.url].filter(Boolean),
+    downloadUrl: [mac?.url, android?.url, ios?.url].filter(Boolean),
     featureList: [t.mixes.title, t.automix.title, t.voice.title, ...t.also],
     image: `${SITE}/social.png`,
     offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },

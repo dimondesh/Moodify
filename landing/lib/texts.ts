@@ -60,7 +60,13 @@ export interface Texts {
   megabytes: string;
   mac: { note: string; helpTitle: string; help: string[] };
   android: { note: string; helpTitle: string; help: string[] };
-  iphone: { note: string; helpTitle: string; help: string[] };
+  iphone: {
+    note: string;
+    helpTitle: string;
+    help: string[];
+    /** Shown once there is an IPA to download. */
+    ipa: { note: string; download: string; helpTitle: string; help: string[] };
+  };
   web: { name: string; note: string };
   language: string;
   motion: { pause: string; play: string };
@@ -131,6 +137,17 @@ export const TEXTS: Record<Lang, Texts> = {
         "Press Share, then Add to Home Screen.",
         "Start Moodify from its icon, like any other app.",
       ],
+      ipa: {
+        note: "Add the web player to your Home Screen. If you want the full app, install the IPA with AltStore.",
+        download: "Download IPA",
+        helpTitle: "How to install the app",
+        help: [
+          "On a Mac or Windows PC, get AltServer from altstore.io and use it to put AltStore on your iPhone.",
+          "If the iPhone asks, turn on Developer Mode and trust your Apple ID in Settings.",
+          "In AltStore, add the source https://moodify-music.com/altstore.json and install Moodify.",
+          "A free Apple ID signs apps for 7 days. Keep AltServer running on the same Wi-Fi so AltStore can renew it.",
+        ],
+      },
     },
     web: {
       name: "Browser",
@@ -207,6 +224,17 @@ export const TEXTS: Record<Lang, Texts> = {
         "Нажми «Поделиться», затем «На экран „Домой“».",
         "Запускай Moodify с иконки, как обычное приложение.",
       ],
+      ipa: {
+        note: "Добавь веб-плеер на экран «Домой». Нужно полноценное приложение — поставь IPA через AltStore.",
+        download: "Скачать IPA",
+        helpTitle: "Как установить приложение",
+        help: [
+          "На Mac или Windows скачай AltServer с altstore.io и через него установи AltStore на айфон.",
+          "Если айфон попросит, включи режим разработчика и доверь своему Apple ID в настройках.",
+          "В AltStore добавь источник https://moodify-music.com/altstore.json и установи Moodify.",
+          "С бесплатным Apple ID подпись действует 7 дней. Держи AltServer запущенным в той же Wi-Fi сети, чтобы AltStore её продлевал.",
+        ],
+      },
     },
     web: {
       name: "Браузер",
@@ -283,6 +311,17 @@ export const TEXTS: Record<Lang, Texts> = {
         "Натисни «Поширити», потім «На початковий екран».",
         "Запускай Moodify з іконки, як звичайний застосунок.",
       ],
+      ipa: {
+        note: "Додай вебплеєр на початковий екран. Потрібен повноцінний застосунок — постав IPA через AltStore.",
+        download: "Завантажити IPA",
+        helpTitle: "Як установити застосунок",
+        help: [
+          "На Mac або Windows завантаж AltServer з altstore.io і через нього встанови AltStore на айфон.",
+          "Якщо айфон попросить, увімкни режим розробника й довір своєму Apple ID в налаштуваннях.",
+          "В AltStore додай джерело https://moodify-music.com/altstore.json і встанови Moodify.",
+          "З безкоштовним Apple ID підпис діє 7 днів. Тримай AltServer запущеним у тій самій Wi-Fi мережі, щоб AltStore його подовжував.",
+        ],
+      },
     },
     web: {
       name: "Браузер",

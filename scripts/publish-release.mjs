@@ -3,6 +3,7 @@
  * which the site's download buttons and the apps' update checks read.
  *   node scripts/publish-release.mjs mac       after `npm run build` in desktop/
  *   node scripts/publish-release.mjs android   after `npm run release:android` in mobile/
+ *   node scripts/publish-release.mjs ios       after `npm run release:ipa` in mobile/
  * People get the version once releases.json is deployed: commit it and push.
  */
 import { spawnSync } from "node:child_process";
@@ -26,8 +27,55 @@ const targets = {
     const { version } = json("mobile/app.json").expo;
     return { version, files: [`mobile/releases/Moodify-${version}.apk`] };
   },
+  ios() {
+    const { version } = json("mobile/app.json").expo;
+    return { version, files: [`mobile/releases/Moodify-${version}.ipa`] };
+  },
 };
-if (!targets[platform]) throw new Error("Usage: node scripts/publish-release.mjs mac|android");
+if (!targets[platform]) throw new Error("Usage: node scripts/publish-release.mjs mac|android|ios");
+
+/**
+ * landing/public/altstore.json: the source people add to AltStore to get updates.
+ * AltStore refuses an app whose privacy strings differ from the ones listed here,
+ * so they are read from the IPA itself. The build has no entitlements to list.
+ */
+function writeAltStoreSource(ipa, release) {
+  const unzip = spawnSync("unzip", ["-p", ipa, "Payload/Moodify.app/Info.plist"], { maxBuffer: 1e7 });
+  const plutil = spawnSync("plutil", ["-convert", "json", "-o", "-", "-"], { input: unzip.stdout, encoding: "utf8" });
+  if (unzip.status !== 0 || plutil.status !== 0) throw new Error(`Cannot read Info.plist of ${ipa}`);
+  const info = JSON.parse(plutil.stdout);
+  const source = {
+    name: "Moodify",
+    website: "https://moodify-music.com",
+    iconURL: "https://moodify-music.com/Moodify.png",
+    apps: [
+      {
+        name: "Moodify",
+        bundleIdentifier: info.CFBundleIdentifier,
+        developerName: "Moodify",
+        localizedDescription: "Music that sounds like you.",
+        iconURL: "https://moodify-music.com/Moodify.png",
+        category: "entertainment",
+        appPermissions: {
+          entitlements: [],
+          privacy: Object.fromEntries(Object.entries(info).filter(([key]) => key.endsWith("UsageDescription"))),
+        },
+        versions: [
+          {
+            version: info.CFBundleShortVersionString,
+            buildVersion: info.CFBundleVersion,
+            date: new Date().toISOString(),
+            downloadURL: release.url,
+            size: release.size,
+            minOSVersion: info.MinimumOSVersion,
+          },
+        ],
+      },
+    ],
+    news: [],
+  };
+  writeFileSync(path.join(ROOT, "landing/public/altstore.json"), `${JSON.stringify(source, null, 2)}\n`);
+}
 
 const { version, files } = targets[platform]();
 for (const file of files) {
@@ -46,7 +94,7 @@ if (archive) {
   release.zip = { ...describe(archive), sha512 };
 }
 
-const title = `Moodify ${version} for ${platform === "mac" ? "macOS" : "Android"}`;
+const title = `Moodify ${version} for ${{ mac: "macOS", android: "Android", ios: "iOS" }[platform]}`;
 const { status } = spawnSync(
   "gh",
   ["release", "create", tag, ...files, "--repo", REPO, "--target", "no-cc", "--title", title, "--notes", ""],
@@ -55,4 +103,5 @@ const { status } = spawnSync(
 if (status !== 0) process.exit(status ?? 1);
 
 writeFileSync(RELEASES, `${JSON.stringify({ ...json("landing/public/releases.json"), [platform]: release }, null, 2)}\n`);
+if (platform === "ios") writeAltStoreSource(path.join(ROOT, main), release);
 console.log(`${path.relative(ROOT, RELEASES)}: ${platform} ${version}. Commit and push it to publish.`);

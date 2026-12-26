@@ -34,7 +34,7 @@ export default async function Page({ params }: { params: Promise<{ lang?: string
 
 function Home({ lang }: { lang: Lang }) {
   const t = TEXTS[lang];
-  const { mac, android } = releases;
+  const { mac, android, ios } = releases;
   // Each half stands on its own colour.
   const [before, after] = t.devices.title.split(/(?<=,) /);
   const block = ({ title, text }: { title: string; text: string }) => (
@@ -106,21 +106,36 @@ function Home({ lang }: { lang: Lang }) {
                 name: "Mac",
                 note: t.mac.note,
                 action: file(mac),
-                steps: mac ? { title: t.mac.helpTitle, list: t.mac.help } : undefined,
+                steps: mac ? [{ title: t.mac.helpTitle, list: t.mac.help }] : undefined,
               },
               {
                 id: "android",
                 name: "Android",
                 note: t.android.note,
                 action: file(android),
-                steps: android ? { title: t.android.helpTitle, list: t.android.help } : undefined,
+                steps: android ? [{ title: t.android.helpTitle, list: t.android.help }] : undefined,
               },
               {
                 id: "iphone",
                 name: "iPhone",
-                note: t.iphone.note,
-                action: player,
-                steps: { title: t.iphone.helpTitle, list: t.iphone.help },
+                note: ios ? t.iphone.ipa.note : t.iphone.note,
+                action: ios ? (
+                  <div className="panel-actions">
+                    {player}
+                    <a className="button button-quiet" href={ios.url}>
+                      {t.iphone.ipa.download}
+                      <small>
+                        {ios.version}, {megabytes(ios.size)} {t.megabytes}
+                      </small>
+                    </a>
+                  </div>
+                ) : (
+                  player
+                ),
+                steps: [
+                  { title: t.iphone.helpTitle, list: t.iphone.help },
+                  ...(ios ? [{ title: t.iphone.ipa.helpTitle, list: t.iphone.ipa.help }] : []),
+                ],
               },
               {
                 id: "web",

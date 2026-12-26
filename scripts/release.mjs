@@ -1,8 +1,8 @@
 /**
  * One command for a release of the apps: raises the version, builds, puts the
  * files on GitHub Releases, updates releases.json, commits and pushes.
- *   npm run release                    both apps, next minor version
- *   npm run release -- android         one app (mac|android)
+ *   npm run release                    all apps, next minor version
+ *   npm run release -- android         one app (mac|android|ios)
  *   npm run release -- android --patch 1.4.0 -> 1.4.1
  *   npm run release -- --dry-run       only shows what would happen
  * Pushing no-cc deploys the site, which is when people are offered the version.
@@ -19,7 +19,8 @@ const ROOT = path.join(import.meta.dirname, "..");
 const BRANCH = "no-cc";
 const RELEASES = "landing/public/releases.json";
 /** The only files a release changes. */
-const RELEASE_FILES = ["desktop/package.json", "desktop/package-lock.json", "mobile/app.json", RELEASES];
+const ALTSTORE = "landing/public/altstore.json";
+const RELEASE_FILES = ["desktop/package.json", "desktop/package-lock.json", "mobile/app.json", RELEASES, ALTSTORE];
 
 const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
 
@@ -35,6 +36,16 @@ function git(...args) {
   return stdout.trimEnd();
 }
 
+/** Android and iOS are one Expo app with one version. */
+const mobile = {
+  version: () => JSON.parse(read("mobile/app.json")).expo.version,
+  setVersion: (v) =>
+    writeFileSync(
+      path.join(ROOT, "mobile/app.json"),
+      read("mobile/app.json").replace(/("version":\s*")[^"]*(")/, `$1${v}$2`),
+    ),
+};
+
 const apps = {
   mac: {
     title: "Mac",
@@ -44,13 +55,13 @@ const apps = {
   },
   android: {
     title: "Android",
-    version: () => JSON.parse(read("mobile/app.json")).expo.version,
-    setVersion: (v) =>
-      writeFileSync(
-        path.join(ROOT, "mobile/app.json"),
-        read("mobile/app.json").replace(/("version":\s*")[^"]*(")/, `$1${v}$2`),
-      ),
+    ...mobile,
     build: () => run("npm", ["run", "release:android"], "mobile"),
+  },
+  ios: {
+    title: "iOS",
+    ...mobile,
+    build: () => run("npm", ["run", "release:ipa"], "mobile"),
   },
 };
 
@@ -60,7 +71,7 @@ const names = args.filter((a) => !a.startsWith("--"));
 const unknown =
   names.find((n) => !Object.hasOwn(apps, n)) ??
   flags.find((f) => !["--patch", "--dry-run", "--yes"].includes(f));
-if (unknown) throw new Error(`Unknown argument ${unknown}. Usage: npm run release -- [mac] [android] [--patch] [--dry-run] [--yes]`);
+if (unknown) throw new Error(`Unknown argument ${unknown}. Usage: npm run release -- [mac] [android] [ios] [--patch] [--dry-run] [--yes]`);
 
 const next = (version) => {
   const [major, minor, patch] = version.split(".").map(Number);
@@ -82,12 +93,16 @@ if (git("rev-list", "--count", `HEAD..origin/${BRANCH}`) !== "0") throw new Erro
 
 const released = JSON.parse(git("show", `HEAD:${RELEASES}`));
 const local = JSON.parse(read(RELEASES));
-const plan = (names.length ? names : Object.keys(apps)).map((name) => {
+const selected = names.length ? names : Object.keys(apps);
+// One version file for both: if either is released at this number, both move on.
+const mobileUsed = selected.some((n) => n !== "mac" && released[n]?.version === mobile.version());
+const plan = selected.map((name) => {
   const app = apps[name];
   const current = app.version();
   const published = local[name]?.version === current && released[name]?.version !== current;
   // Raised but not released yet: a run that failed, keep that number.
-  const version = published || released[name]?.version !== current ? current : next(current);
+  const used = name === "mac" ? released[name]?.version === current : mobileUsed;
+  const version = !published && used ? next(current) : current;
   return { name, app, current, version, published };
 });
 
@@ -122,7 +137,7 @@ for (const { app, current, version } of todo) {
 }
 for (const { name } of todo) run("node", ["scripts/publish-release.mjs", name]);
 
-run("git", ["add", ...RELEASE_FILES]);
+run("git", ["add", ...RELEASE_FILES.filter((file) => existsSync(path.join(ROOT, file)))]);
 run("git", ["commit", "-m", `Release: ${plan.map((p) => `${p.app.title} ${p.version}`).join(", ")}.`]);
 run("git", ["push", "origin", BRANCH]);
 console.log("\nDone. The new version shows up once the deploy finishes.");

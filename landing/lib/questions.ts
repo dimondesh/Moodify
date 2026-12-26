@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/texts";
+import { releases } from "@/lib/site";
 
 export interface Question {
   /** The same in every language: links lead to it. */
@@ -111,8 +112,9 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "windows-iphone",
             question: "Is there an app for Windows or iPhone?",
-            answer:
-              "Not yet. On Windows, Linux, iPhone and Macs with an Intel processor, Moodify works in the browser, and you can add it to the Home Screen or the desktop like an app.",
+            answer: releases.ios
+              ? "There is no Windows app yet, and Moodify isn't in the App Store. On Windows, Linux, iPhone and Macs with an Intel processor it works in the browser, and you can add it to the Home Screen or the desktop like an app. On iPhone you can also install the IPA with AltStore."
+              : "Not yet. On Windows, Linux, iPhone and Macs with an Intel processor, Moodify works in the browser, and you can add it to the Home Screen or the desktop like an app.",
           },
           {
             id: "mac-blocked",
@@ -256,8 +258,9 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "windows-iphone",
             question: "Есть приложение для Windows или iPhone?",
-            answer:
-              "Пока нет. На Windows, Linux, iPhone и Mac с процессором Intel Moodify работает в браузере, и его можно добавить на экран «Домой» или рабочий стол как приложение.",
+            answer: releases.ios
+              ? "Приложения для Windows пока нет, и в App Store Moodify тоже нет. На Windows, Linux, iPhone и Mac с процессором Intel он работает в браузере, и его можно добавить на экран «Домой» или рабочий стол как приложение. На iPhone можно ещё поставить IPA через AltStore."
+              : "Пока нет. На Windows, Linux, iPhone и Mac с процессором Intel Moodify работает в браузере, и его можно добавить на экран «Домой» или рабочий стол как приложение.",
           },
           {
             id: "mac-blocked",
@@ -399,8 +402,9 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "windows-iphone",
             question: "Чи є застосунок для Windows або iPhone?",
-            answer:
-              "Поки що немає. На Windows, Linux, iPhone і Mac із процесором Intel Moodify працює в браузері, і його можна додати на початковий екран або робочий стіл як застосунок.",
+            answer: releases.ios
+              ? "Застосунку для Windows поки немає, і в App Store Moodify теж немає. На Windows, Linux, iPhone і Mac із процесором Intel він працює в браузері, і його можна додати на початковий екран або робочий стіл як застосунок. На iPhone можна ще поставити IPA через AltStore."
+              : "Поки що немає. На Windows, Linux, iPhone і Mac із процесором Intel Moodify працює в браузері, і його можна додати на початковий екран або робочий стіл як застосунок.",
           },
           {
             id: "mac-blocked",

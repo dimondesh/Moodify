@@ -12,7 +12,8 @@ import { toast } from '@/stores/useToastStore';
  * Updates of the Android app, which comes from the site and not from a store.
  * The site says which version is out (landing/public/releases.json); the app
  * downloads the APK and hands it to the system's installer, which only takes
- * one signed with the same key. iOS gets its builds from Xcode: nothing here.
+ * one signed with the same key. iOS updates come through AltStore
+ * (landing/public/altstore.json): nothing here.
  */
 const CHECK_EVERY_MS = 4 * 60 * 60_000;
 const FLAG_GRANT_READ_URI_PERMISSION = 1;

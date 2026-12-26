@@ -9,7 +9,7 @@ export interface Panel {
   note: string;
   /** What the button does, or why there is none yet. */
   action: ReactNode;
-  steps?: { title: string; list: string[] };
+  steps?: { title: string; list: string[] }[];
 }
 
 /** The wave of the logo (public/logo.svg) as one line, in the logo's own units, so that it can be drawn. */
@@ -87,16 +87,16 @@ export function Downloads({ panels }: { panels: Panel[] }) {
             <div className="panel-body" id={`panel-${id}`} inert={!active}>
               <div>
                 <p>{note}</p>
-                {steps ? (
-                  <details>
-                    <summary>{steps.title}</summary>
+                {steps?.map(({ title, list }) => (
+                  <details key={title} name={`steps-${id}`}>
+                    <summary>{title}</summary>
                     <ol>
-                      {steps.list.map((step) => (
+                      {list.map((step) => (
                         <li key={step}>{step}</li>
                       ))}
                     </ol>
                   </details>
-                ) : null}
+                ))}
                 {action}
               </div>
             </div>

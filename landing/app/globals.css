@@ -457,6 +457,12 @@ h2 {
   background: #262626;
 }
 
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .panel h3 {
   position: absolute;
   inset: 0;
@@ -550,6 +556,12 @@ h2 {
 .panel-mac .button,
 .panel-web .button {
   color: #0f0f0f;
+}
+
+.panel .button-quiet {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
 }
 
 .panel .button small {
