@@ -190,7 +190,9 @@ export async function startDiscordConnect(userId, { app }) {
 
 /** False when the link was not started by this user, or is too old. */
 export async function finishDiscordConnect(userId, { code, state }) {
-  const startedBy = await redisClient.getDel(stateKey(state));
+  // GETDEL needs Redis 6.2, and production runs 6.0.
+  const key = stateKey(state);
+  const [startedBy] = await redisClient.multi().get(key).del(key).exec();
   if (startedBy !== String(userId)) return false;
 
   const tokens = await exchangeCode(code);
