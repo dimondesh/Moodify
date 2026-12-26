@@ -74,7 +74,7 @@
             "ios": "./assets/images/app-icons/mono.png",
             "android": {
               "foregroundImage": "./assets/images/app-icons/mono-foreground.png",
-              "backgroundColor": "#000000"
+              "backgroundColor": "#0f0f0f"
             }
           },
           {
