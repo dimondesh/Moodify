@@ -68,11 +68,11 @@ export interface Texts {
 
 export const TEXTS: Record<Lang, Texts> = {
   en: {
-    title: "Moodify: free music player with vocal remover and AutoMix",
+    title: "Moodify Music: streaming with AutoMix and mixes by sound",
     description:
-      "Free music player for Mac, Android and the browser. Remove vocals from songs, sing karaoke with synced lyrics, mix tracks with AutoMix, listen offline.",
-    headline: "A player that hears the music",
-    lead: "A free music player for Mac, Android and the browser. It removes the vocals from a song, mixes tracks on the beat and finds music that sounds alike.",
+      "Moodify finds music by how it sounds, mixes tracks like a DJ and turns off the voice in a song. Synced lyrics, offline, friends. Mac, Android, browser.",
+    headline: "Music that sounds like you",
+    lead: "Streaming that finds music by how it sounds, mixes tracks on the beat and turns off the voice in a song with one button.",
     openBrowser: "Open in browser",
     signIn: "Log in",
     downloadMac: "Download for Mac",
@@ -140,11 +140,11 @@ export const TEXTS: Record<Lang, Texts> = {
     motion: { pause: "Stop the animation", play: "Play the animation" },
   },
   ru: {
-    title: "Moodify: бесплатный музыкальный плеер с минусовками и AutoMix",
+    title: "Moodify Music: стриминг с AutoMix и миксами по звучанию",
     description:
-      "Бесплатный музыкальный плеер для Mac, Android и браузера. Убирает голос из песни, превращает её в караоке, сводит треки и играет музыку без интернета.",
-    headline: "Плеер, который слышит музыку",
-    lead: "Бесплатный музыкальный плеер для Mac, Android и браузера. Убирает голос из песни, сводит треки в такт и находит музыку, похожую по звучанию.",
+      "Moodify подбирает музыку по звучанию, сводит треки как диджей и выключает голос в песне. Тексты в такт, офлайн, чат с друзьями. Mac, Android и браузер.",
+    headline: "Музыка, которая звучит как ты",
+    lead: "Стриминг, который подбирает музыку по звучанию, сводит треки в такт и одной кнопкой выключает голос в песне.",
     openBrowser: "Открыть в браузере",
     signIn: "Войти",
     downloadMac: "Скачать для Mac",
@@ -216,11 +216,11 @@ export const TEXTS: Record<Lang, Texts> = {
     motion: { pause: "Остановить анимацию", play: "Включить анимацию" },
   },
   uk: {
-    title: "Moodify: безкоштовний музичний плеєр із мінусовками й AutoMix",
+    title: "Moodify Music: стримінг з AutoMix і міксами за звучанням",
     description:
-      "Безкоштовний музичний плеєр для Mac, Android і браузера. Прибирає голос із пісні, перетворює її на караоке, зводить треки й грає музику без інтернету.",
-    headline: "Плеєр, який чує музику",
-    lead: "Безкоштовний музичний плеєр для Mac, Android і браузера. Прибирає голос із пісні, зводить треки в такт і знаходить музику, схожу за звучанням.",
+      "Moodify добирає музику за звучанням, зводить треки як діджей і вимикає голос у пісні. Тексти в такт, офлайн, чат із друзями. Mac, Android і браузер.",
+    headline: "Музика, яка звучить як ти",
+    lead: "Стримінг, який добирає музику за звучанням, зводить треки в такт і однією кнопкою вимикає голос у пісні.",
     openBrowser: "Відкрити в браузері",
     signIn: "Увійти",
     downloadMac: "Завантажити для Mac",

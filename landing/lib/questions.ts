@@ -19,19 +19,21 @@ interface Questions {
   groups: { id: string; title: string; list: Question[] }[];
 }
 
-/** The ones on the first page; the rest are on /faq/ only. */
-const FIRST = ["what", "free", "vocals", "karaoke", "automix", "offline", "windows-iphone"];
+/** The ones on the first page, in this order; the rest are on /faq/ only. */
+const FIRST = ["what", "similar", "automix", "vocals", "offline", "free", "windows-iphone"];
 
-export const firstQuestions = (lang: Lang) =>
-  QUESTIONS[lang].groups.flatMap(({ list }) => list).filter(({ id }) => FIRST.includes(id));
+export function firstQuestions(lang: Lang) {
+  const all = QUESTIONS[lang].groups.flatMap(({ list }) => list);
+  return FIRST.flatMap((id) => all.filter((question) => question.id === id));
+}
 
 export const QUESTIONS: Record<Lang, Questions> = {
   en: {
-    title: "Moodify FAQ: vocal remover, karaoke, AutoMix, offline music",
+    title: "Moodify Music FAQ: streaming, apps, offline music",
     description:
-      "How to remove vocals from a song, sing karaoke, listen to music offline and install Moodify on Mac, Android, iPhone and Windows. Answers about the free music player.",
+      "How Moodify works: mixes by sound, AutoMix, turning the voice off, offline listening, Discord, and the apps for Mac, Android, iPhone and Windows.",
     heading: "Questions",
-    lead: "How the free music player Moodify works, and what to do if something doesn't.",
+    lead: "How Moodify works, and what to do if something doesn't.",
     all: "All questions",
     groups: [
       {
@@ -42,24 +44,24 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "what",
             question: "What is Moodify?",
             answer:
-              "A free music player with its own catalog of songs, for Mac, Android and the browser. It can turn off the voice in a song, join tracks without gaps and make mixes of music that sounds alike.",
-          },
-          {
-            id: "free",
-            question: "Is Moodify free?",
-            answer: "Yes. The music player is free on Mac, Android and in the browser, with no subscription.",
-          },
-          {
-            id: "account",
-            question: "Do I need an account?",
-            answer:
-              "Not to listen. You need one to turn the voice off, download music, keep a library and get mixes made for you.",
+              "A music streaming service that listens to the songs themselves. It makes mixes of what sounds alike, joins tracks on the beat with AutoMix and turns off the voice in a song. It also has lyrics in time with the music, offline listening and a chat with friends. It works on Mac, Android and in the browser.",
           },
           {
             id: "similar",
             question: "How does Moodify find similar music?",
             answer:
               "It analyzes the sound of the recordings and compares them with each other. Your mixes and recommendations come from what sounds close to the songs you play.",
+          },
+          {
+            id: "free",
+            question: "Is Moodify free?",
+            answer: "Yes. You can stream music for free on Mac, Android and in the browser, with no subscription.",
+          },
+          {
+            id: "account",
+            question: "Do I need an account?",
+            answer:
+              "Not to listen. You need one to turn the voice off, download music, keep a library and get mixes made for you.",
           },
           {
             id: "missing-album",
@@ -73,6 +75,22 @@ export const QUESTIONS: Record<Lang, Questions> = {
         title: "Music and sound",
         list: [
           {
+            id: "offline",
+            question: "Can I listen to music offline?",
+            answer: "Yes. Download an album or a playlist, and it plays without an internet connection.",
+          },
+          {
+            id: "automix",
+            question: "What is AutoMix?",
+            answer:
+              "AutoMix joins songs like a DJ: it matches tempo, beats and bass at the end of one track and the start of the next. If two tracks don't fit together, it uses a crossfade. AutoMix is in the Mac and Android apps.",
+          },
+          {
+            id: "equalizer",
+            question: "Does it have an equalizer?",
+            answer: "Yes. The settings have an equalizer, reverb, playback speed and volume normalization.",
+          },
+          {
             id: "vocals",
             question: "How do I remove vocals from a song?",
             answer:
@@ -83,22 +101,6 @@ export const QUESTIONS: Record<Lang, Questions> = {
             question: "Can I sing karaoke?",
             answer:
               "Yes. Turn the voice off and open the lyrics: in songs with synced lyrics, the lines follow the music.",
-          },
-          {
-            id: "automix",
-            question: "What is AutoMix?",
-            answer:
-              "AutoMix joins songs like a DJ: it matches tempo, beats and bass at the end of one track and the start of the next. If two tracks don't fit together, it uses a crossfade. AutoMix is in the Mac and Android apps.",
-          },
-          {
-            id: "offline",
-            question: "Can I listen to music offline?",
-            answer: "Yes. Download an album or a playlist, and it plays without an internet connection.",
-          },
-          {
-            id: "equalizer",
-            question: "Does it have an equalizer?",
-            answer: "Yes. The settings have an equalizer, reverb, playback speed and volume normalization.",
           },
         ],
       },
@@ -171,11 +173,11 @@ export const QUESTIONS: Record<Lang, Questions> = {
     ],
   },
   ru: {
-    title: "Вопросы о Moodify: минусовки, караоке, музыка без интернета",
+    title: "Вопросы о Moodify Music: стриминг, приложения, офлайн",
     description:
-      "Как убрать голос из песни, петь караоке, слушать музыку без интернета и установить Moodify на Mac, Android, iPhone и Windows. Ответы о бесплатном музыкальном плеере.",
+      "Как работает Moodify: миксы по звучанию, AutoMix, песни без голоса, музыка без интернета, Discord и приложения для Mac, Android, iPhone и Windows.",
     heading: "Вопросы",
-    lead: "Как работает бесплатный музыкальный плеер Moodify и что делать, если что-то не работает.",
+    lead: "Как работает Moodify и что делать, если что-то не работает.",
     all: "Все вопросы",
     groups: [
       {
@@ -186,24 +188,24 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "what",
             question: "Что такое Moodify (Мудифай)?",
             answer:
-              "Мудифай — это бесплатный музыкальный плеер со своим каталогом песен для Mac, Android и браузера. Он умеет выключать голос в песне, сводить треки без пауз и собирать миксы из музыки, похожей по звучанию.",
-          },
-          {
-            id: "free",
-            question: "Moodify бесплатный?",
-            answer: "Да. Музыкальный плеер бесплатный на Mac, Android и в браузере, подписки нет.",
-          },
-          {
-            id: "account",
-            question: "Нужен ли аккаунт?",
-            answer:
-              "Чтобы слушать, не нужен. Он понадобится, чтобы выключать голос, скачивать музыку, собирать медиатеку и получать свои миксы.",
+              "Мудифай — это музыкальный стриминг, который слушает сами песни. Он собирает миксы из похожего по звучанию, сводит треки в такт с AutoMix и выключает голос в песне. Ещё в нём есть тексты в такт, музыка без интернета и чат с друзьями. Работает на Mac, Android и в браузере.",
           },
           {
             id: "similar",
             question: "Как Moodify находит похожую музыку?",
             answer:
               "Он анализирует звучание записей и сравнивает их между собой. Миксы и рекомендации собираются из того, что звучит близко к песням, которые ты слушаешь.",
+          },
+          {
+            id: "free",
+            question: "Moodify бесплатный?",
+            answer: "Да. Слушать музыку можно бесплатно на Mac, Android и в браузере, подписки нет.",
+          },
+          {
+            id: "account",
+            question: "Нужен ли аккаунт?",
+            answer:
+              "Чтобы слушать, не нужен. Он понадобится, чтобы выключать голос, скачивать музыку, собирать медиатеку и получать свои миксы.",
           },
           {
             id: "missing-album",
@@ -217,6 +219,23 @@ export const QUESTIONS: Record<Lang, Questions> = {
         title: "Музыка и звук",
         list: [
           {
+            id: "offline",
+            question: "Можно слушать музыку без интернета?",
+            answer: "Да. Скачай альбом или плейлист, и он будет играть офлайн.",
+          },
+          {
+            id: "automix",
+            question: "Что такое AutoMix?",
+            answer:
+              "AutoMix сводит песни, как диджей: совмещает темп, ритм и бас в конце одного трека и начале следующего. Если треки не сочетаются, включается кроссфейд. AutoMix есть в приложениях для Mac и Android.",
+          },
+          {
+            id: "equalizer",
+            question: "Есть ли эквалайзер?",
+            answer:
+              "Да. В настройках есть эквалайзер, реверберация, скорость воспроизведения и выравнивание громкости.",
+          },
+          {
             id: "vocals",
             question: "Как убрать голос из песни?",
             answer:
@@ -227,23 +246,6 @@ export const QUESTIONS: Record<Lang, Questions> = {
             question: "Можно петь караоке?",
             answer:
               "Да. Выключи голос и открой текст: в песнях с синхронизированным текстом строки идут вместе с музыкой.",
-          },
-          {
-            id: "automix",
-            question: "Что такое AutoMix?",
-            answer:
-              "AutoMix сводит песни, как диджей: совмещает темп, ритм и бас в конце одного трека и начале следующего. Если треки не сочетаются, включается кроссфейд. AutoMix есть в приложениях для Mac и Android.",
-          },
-          {
-            id: "offline",
-            question: "Можно слушать музыку без интернета?",
-            answer: "Да. Скачай альбом или плейлист, и он будет играть офлайн.",
-          },
-          {
-            id: "equalizer",
-            question: "Есть ли эквалайзер?",
-            answer:
-              "Да. В настройках есть эквалайзер, реверберация, скорость воспроизведения и выравнивание громкости.",
           },
         ],
       },
@@ -316,11 +318,11 @@ export const QUESTIONS: Record<Lang, Questions> = {
     ],
   },
   uk: {
-    title: "Питання про Moodify: мінусовки, караоке, музика без інтернету",
+    title: "Питання про Moodify Music: стримінг, застосунки, офлайн",
     description:
-      "Як прибрати голос із пісні, співати караоке, слухати музику без інтернету й установити Moodify на Mac, Android, iPhone та Windows. Відповіді про безкоштовний музичний плеєр.",
+      "Як працює Moodify: мікси за звучанням, AutoMix, пісні без голосу, музика без інтернету, Discord і застосунки для Mac, Android, iPhone та Windows.",
     heading: "Питання",
-    lead: "Як працює безкоштовний музичний плеєр Moodify і що робити, якщо щось не працює.",
+    lead: "Як працює Moodify і що робити, якщо щось не працює.",
     all: "Усі питання",
     groups: [
       {
@@ -331,24 +333,24 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "what",
             question: "Що таке Moodify (Мудіфай)?",
             answer:
-              "Мудіфай — це безкоштовний музичний плеєр із власним каталогом пісень для Mac, Android і браузера. Він уміє вимикати голос у пісні, зводити треки без пауз і збирати мікси з музики, схожої за звучанням.",
-          },
-          {
-            id: "free",
-            question: "Moodify безкоштовний?",
-            answer: "Так. Музичний плеєр безкоштовний на Mac, Android і в браузері, підписки немає.",
-          },
-          {
-            id: "account",
-            question: "Чи потрібен акаунт?",
-            answer:
-              "Щоб слухати, не потрібен. Він знадобиться, щоб вимикати голос, завантажувати музику, збирати медіатеку й отримувати свої мікси.",
+              "Мудіфай — це музичний стримінг, який слухає самі пісні. Він збирає мікси зі схожого за звучанням, зводить треки в такт з AutoMix і вимикає голос у пісні. Ще в ньому є тексти в такт, музика без інтернету й чат із друзями. Працює на Mac, Android і в браузері.",
           },
           {
             id: "similar",
             question: "Як Moodify знаходить схожу музику?",
             answer:
               "Він аналізує звучання записів і порівнює їх між собою. Мікси й рекомендації складаються з того, що звучить близько до пісень, які ти слухаєш.",
+          },
+          {
+            id: "free",
+            question: "Moodify безкоштовний?",
+            answer: "Так. Слухати музику можна безкоштовно на Mac, Android і в браузері, підписки немає.",
+          },
+          {
+            id: "account",
+            question: "Чи потрібен акаунт?",
+            answer:
+              "Щоб слухати, не потрібен. Він знадобиться, щоб вимикати голос, завантажувати музику, збирати медіатеку й отримувати свої мікси.",
           },
           {
             id: "missing-album",
@@ -362,6 +364,22 @@ export const QUESTIONS: Record<Lang, Questions> = {
         title: "Музика і звук",
         list: [
           {
+            id: "offline",
+            question: "Чи можна слухати музику без інтернету?",
+            answer: "Так. Завантаж альбом або плейлист, і він гратиме офлайн.",
+          },
+          {
+            id: "automix",
+            question: "Що таке AutoMix?",
+            answer:
+              "AutoMix зводить пісні, як діджей: поєднує темп, ритм і бас наприкінці одного треку та на початку наступного. Якщо треки не поєднуються, вмикається кросфейд. AutoMix є в застосунках для Mac і Android.",
+          },
+          {
+            id: "equalizer",
+            question: "Чи є еквалайзер?",
+            answer: "Так. У налаштуваннях є еквалайзер, реверберація, швидкість відтворення та вирівнювання гучності.",
+          },
+          {
             id: "vocals",
             question: "Як прибрати голос із пісні?",
             answer:
@@ -371,22 +389,6 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "karaoke",
             question: "Чи можна співати караоке?",
             answer: "Так. Вимкни голос і відкрий текст: у піснях із синхронізованим текстом рядки йдуть разом із музикою.",
-          },
-          {
-            id: "automix",
-            question: "Що таке AutoMix?",
-            answer:
-              "AutoMix зводить пісні, як діджей: поєднує темп, ритм і бас наприкінці одного треку та на початку наступного. Якщо треки не поєднуються, вмикається кросфейд. AutoMix є в застосунках для Mac і Android.",
-          },
-          {
-            id: "offline",
-            question: "Чи можна слухати музику без інтернету?",
-            answer: "Так. Завантаж альбом або плейлист, і він гратиме офлайн.",
-          },
-          {
-            id: "equalizer",
-            question: "Чи є еквалайзер?",
-            answer: "Так. У налаштуваннях є еквалайзер, реверберація, швидкість відтворення та вирівнювання гучності.",
           },
         ],
       },
