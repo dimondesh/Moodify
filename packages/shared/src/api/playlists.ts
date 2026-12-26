@@ -1,5 +1,5 @@
 import { getApiPlatform, http, isOffline } from "./platform";
-import type { Playlist, Song } from "../types";
+import type { Playlist, PlaylistInvitePreview, Song } from "../types";
 import { isLibraryMyPlaylist } from "../lib/playlistKinds";
 import type { SmartShuffleRepeatMode } from "../lib/smartShuffleContext";
 
@@ -188,6 +188,43 @@ export async function removeSongFromPlaylistApi(
   songId: string,
 ): Promise<void> {
   await http().delete(`/playlists/${playlistId}/songs/${songId}`);
+}
+
+/** The code of the invite link; `reset` makes the old link stop working. */
+export async function createPlaylistInvite(
+  playlistId: string,
+  reset = false,
+): Promise<{ code: string; expiresAt: string }> {
+  const response = await http().post(`/playlists/${playlistId}/invite`, {
+    reset,
+  });
+  return response.data;
+}
+
+export async function fetchPlaylistInvite(
+  code: string,
+): Promise<PlaylistInvitePreview> {
+  const response = await http().get(
+    `/playlists/invites/${encodeURIComponent(code)}`,
+  );
+  return response.data;
+}
+
+export async function joinPlaylistApi(
+  code: string,
+): Promise<{ playlistId: string }> {
+  const response = await http().post(
+    `/playlists/invites/${encodeURIComponent(code)}/join`,
+  );
+  return response.data;
+}
+
+/** Removes someone (the owner) or leaves (yourself). */
+export async function removeCollaboratorApi(
+  playlistId: string,
+  userId: string,
+): Promise<void> {
+  await http().delete(`/playlists/${playlistId}/collaborators/${userId}`);
 }
 
 export async function togglePlaylistInUserLibraryApi(

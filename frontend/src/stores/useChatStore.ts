@@ -13,6 +13,10 @@ import { io, Socket } from "socket.io-client";
 import type { DefaultEventsMap } from "@socket.io/component-emitter";
 import { useAuthStore } from "./useAuthStore";
 import { useOfflineStore } from "./useOfflineStore";
+import {
+  refreshSharedPlaylist,
+  refreshSharedPlaylists,
+} from "@/lib/invalidateQueries";
 export type { UserActivity };
 
 interface ChatStore {
@@ -189,6 +193,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           );
           socket.emit("user_connected", mongoDbUserId);
           get().fetchUnreadCounts();
+          // Playlist changes made while the connection was down.
+          refreshSharedPlaylists();
         });
 
         socket.on("connect_error", (err: any) => {
@@ -351,6 +357,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ),
             }));
           }
+        });
+
+        // Someone changed a playlist this account owns or collaborates on.
+        socket.on("playlist:updated", ({ playlistId }) => {
+          void refreshSharedPlaylist(playlistId);
         });
 
         socket.on("typing_started", ({ senderId }) => {

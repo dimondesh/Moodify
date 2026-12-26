@@ -7,6 +7,7 @@ import { Playlist } from "../../models/playlist.model.js";
 import { Hub } from "../../models/hub.model.js";
 import { GenreNode } from "../../models/genreNode.model.js";
 import { MoodContext } from "../../models/moodContext.model.js";
+import { trackSongIds } from "../playlists/playlistTracks.js";
 import {
   HUB_MIN_TRACKS,
   HUB_STORE_LIMIT,
@@ -195,7 +196,7 @@ const findMixes = async (categoryType, ids) => {
     type: categoryType === "Genre" ? "GENRE_MIX" : "MOOD_MIX",
     sourceId: { $in: ids },
   })
-    .select("_id sourceId songs")
+    .select("_id sourceId tracks")
     .lean();
   const order = ids.map(String);
   return mixes.sort((a, b) => order.indexOf(String(a.sourceId)) - order.indexOf(String(b.sourceId)));
@@ -222,7 +223,13 @@ export const composeFilteredHub = async (hub, { style, language }) => {
   const styleIds = styleNodes.map((n) => n._id);
   const chosen = style ? styleNodes.filter((n) => n.slug === style).map((n) => n._id) : null;
   let mixes = await findMixes(hub.categoryType, chosen ?? [hub.categoryId, ...styleIds]);
-  if (language) mixes = mixesInLanguage(mixes, catalog, language);
+  if (language) {
+    mixes = mixesInLanguage(
+      mixes.map((m) => ({ ...m, songs: trackSongIds(m) })),
+      catalog,
+      language,
+    );
+  }
 
   return {
     ...ranked,

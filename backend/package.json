@@ -26,6 +26,7 @@
     "generate:all": "node src/scripts/jobs/generateAll.js",
     "migrate:locales": "node src/scripts/migrations/migrateLocales.js",
     "migrate:made-for": "node src/scripts/migrations/migratePlaylistMadeFor.js",
+    "migrate:playlist-tracks": "node src/scripts/migrations/migratePlaylistTracks.js",
     "migrate:artist-banners": "node src/scripts/migrations/migrateArtistBanners.js",
     "migrate:song-explicit": "node src/scripts/migrations/migrateSongExplicit.js",
     "migrate:dedupe-album-songs": "node src/scripts/migrations/dedupeAlbumSongs.js",

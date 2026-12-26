@@ -12,6 +12,7 @@ import { rememberActivity, type UserActivity } from '@moodify/shared/lib/friends
 import type { Message, User } from '@moodify/shared/types';
 import { SOCKET_URL } from '@/lib/config';
 import i18n from '@/lib/i18n';
+import { refreshSharedPlaylist, refreshSharedPlaylists } from '@/lib/playlists';
 import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -118,6 +119,7 @@ export const useChatStore = create<ChatStore>()((set, get) => {
     // Messages sent while the connection was down.
     const active = get().activeChatId;
     if (active) void loadMessages(active);
+    refreshSharedPlaylists();
   });
   // A handshake the server rejects (expired token, database hiccup) is not
   // retried by socket.io itself.
@@ -185,6 +187,7 @@ export const useChatStore = create<ChatStore>()((set, get) => {
       ),
     );
   });
+  socket.on('playlist:updated', ({ playlistId }) => void refreshSharedPlaylist(playlistId));
   socket.on('typing_started', ({ senderId }) =>
     set((s) => ({ typing: new Set([...s.typing, senderId]) })),
   );

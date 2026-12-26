@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import MoodifyLoader from "@/components/ui/MoodifyLoader";
 import { unlockAudioElement } from "@/lib/audioBridge";
 import { getUserAvatarUrl } from "@/lib/cdn";
-import { PENDING_JAM_KEY } from "@/lib/pendingJam";
+import { rememberInvite } from "@/lib/pendingInvite";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useChatStore } from "@/stores/useChatStore";
 import { jam } from "@/stores/useConnectStore";
@@ -60,7 +60,7 @@ const JamPage = () => {
     void jam.join(code).finally(() => setJoining(false));
   };
   const signIn = () => {
-    sessionStorage.setItem(PENDING_JAM_KEY, code);
+    rememberInvite(`/jam/${code}`);
     navigate("/login");
   };
 

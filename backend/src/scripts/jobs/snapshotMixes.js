@@ -10,6 +10,7 @@ import fs from "node:fs";
 import mongoose from "mongoose";
 import { Playlist } from "../../models/playlist.model.js";
 import { Song } from "../../models/song.model.js";
+import { trackSongIds } from "../../lib/playlists/playlistTracks.js";
 import "../../models/artist.model.js";
 import "../../models/genre.model.js";
 import "../../models/mood.model.js";
@@ -28,9 +29,10 @@ if (fs.existsSync(outFile)) {
 
 await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
 
-const mixes = await Playlist.find({ type: { $in: MIX_TYPES } })
-  .select("type title sourceName sourceId madeFor lastGeneratedAt songs")
-  .lean();
+const mixes = (await Playlist.find({ type: { $in: MIX_TYPES } })
+  .select("type title sourceName sourceId madeFor lastGeneratedAt tracks")
+  .lean()
+).map(({ tracks, ...mix }) => ({ ...mix, songs: trackSongIds({ tracks }) }));
 
 const songs = await Song.find({ _id: { $in: mixes.flatMap((m) => m.songs) } })
   .select("title artist duration genres moods")

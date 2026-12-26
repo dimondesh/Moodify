@@ -18,11 +18,14 @@ import {
 } from '@moodify/shared/lib/entityDisplay';
 import { formatPlaylistTotalDuration } from '@moodify/shared/lib/format';
 import {
+  canEditPlaylistTracks,
   canShowPlaylistLibraryToggle,
   isGeneratedPlaylistType,
   isPlaylistMadeForUser,
+  playlistCollaborators,
 } from '@moodify/shared/lib/playlistKinds';
 import type { Playlist, PlaylistKind } from '@moodify/shared/types';
+import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { CollectionHeader, collectionMetaStyles } from '@/components/CollectionHeader';
 import { CollectionActions, PlayCircle } from '@/components/CollectionActions';
@@ -39,8 +42,9 @@ import { useTranslate } from '@/hooks/useTranslate';
 import { pickImageUrl } from '@/lib/images';
 import { shareEntity } from '@/lib/navigation';
 import { playFromList } from '@/lib/play';
-import { deletePlaylist } from '@/lib/playlists';
+import { deletePlaylist, isPlaylistDenied } from '@/lib/playlists';
 import { refreshIfChanged } from '@/offline/useOfflineStore';
+import { artistNames } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useMenuSheetStore, type MenuItem } from '@/stores/useMenuSheetStore';
@@ -70,13 +74,16 @@ function usePlaylistPage(playlist: Playlist) {
   const title = getPlaylistDisplayTitle(playlist, i18n.language, translate);
   const isOwner = Boolean(userId && playlist.owner?._id === userId);
   const editable = isOwner && !playlist.isSystem && playlist.type !== 'LIKED_SONGS';
+  // Collaborators change the songs, only the owner changes the playlist itself.
+  const canEditTracks = canEditPlaylistTracks(playlist, userId);
+  const collaborators = playlistCollaborators(playlist);
   const context = {
     type: 'playlist' as const,
     entityId: playlist._id,
     entityTitle: title,
     supportsSmartShuffle: !isGeneratedPlaylistType(playlist.type),
   };
-  return { userId, title, isOwner, editable, context };
+  return { userId, title, isOwner, editable, canEditTracks, collaborators, context };
 }
 
 function usePlaylistPlay(playlist: Playlist) {
@@ -95,13 +102,17 @@ function usePlaylistPlay(playlist: Playlist) {
 function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValue<number> }) {
   const { t } = useTranslation();
   const translate = useTranslate();
-  const { userId, title, isOwner, editable, context } = usePlaylistPage(playlist);
+  const { userId, title, isOwner, editable, canEditTracks, collaborators, context } =
+    usePlaylistPage(playlist);
   const library = usePlaylistInLibrary(playlist._id);
   const { playing, play } = usePlaylistPlay(playlist);
   const songs = playlist.songs ?? [];
   const description = getPlaylistDisplayDescription(playlist, translate);
 
   const edit = () => router.push({ pathname: '/playlist-form', params: { id: playlist._id } });
+
+  const openPeople = () =>
+    router.push({ pathname: '/playlist-collaborators', params: { id: playlist._id } });
 
   const confirmDelete = () => {
     Alert.alert(t('pages.playlist.deleteDialog.title'), t('pages.playlist.deleteDialog.description'), [
@@ -127,6 +138,11 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
           },
         ]
       : []),
+    ...(editable && playlist.type === 'USER_CREATED'
+      ? [{ icon: icons.follow, label: t('pages.playlist.collab.invite'), run: openPeople }]
+      : canEditTracks
+        ? [{ icon: icons.jam, label: t('pages.playlist.collab.title'), run: openPeople }]
+        : []),
     ...(editable
       ? [
           { icon: icons.edit, label: t('pages.playlist.actions.edit'), run: edit },
@@ -196,6 +212,26 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
           <Text numberOfLines={1} style={collectionMetaStyles.strong}>
             {playlistOwnerLabel(playlist.owner, t('common.unknownArtist'))}
           </Text>
+          {collaborators.length > 0 ? (
+            <Pressable
+              testID="playlist-people"
+              accessibilityRole="button"
+              accessibilityLabel={t('pages.playlist.collab.title')}
+              hitSlop={12}
+              onPress={openPeople}
+              style={styles.people}>
+              {collaborators.slice(0, 4).map((person, index) => (
+                <View key={person._id} style={index > 0 && styles.overlap}>
+                  <Avatar images={person.images} size={20} />
+                </View>
+              ))}
+              {collaborators.length > 4 ? (
+                <Text style={[collectionMetaStyles.strong, styles.morePeople]}>
+                  +{collaborators.length - 4}
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : null}
         </>
       }
       actions={
@@ -242,7 +278,7 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
 function PlaylistContent({ playlist }: { playlist: Playlist }) {
   const tabBar = useTabBarInset();
   const { t } = useTranslation();
-  const { userId, title, editable, context } = usePlaylistPage(playlist);
+  const { userId, title, canEditTracks, collaborators, context } = usePlaylistPage(playlist);
   const mixId = userId && isGeneratedPlaylistType(playlist.type) ? playlist._id : undefined;
   const translate = useTranslate();
   const [scrolled, setScrolled] = useState(false);
@@ -284,7 +320,12 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
           <View style={styles.row}>
             <SongRow
               song={item}
-              playlistId={editable ? playlist._id : undefined}
+              subtitle={
+                collaborators.length > 0 && item.addedBy
+                  ? `${artistNames(item)} • ${item.addedBy.fullName}`
+                  : undefined
+              }
+              playlistId={canEditTracks ? playlist._id : undefined}
               mixId={mixId}
               onPress={() => playFromList(songs, index, context)}
             />
@@ -298,7 +339,7 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
         ListFooterComponent={
           <View style={styles.footer}>
             {songs.length > 0 ? <Text style={styles.summary}>{summary}</Text> : null}
-            {editable ? (
+            {canEditTracks ? (
               <Button
                 testID="playlist-add-songs"
                 variant="secondary"
@@ -330,7 +371,7 @@ export default function PlaylistScreen() {
 
   return (
     <View style={styles.screen}>
-      {query.data ? (
+      {query.data && !isPlaylistDenied(query.error) ? (
         <PlaylistContent playlist={query.data} />
       ) : (
         <>
@@ -355,6 +396,9 @@ const styles = StyleSheet.create({
   list: { paddingBottom: spacing.xxl },
   avatar: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.muted },
   logo: { width: 18, height: 18 },
+  people: { flexDirection: 'row', alignItems: 'center' },
+  overlap: { marginLeft: -6 },
+  morePeople: { marginLeft: 4 },
   row: { paddingLeft: spacing.lg, paddingRight: spacing.sm },
   empty: { ...typography.body, color: colors.mutedForeground, textAlign: 'center', padding: spacing.xl },
   footer: { alignItems: 'center', paddingTop: spacing.lg, gap: spacing.lg },

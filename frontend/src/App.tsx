@@ -20,6 +20,7 @@ import MainLayout from "./layout/MainLayout";
 import AuthPage from "./pages/AuthPage/AuthPage";
 import TrackRedirect from "./pages/TrackRedirect/TrackRedirect";
 import JamPage from "./pages/JamPage/JamPage";
+import JoinPlaylistPage from "./pages/JoinPlaylistPage/JoinPlaylistPage";
 import AlbumPage from "./pages/AlbumPage/AlbumPage";
 import NotFoundPage from "./pages/NotFoundPage/NotFoundPage";
 import AllSongsPage from "./pages/AllSongs/AllSongsPage";
@@ -212,6 +213,10 @@ function App() {
             <Route path="/offline" element={<OfflinePage />} />
             <Route path="/track/:id" element={<TrackRedirect />} />
             <Route path="/jam/:code" element={<JamPage />} />
+            <Route
+              path="/playlists/join/:code"
+              element={<JoinPlaylistPage />}
+            />
             <Route
               path="/users/:userId/top-tracks"
               element={<TopTracksPage />}

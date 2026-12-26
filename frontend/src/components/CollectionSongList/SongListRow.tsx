@@ -4,6 +4,7 @@ import Equalizer from "@/components/ui/equalizer";
 import EqualizerTitle from "@/components/ui/equalizer-title";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
+import { getUserAvatarUrl } from "@/lib/imageUrl";
 import { formatDuration, getArtistNames } from "@/lib/utils";
 import { SaveSongToLibraryControl } from "@/layout/SaveSongToLibraryControl";
 import SongOptionsMenu, {
@@ -48,6 +49,8 @@ export interface SongListRowProps {
   playlistId?: string;
   isOwner?: boolean;
   mixId?: string;
+  /** A shared playlist: say who added the song. */
+  showAddedBy?: boolean;
   mobileVariant: MobileSongListVariant;
   mobileArtistNames?: string;
   isLoggedIn?: boolean;
@@ -69,10 +72,12 @@ export function SongListRow({
   playlistId,
   isOwner,
   mixId,
+  showAddedBy,
   mobileVariant,
   mobileArtistNames,
   isLoggedIn,
 }: SongListRowProps) {
+  const { t } = useTranslation();
   const numberLabel = displayNumber ?? index + 1;
   if (isMobile) {
     const showMobileCover =
@@ -196,8 +201,27 @@ export function SongListRow({
           </div>
         </div>
       </div>
-      <div className="hidden md:flex items-center min-w-0 text-xs">
-        {getDateLabel(song)}
+      <div className="hidden md:flex items-center gap-2 min-w-0 text-xs">
+        {showAddedBy && song.addedBy ? (
+          <>
+            <img
+              src={getUserAvatarUrl(song.addedBy)}
+              alt=""
+              className="size-6 shrink-0 rounded-full object-cover"
+            />
+            <div
+              className="min-w-0"
+              title={t("pages.playlist.collab.addedBy", {
+                name: song.addedBy.fullName,
+              })}
+            >
+              <p className="truncate text-zinc-200">{song.addedBy.fullName}</p>
+              <p className="truncate">{getDateLabel(song)}</p>
+            </div>
+          </>
+        ) : (
+          getDateLabel(song)
+        )}
       </div>
       <div className={desktopSongListActionsClass}>
         <div className="flex justify-center">

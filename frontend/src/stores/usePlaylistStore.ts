@@ -175,8 +175,14 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
         toast.loading("Updating your downloaded playlist...", {
           id: "playlist-sync",
         });
-        await downloadItem(playlistId, "playlists");
-        toast.success("Downloaded playlist updated!", { id: "playlist-sync" });
+        // The song is added either way: a failed download is not a failed add.
+        try {
+          await downloadItem(playlistId, "playlists");
+          toast.success("Downloaded playlist updated!", { id: "playlist-sync" });
+        } catch (error) {
+          console.warn("Playlist download:", error);
+          toast.dismiss("playlist-sync");
+        }
       }
 
       const playlistFromApi = response?.playlist as Playlist | undefined;
@@ -202,6 +208,7 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
         error: err.response?.data?.message || "Failed to add song to playlist",
         isLoading: false,
       });
+      throw err;
     }
   },
 

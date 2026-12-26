@@ -20,7 +20,40 @@ const playlistSchema = new mongoose.Schema(
       default: null,
     },
 
-    songs: [{ type: mongoose.Schema.Types.ObjectId, ref: "Song" }],
+    // In order. addedBy and addedAt are null when unknown and in generated playlists.
+    // Documents may still hold the old `songs` id list until it is dropped.
+    // Clients get a flat `songs`: lib/playlists/playlistTracks.js.
+    // No default for the two lists: save() would write an empty one over what other
+    // people added since the document was read.
+    tracks: {
+      type: [
+        {
+          _id: false,
+          song: { type: mongoose.Schema.Types.ObjectId, ref: "Song" },
+          addedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+          },
+          addedAt: { type: Date, default: null },
+        },
+      ],
+      default: undefined,
+    },
+
+    // People who may add and remove songs. Indexed by migrate:playlist-tracks.
+    collaborators: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: undefined,
+    },
+    // Whoever has the code can join: never part of a normal read.
+    collabInvite: {
+      type: new mongoose.Schema(
+        { code: String, expiresAt: Date },
+        { _id: false },
+      ),
+      select: false,
+    },
 
     isPublic: { type: Boolean, default: false },
 

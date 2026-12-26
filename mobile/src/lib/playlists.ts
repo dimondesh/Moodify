@@ -4,13 +4,16 @@ import {
   createPlaylist,
   deletePlaylistApi,
   fetchOwnedPlaylists,
+  fetchPlaylistById,
   removeSongFromPlaylistApi,
 } from '@moodify/shared/api/playlists';
+import { canEditPlaylistTracks } from '@moodify/shared/lib/playlistKinds';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import type { Playlist } from '@moodify/shared/types';
 import i18n from '@/lib/i18n';
 import { queryClient } from '@/lib/queryClient';
-import { removeDownload } from '@/offline/useOfflineStore';
+import { refreshIfChanged, removeDownload, useOfflineStore } from '@/offline/useOfflineStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 
 /** Every list a playlist shows up in (not the detail queries). */
@@ -20,6 +23,49 @@ export const refreshPlaylistLists = () =>
       queryClient.invalidateQueries({ queryKey }),
     ),
   );
+
+/** The server says the playlist is gone or no longer theirs to see. */
+export const isPlaylistDenied = (error: unknown) => {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  return status === 403 || status === 404;
+};
+
+/** Someone changed a playlist this account owns or collaborates on (the socket says which). */
+export async function refreshSharedPlaylist(playlistId: string) {
+  const queryKey = queryKeys.playlists.detail(playlistId);
+  void refreshPlaylistLists();
+  const downloaded = useOfflineStore.getState().downloadedItemIds.has(playlistId);
+  if (!downloaded && !queryClient.getQueryData(queryKey)) return;
+  try {
+    const playlist = await queryClient.fetchQuery({
+      queryKey,
+      queryFn: () => fetchPlaylistById(playlistId),
+      staleTime: 0,
+    });
+    refreshIfChanged(playlist);
+  } catch (error) {
+    if (!isPlaylistDenied(error)) return;
+    removeDownload(playlistId);
+    // Drops what an open page still shows.
+    await queryClient.resetQueries({ queryKey, exact: true });
+  }
+}
+
+/** After a lost connection: its events are gone, so the open and shared playlists refetch. */
+export function refreshSharedPlaylists() {
+  const userId = useAuthStore.getState().user?.id;
+  queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ['playlists'] })
+    .forEach((query) => {
+      const playlist = query.state.data as Playlist | undefined;
+      if (query.queryKey.length !== 2 || !playlist?._id) return;
+      if (!canEditPlaylistTracks(playlist, userId)) return;
+      if (query.isActive() || playlist.collaborators?.length) {
+        void refreshSharedPlaylist(playlist._id);
+      }
+    });
+}
 
 /** "My playlist #N", as the web's quick create. Returns the new id. */
 export async function quickCreatePlaylist(): Promise<string | null> {

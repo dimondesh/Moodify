@@ -46,7 +46,9 @@ export interface Song {
   updatedAt: string;
   albumTitle?: string;
   likedAt?: string;
-  addedAt?: string;
+  addedAt?: string | null;
+  /** In a playlist: who added it. null when unknown. */
+  addedBy?: PlaylistPerson | null;
   lyrics?: string;
   /** Search only: the lyric line the query matched. */
   lyricsMatch?: string;
@@ -165,12 +167,16 @@ export type PlaylistKind =
   | "NEW_RELEASES"
   | "LIKED_SONGS";
 
+export type PlaylistPerson = Pick<User, "_id" | "fullName" | "images">;
+
 export interface Playlist {
   _id: string;
   title: string;
   description?: string;
   isPublic: boolean;
   owner: User | null;
+  /** People who may add and remove songs: users on the playlist page, ids in lists. */
+  collaborators?: (PlaylistPerson | string)[];
   /** User this generated playlist was built for (owner stays null). */
   madeFor?: User | string | null;
   songs: Song[];
@@ -186,6 +192,17 @@ export interface Playlist {
   localizedNames?: { en?: string; ru?: string; uk?: string };
   lastGeneratedAt?: string;
   coverAccentHex?: string | null;
+}
+
+/** What an invite link shows before joining. */
+export interface PlaylistInvitePreview
+  extends Pick<
+    Playlist,
+    "_id" | "title" | "images" | "coverAccentHex" | "owner"
+  > {
+  songCount: number;
+  collaboratorCount: number;
+  isMember: boolean;
 }
 
 export interface HubPreviewCover {

@@ -1,29 +1,35 @@
+/** The id of a populated or plain reference. */
+const refId = (ref) => (ref == null ? null : String(ref._id ?? ref));
+
 /** @param {import("mongoose").Types.ObjectId | { _id?: unknown } | string | null | undefined} madeFor */
 export function getPlaylistMadeForId(madeFor) {
-  if (!madeFor) return null;
-  if (typeof madeFor === "object" && madeFor._id != null) {
-    return String(madeFor._id);
-  }
-  return String(madeFor);
+  return refId(madeFor);
+}
+
+export function isPlaylistOwner(playlist, userId) {
+  const ownerId = refId(playlist.owner);
+  return Boolean(userId && ownerId && ownerId === String(userId));
+}
+
+export function isPlaylistCollaborator(playlist, userId) {
+  return Boolean(
+    userId &&
+      playlist.collaborators?.some((user) => refId(user) === String(userId)),
+  );
+}
+
+/** Adding and removing songs. The title, cover, privacy and people are the owner's. */
+export function canEditPlaylistTracks(playlist, userId) {
+  return (
+    isPlaylistOwner(playlist, userId) || isPlaylistCollaborator(playlist, userId)
+  );
 }
 
 export function canUserViewPlaylist(playlist, viewerId) {
   if (playlist.isPublic) return true;
   if (!viewerId) return false;
-
-  const viewer = String(viewerId);
-  const ownerRef = playlist.owner;
-  const ownerId =
-    ownerRef?._id != null
-      ? String(ownerRef._id)
-      : ownerRef != null
-        ? String(ownerRef)
-        : null;
-
-  if (ownerId && ownerId === viewer) return true;
-
-  const madeForId = getPlaylistMadeForId(playlist.madeFor);
-  if (madeForId && madeForId === viewer) return true;
-
-  return false;
+  return (
+    canEditPlaylistTracks(playlist, viewerId) ||
+    getPlaylistMadeForId(playlist.madeFor) === String(viewerId)
+  );
 }

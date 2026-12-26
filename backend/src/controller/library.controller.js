@@ -6,6 +6,8 @@ import { LikedSong } from "../models/likedSong.model.js";
 import { LIKED_PLAYLIST_ID } from "./playlist.controller.js";
 import { USER_CREATED_PLAYLIST_TYPE } from "../constants/playlistTypes.js";
 import { applySystemPlaylistCoverAccent } from "../constants/cdn.js";
+import { populateTracks, withFlatSongs } from "../lib/playlists/playlistTracks.js";
+import { isPlaylistCollaborator } from "../lib/playlists/playlistAccess.js";
 import { TrackFeedback } from "../models/trackFeedback.model.js";
 
 const SONG_MINIMAL_SELECT =
@@ -43,11 +45,7 @@ const playlistPopulateWithSongs = {
   path: "playlist",
   populate: [
     { path: "owner", select: "fullName images" },
-    {
-      path: "songs",
-      select: SONG_MINIMAL_SELECT,
-      populate: { path: "artist", select: "name images" },
-    },
+    populateTracks(SONG_MINIMAL_SELECT),
   ],
 };
 
@@ -195,8 +193,8 @@ export const getPlaylistsInLibrary = async (req, res, next) => {
       .populate(playlistPopulateWithSongs);
 
     const playlistRows = await applyOptionalLimit(query, limit).lean();
-    const playlists = mapPopulated(playlistRows, "playlist").map(
-      applySystemPlaylistCoverAccent,
+    const playlists = mapPopulated(playlistRows, "playlist").map((playlist) =>
+      applySystemPlaylistCoverAccent(withFlatSongs(playlist)),
     );
 
     res.json({ playlists });
@@ -209,6 +207,16 @@ export const togglePlaylistInLibrary = async (req, res, next) => {
   try {
     const userId = req.user?.id;
     const { playlistId } = req.body;
+
+    // In a collaborator's library until they leave it.
+    const playlist = await Playlist.findById(playlistId)
+      .select("collaborators")
+      .lean();
+    if (playlist && isPlaylistCollaborator(playlist, userId)) {
+      return res
+        .status(400)
+        .json({ message: "Leave the playlist to remove it from the library." });
+    }
 
     const existing = await SavedPlaylist.findOne({
       user: userId,
@@ -296,14 +304,17 @@ export const getFollowedArtists = async (req, res, next) => {
 export const getOwnedPlaylists = async (req, res) => {
   try {
     const userId = req.user.id;
+    // Every playlist they can add songs to, the shared ones too.
     const playlists = await Playlist.find({
-      owner: userId,
+      $or: [{ owner: userId }, { collaborators: userId }],
       type: USER_CREATED_PLAYLIST_TYPE,
     })
-      .populate({ path: "songs", select: SONG_MINIMAL_SELECT })
-      .sort({ updatedAt: -1 });
+      .populate("owner", "fullName images")
+      .populate({ path: "tracks.song", select: SONG_MINIMAL_SELECT })
+      .sort({ updatedAt: -1 })
+      .lean();
 
-    res.status(200).json(playlists);
+    res.status(200).json(playlists.map(withFlatSongs));
   } catch (error) {
     res.status(500).json({ message: "Server error" });
   }

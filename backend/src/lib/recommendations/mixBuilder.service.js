@@ -9,6 +9,7 @@ import { LikedSong } from "../../models/likedSong.model.js";
 import { PlayEvent } from "../../models/playEvent.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { TrackFeedback } from "../../models/trackFeedback.model.js";
+import { trackSongIds } from "../playlists/playlistTracks.js";
 import { loadHeads } from "./audioFeatures.service.js";
 import { buildMix, MIN_DURATION_SEC } from "./mixBuilder.js";
 import {
@@ -101,7 +102,7 @@ export const loadTasteSignals = async (userId) => {
       .select("song listenedSec durationSec skipped playedAt")
       .lean(),
     TrackFeedback.find({ user }).select("song kind playlist createdAt").lean(),
-    Playlist.find({ madeFor: user, type: "PERSONAL_MIX" }).select("songs sourceKey").lean(),
+    Playlist.find({ madeFor: user, type: "PERSONAL_MIX" }).select("tracks sourceKey").lean(),
   ]);
   // "Hide from this mix" keeps the song out of the same mix when it is rebuilt.
   const keyOf = new Map(current.filter((p) => p.sourceKey).map((p) => [String(p._id), p.sourceKey]));
@@ -119,7 +120,7 @@ export const loadTasteSignals = async (userId) => {
     feedback,
     hiddenByKey,
     // What the daily mixes hold now, i.e. yesterday's mixes when the cron runs at night.
-    yesterday: new Set(current.flatMap((p) => p.songs.map(String))),
+    yesterday: new Set(current.flatMap((p) => trackSongIds(p).map(String))),
   };
 };
 

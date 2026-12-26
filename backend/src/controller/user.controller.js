@@ -18,7 +18,10 @@ import fs from "fs/promises";
 import { ListenHistory } from "../models/listenHistory.model.js";
 import { Song } from "../models/song.model.js";
 import { Playlist } from "../models/playlist.model.js";
-import { populatePlaylistEmbeddedSongs } from "./playlist.controller.js";
+import {
+  populateTracks,
+  withFlatSongs,
+} from "../lib/playlists/playlistTracks.js";
 import {
   toImageFields,
   replaceEntityImageVariants,
@@ -716,12 +719,13 @@ export const getPlaylistRecommendations = async (
 ) => {
   try {
     // Отдаем публичные миксы и плейлисты как рекомендации
-    const playlists = await Playlist.find({ isPublic: true })
+    const found = await Playlist.find({ isPublic: true })
       .sort({ createdAt: -1 })
       .limit(10)
       .populate("owner", "fullName")
-      .populate(populatePlaylistEmbeddedSongs)
+      .populate(populateTracks())
       .lean();
+    const playlists = found.map(withFlatSongs);
 
     if (returnInternal) return playlists;
     return res.status(200).json(playlists);

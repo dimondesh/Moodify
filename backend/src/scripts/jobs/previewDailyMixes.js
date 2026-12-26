@@ -15,6 +15,7 @@ import { LikedSong } from "../../models/likedSong.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { Song } from "../../models/song.model.js";
 import { User } from "../../models/user.model.js";
+import { trackSongIds } from "../../lib/playlists/playlistTracks.js";
 import "../../models/artist.model.js";
 
 const { generatePersonalMixesForUser } = await import("../../lib/playlists/playlistGenerator.service.js");
@@ -62,10 +63,10 @@ for (const userId of userIds) {
   const [listened, liked, current] = await Promise.all([
     ListenHistory.distinct("song", { user: userId }),
     LikedSong.distinct("song", { user: userId }),
-    Playlist.find({ madeFor: userId, type: "PERSONAL_MIX" }).select("songs").lean(),
+    Playlist.find({ madeFor: userId, type: "PERSONAL_MIX" }).select("tracks").lean(),
   ]);
   const known = new Set([...listened, ...liked].map(String));
-  const yesterday = new Set(current.flatMap((p) => p.songs.map(String)));
+  const yesterday = new Set(current.flatMap((p) => trackSongIds(p).map(String)));
   const songs = new Map(
     (
       await Song.find({ _id: { $in: planned.flatMap((m) => m.songs) } })

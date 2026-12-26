@@ -56,6 +56,17 @@ export async function deleteUserAccount(userId) {
     await Playlist.deleteMany({ _id: { $in: playlistIds } });
   }
 
+  await Playlist.updateMany(
+    { collaborators: userId },
+    { $pull: { collaborators: userId } },
+  );
+  // Their songs stay in other people's playlists, unsigned.
+  await Playlist.updateMany(
+    { "tracks.addedBy": userId },
+    { $set: { "tracks.$[mine].addedBy": null } },
+    { arrayFilters: [{ "mine.addedBy": user._id }] },
+  );
+
   await Promise.all([
     SavedAlbum.deleteMany({ user: userId }),
     AlbumRequest.deleteMany({ user: userId }),

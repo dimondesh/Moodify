@@ -40,8 +40,8 @@ async function detachSongRefs(db, songId) {
     db.collection("likedsongs").deleteMany({ song: songId }),
     db.collection("listenhistories").deleteMany({ song: songId }),
     db.collection("playlists").updateMany(
-      { songs: songId },
-      { $pull: { songs: songId } },
+      { "tracks.song": songId },
+      { $pull: { tracks: { song: songId } } },
     ),
     db.collection("recentactivities").updateMany(
       { songIds: songId },

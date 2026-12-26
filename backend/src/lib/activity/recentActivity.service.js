@@ -4,6 +4,7 @@ import { Album } from "../../models/album.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { Song } from "../../models/song.model.js";
+import { trackSongIds } from "../playlists/playlistTracks.js";
 
 const SONG_MINIMAL_SELECT =
   "_id title artist albumId images coverAccentHex duration playCount explicit";
@@ -61,7 +62,7 @@ const buildAlbumSnapshot = async (entityId) => {
 
 const buildPlaylistSnapshot = async (entityId) => {
   const playlist = await Playlist.findById(entityId)
-    .select("title images owner type localizedNames songs")
+    .select("title images owner type localizedNames tracks")
     .populate("owner", "fullName")
     .lean();
   if (!playlist) return null;
@@ -71,7 +72,7 @@ const buildPlaylistSnapshot = async (entityId) => {
     images: playlist.images,
     playlistType: playlist.type,
     localizedNames: playlist.localizedNames,
-    songIds: playlist.songs || [],
+    songIds: trackSongIds(playlist),
   };
 
   if (playlist.owner) {

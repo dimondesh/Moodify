@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { unlockAudioElement } from "@/lib/audioBridge";
 import { getUserAvatarUrl } from "@/lib/cdn";
-import { PENDING_JAM_KEY } from "@/lib/pendingJam";
+import { forgetInvite, pendingInvite } from "@/lib/pendingInvite";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { jam } from "@/stores/useConnectStore";
 import { useJamStore } from "@/stores/useJamStore";
@@ -16,15 +16,16 @@ export function JamInvites() {
   const navigate = useNavigate();
   const invite = useJamStore((s) => s.invites.at(-1));
   const signedIn = useAuthStore((s) =>
-    Boolean(s.user && !s.user.isAnonymous && !s.user.requiresOnboarding),
+    Boolean(s.user && !s.user.requiresOnboarding),
   );
 
   useEffect(() => {
     if (!signedIn) return;
-    const code = sessionStorage.getItem(PENDING_JAM_KEY);
-    if (!code) return;
-    sessionStorage.removeItem(PENDING_JAM_KEY);
-    navigate(`/jam/${code}`, { replace: true });
+    const path = pendingInvite();
+    if (!path) return;
+    navigate(path, { replace: true });
+    // Not at once: the sign-in page may still navigate, and must find the same path.
+    setTimeout(forgetInvite, 1000);
   }, [signedIn, navigate]);
 
   if (!invite) return null;

@@ -50,14 +50,13 @@ const refreshArtistEmbedding = (artistId) => {
   );
 };
 
-const updateTouchesSongs = (update) => {
+const updateTouchesTracks = (update) => {
   if (!update || typeof update !== "object") return false;
   return (
-    update.songs !== undefined ||
-    update.$set?.songs !== undefined ||
-    update.$push?.songs !== undefined ||
-    update.$pull?.songs !== undefined ||
-    update.$addToSet?.songs !== undefined
+    update.tracks !== undefined ||
+    update.$set?.tracks !== undefined ||
+    update.$push?.tracks !== undefined ||
+    update.$pull?.tracks !== undefined
   );
 };
 
@@ -80,7 +79,7 @@ const refreshSongRelatedEmbeddings = async (songDoc, previousArtistIds = []) => 
     tasks.push(updateArtistEmbedding(artistId));
   }
 
-  const playlists = await Playlist.find({ songs: songDoc._id })
+  const playlists = await Playlist.find({ "tracks.song": songDoc._id })
     .select("_id")
     .lean();
   for (const playlist of playlists) {
@@ -98,7 +97,7 @@ const refreshDeletedSongs = async (songs) => {
 
   const unique = (ids) => [...new Set(ids.filter(Boolean).map(String))];
   const playlists = await Playlist.find({
-    songs: { $in: songs.map((s) => s._id) },
+    "tracks.song": { $in: songs.map((s) => s._id) },
   })
     .select("_id")
     .lean();
@@ -177,7 +176,7 @@ export function registerSongHooks(songSchema) {
 /** Must run before `mongoose.model()`, like `registerSongHooks`. */
 export function registerPlaylistHooks(playlistSchema) {
   playlistSchema.pre("save", function () {
-    this._songsChanged = this.isModified("songs");
+    this._songsChanged = this.isModified("tracks");
   });
 
   playlistSchema.post("save", function () {
@@ -188,7 +187,7 @@ export function registerPlaylistHooks(playlistSchema) {
 
   playlistSchema.post("findOneAndUpdate", function (doc) {
     if (!doc) return;
-    if (updateTouchesSongs(this.getUpdate())) {
+    if (updateTouchesTracks(this.getUpdate())) {
       refreshPlaylistEmbedding(doc._id);
     }
   });

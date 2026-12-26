@@ -3,7 +3,7 @@ import { Album } from "../../models/album.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { HomeFeed } from "../../models/homeFeed.model.js";
-import { populatePlaylistEmbeddedSongs } from "../../controller/playlist.controller.js";
+import { populateTracks, withFlatSongs } from "../playlists/playlistTracks.js";
 import { USER_CREATED_PLAYLIST_TYPE } from "../../constants/playlistTypes.js";
 import { applySystemPlaylistCoverAccent } from "../../constants/cdn.js";
 import { getRecentEntities } from "../activity/recentActivity.service.js";
@@ -80,7 +80,7 @@ const batchHydrateHomeEntities = async ({
       : [],
     uniquePlaylistIds.length
       ? Playlist.find({ _id: { $in: uniquePlaylistIds } })
-          .populate(populatePlaylistEmbeddedSongs)
+          .populate(populateTracks())
           .lean()
       : [],
     uniqueAlbumIds.length
@@ -102,7 +102,7 @@ const batchHydrateHomeEntities = async ({
     playlistById: new Map(
       playlists.map((playlist) => [
         playlist._id.toString(),
-        applySystemPlaylistCoverAccent(playlist),
+        applySystemPlaylistCoverAccent(withFlatSongs(playlist)),
       ]),
     ),
     albumById: new Map(
@@ -159,15 +159,16 @@ export const getUserPlaylists = async (userId) => {
     return [];
   }
 
-  return Playlist.find({
+  const playlists = await Playlist.find({
     owner: userId,
     type: USER_CREATED_PLAYLIST_TYPE,
   })
     .sort({ updatedAt: -1 })
     .limit(HOME_SECTION_LIMIT)
     .populate("owner", "fullName images")
-    .populate(populatePlaylistEmbeddedSongs)
+    .populate(populateTracks())
     .lean();
+  return playlists.map(withFlatSongs);
 };
 
 const settledValue = (result, fallback) =>

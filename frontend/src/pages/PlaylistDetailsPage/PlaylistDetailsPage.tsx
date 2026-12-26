@@ -7,7 +7,7 @@ import PlaylistDetailsSkeleton from "@/components/ui/skeletons/PlaylistDetailsSk
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { CollectionSongList } from "@/components/CollectionSongList/CollectionSongList";
-import { formatPlaylistTotalDuration } from "@/lib/utils";
+import { formatPlaylistTotalDuration, getArtistNames } from "@/lib/utils";
 import {
   getPlaylistDisplayDescription,
   getPlaylistDisplayTitle,
@@ -21,13 +21,16 @@ import {
   SITE_NAME,
 } from "@/lib/site-meta";
 import {
+  canEditPlaylistTracks,
   canShowPlaylistLibraryToggle,
   isGeneratedPlaylistType,
   isPlaylistMadeForUser,
+  playlistCollaborators,
 } from "@moodify/shared/lib/playlistKinds";
 import { EntityShuffleButton } from "@/components/EntityShuffleButton";
 import { CollectionGradientLayout } from "@/components/CollectionGradientLayout";
 import { useDominantCoverGradient } from "@/hooks/useDominantCoverGradient";
+import { CollaboratorsDialog } from "./CollaboratorsDialog";
 import { DeletePlaylistDialog } from "./DeletePlaylistDialog";
 import { PlaylistDiscoverSection } from "./PlaylistDiscoverSection";
 import { RemoveSongFromPlaylistDialog } from "./RemoveSongFromPlaylistDialog";
@@ -41,6 +44,8 @@ import {
   Lock,
   Unlock,
   Share,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { usePlayerStore } from "@/stores/usePlayerStore";
@@ -148,9 +153,12 @@ const PlaylistDetailsPage = () => {
   const isUserEditable = Boolean(
     isOwner && currentPlaylist && !currentPlaylist.isSystem,
   );
-  const showAddToPlaylistButton = Boolean(
-    isUserEditable && currentPlaylist?.type !== "LIKED_SONGS",
+  // Collaborators change the songs, only the owner changes the playlist itself.
+  const canEditTracks = Boolean(
+    currentPlaylist && canEditPlaylistTracks(currentPlaylist, authUser?.id),
   );
+  const canInvite = isUserEditable && currentPlaylist?.type === "USER_CREATED";
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const isMadeForViewer = Boolean(
     currentPlaylist &&
       isPlaylistMadeForUser(currentPlaylist, authUser?.id),
@@ -310,20 +318,23 @@ const PlaylistDetailsPage = () => {
     );
   }
 
-  if (error) {
+  // Deleted, private, or no longer a collaborator: the "not found" page below.
+  const errorStatus = (
+    playlistQueryError as { response?: { status?: number } } | null
+  )?.response?.status;
+  const isDenied = errorStatus === 403 || errorStatus === 404;
+
+  if (error && !isDenied) {
     return (
       <div className="p-4 sm:p-6 bg-[#0f0f0f] min-h-screen text-white text-center">
         <h1 className="text-2xl sm:text-3xl mb-6 font-bold">
-          {t("pages.playlist.errorTitle")}
-        </h1>
-        <p className="text-red-500">
           {t("errors.somethingWentWrong")}
-        </p>
+        </h1>
       </div>
     );
   }
 
-  if (!currentPlaylist) {
+  if (isDenied || !currentPlaylist) {
     return (
       <>
         <Helmet>
@@ -369,7 +380,7 @@ const PlaylistDetailsPage = () => {
     currentPlaylist.songs?.length || 0
   } songs.${playlistDescriptionText ? ` ${playlistDescriptionText}` : ""}`;
   const showPlaylistHeaderMenu = Boolean(
-    user && (currentPlaylist.isPublic || isUserEditable),
+    user && (currentPlaylist.isPublic || canEditTracks),
   );
   const playlistDateHeaderKey = isLikedSongsPlaylist
     ? "pages.likedSongs.headers.dateAdded"
@@ -380,10 +391,27 @@ const PlaylistDetailsPage = () => {
         ? format(new Date(song.likedAt), "MMM dd, yyyy")
         : "N/A";
     }
+    if (currentPlaylist.type === "USER_CREATED") {
+      return song.addedAt
+        ? format(new Date(song.addedAt), "MMM dd, yyyy")
+        : "\u2014";
+    }
     return song.createdAt
       ? format(new Date(song.createdAt), "MMM dd, yyyy")
       : "N/A";
   };
+  const collaborators = playlistCollaborators(currentPlaylist);
+  const people = currentPlaylist.owner
+    ? [currentPlaylist.owner, ...collaborators]
+    : collaborators;
+  const getMobileSubtitle = (song: Song) =>
+    collaborators.length > 0 && song.addedBy
+      ? `${getArtistNames(song.artist)} \u2022 ${song.addedBy.fullName}`
+      : getArtistNames(song.artist);
+  const peopleLabel = t(
+    canInvite ? "pages.playlist.collab.invite" : "pages.playlist.collab.title",
+  );
+  const PeopleIcon = canInvite ? UserPlus : Users;
   const handlePlaylistSongPlay = (index: number) => {
     const song = currentPlaylist.songs[index];
     if (song) handlePlaySong(song, index);
@@ -475,6 +503,29 @@ const PlaylistDetailsPage = () => {
                       t("common.unknownArtist")}
                   </button>
                 ) : null}
+                {collaborators.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPeopleOpen(true)}
+                    aria-label={t("pages.playlist.collab.title")}
+                    title={people.map((person) => person.fullName).join(", ")}
+                    className="flex items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8b5cf6]"
+                  >
+                    {collaborators.slice(0, 4).map((person) => (
+                      <img
+                        key={person._id}
+                        src={getUserAvatarUrl(person)}
+                        alt=""
+                        className="-ml-1.5 size-5 rounded-full border border-[#0f0f0f] object-cover first:ml-0"
+                      />
+                    ))}
+                    {collaborators.length > 4 && (
+                      <span className="ml-1 font-semibold">
+                        +{collaborators.length - 4}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <span className="hidden lg:inline">
                   • {(currentPlaylist.songs || []).length}{" "}
                   {(currentPlaylist.songs || []).length !== 1
@@ -595,6 +646,16 @@ const PlaylistDetailsPage = () => {
                           {t("admin.albums.share")}
                         </Button>
                       )}
+                      {canEditTracks && (canInvite || collaborators.length > 0) && (
+                        <Button
+                          variant="ghost"
+                          className="justify-start p-3 h-auto text-base"
+                          onClick={() => setPeopleOpen(true)}
+                        >
+                          <PeopleIcon className="mr-4 h-5 w-5" />
+                          {peopleLabel}
+                        </Button>
+                      )}
                       {isUserEditable && (
                         <>
                           <Button
@@ -626,7 +687,9 @@ const PlaylistDetailsPage = () => {
                   </DrawerContent>
                 </Drawer>
               ) : (
-                <DropdownMenu>
+                // Not modal: its items open dialogs, and Radix's menu and dialog keep separate
+                // layer stacks, so the closed dialog would leave the page unclickable.
+                <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost2"
@@ -640,7 +703,7 @@ const PlaylistDetailsPage = () => {
                       <MoreHorizontal className="size-8 text-white/80 group-hover:text-white transition-colors" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-48">
+                  <DropdownMenuContent className="w-56">
                     {currentPlaylist.isPublic && (
                       <DropdownMenuItem
                         className={`cursor-pointer hover:bg-zinc-800/50 `}
@@ -654,6 +717,15 @@ const PlaylistDetailsPage = () => {
                       >
                         <Share className="mr-2 h-4 w-4" />
                         {t("admin.albums.share")}
+                      </DropdownMenuItem>
+                    )}
+                    {canEditTracks && (canInvite || collaborators.length > 0) && (
+                      <DropdownMenuItem
+                        className="cursor-pointer hover:bg-zinc-800/50"
+                        onSelect={() => setPeopleOpen(true)}
+                      >
+                        <PeopleIcon className="mr-2 h-4 w-4" />
+                        {peopleLabel}
                       </DropdownMenuItem>
                     )}
                     {isUserEditable && (
@@ -700,7 +772,9 @@ const PlaylistDetailsPage = () => {
             dateHeaderKey={playlistDateHeaderKey}
             getDateLabel={getPlaylistSongDateLabel}
             playlistId={currentPlaylist._id}
-            isOwner={isUserEditable}
+            isOwner={canEditTracks}
+            showAddedBy={collaborators.length > 0}
+            getMobileSubtitle={getMobileSubtitle}
             mixId={
               isGeneratedPlaylistType(currentPlaylist.type)
                 ? currentPlaylist._id
@@ -709,7 +783,7 @@ const PlaylistDetailsPage = () => {
             mobileVariant="playlist"
             isLoggedIn={Boolean(user)}
           />
-          {showAddToPlaylistButton && playlistId && (
+          {canEditTracks && playlistId && (
             <PlaylistDiscoverSection
               playlistId={playlistId}
               playlistSongCount={currentPlaylist.songs?.length ?? 0}
@@ -719,6 +793,11 @@ const PlaylistDetailsPage = () => {
           )}
         </div>
       </CollectionGradientLayout>
+      <CollaboratorsDialog
+        playlist={currentPlaylist}
+        open={peopleOpen}
+        onOpenChange={setPeopleOpen}
+      />
       <DeletePlaylistDialog
         open={!!playlistToDelete}
         onOpenChange={(isOpen) => !isOpen && closeAllDialogs()}

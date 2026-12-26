@@ -26,6 +26,8 @@ export interface CollectionSongListProps {
   isOwner?: boolean;
   /** A system playlist: its rows offer track feedback. */
   mixId?: string;
+  /** A shared playlist: its rows say who added the song. */
+  showAddedBy?: boolean;
   mobileVariant: MobileSongListVariant;
   mobileArtistNames?: string;
   isLoggedIn?: boolean;
@@ -52,6 +54,7 @@ export function CollectionSongList({
   playlistId,
   isOwner,
   mixId,
+  showAddedBy,
   mobileVariant,
   mobileArtistNames,
   isLoggedIn,
@@ -151,6 +154,7 @@ export function CollectionSongList({
                   playlistId={playlistId}
                   isOwner={isOwner}
                   mixId={mixId}
+                  showAddedBy={showAddedBy}
                   mobileVariant={mobileVariant}
                   mobileArtistNames={mobileArtistNames}
                   isLoggedIn={isLoggedIn}

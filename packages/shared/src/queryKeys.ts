@@ -10,6 +10,7 @@ export const queryKeys = {
     public: ["playlists", "public"] as const,
     recommended: ["playlists", "recommended"] as const,
     detail: (id: string) => ["playlists", id] as const,
+    invite: (code: string) => ["playlists", "invite", code] as const,
     recommendations: (id: string) => ["playlists", id, "recommendations"] as const,
   },
   home: {

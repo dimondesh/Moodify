@@ -17,6 +17,7 @@ import { ListenHistory } from "../../models/listenHistory.model.js";
 import { User } from "../../models/user.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { Song } from "../../models/song.model.js";
+import { trackSongIds } from "../../lib/playlists/playlistTracks.js";
 import "../../models/artist.model.js";
 import {
   generateGlobalGenreAndMoodMixes,
@@ -73,7 +74,7 @@ async function runDryRun() {
     ...(runPersonal ? ["PERSONAL_MIX"] : []),
   ];
   const current = await Playlist.find({ type: { $in: types } })
-    .select("type madeFor sourceId sourceName songs")
+    .select("type madeFor sourceId sourceName tracks")
     .lean();
   const currentByKey = new Map(current.map((m) => [keyOf(m), m]));
   const plannedKeys = new Set(planned.map(keyOf));
@@ -101,7 +102,7 @@ async function runDryRun() {
     const report = planned.map((m) => ({
       ...m,
       sourceName: currentByKey.get(keyOf(m))?.sourceName,
-      songsBefore: currentByKey.get(keyOf(m))?.songs ?? [],
+      songsBefore: trackSongIds(currentByKey.get(keyOf(m))),
       tracks: m.songs.map((id) => label.get(String(id))),
     }));
     fs.writeFileSync(outFile, JSON.stringify(report, null, 1));

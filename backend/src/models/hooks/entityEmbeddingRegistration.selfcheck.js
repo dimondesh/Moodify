@@ -15,7 +15,7 @@ const id = new mongoose.Types.ObjectId();
 let refreshed = false;
 
 Playlist.collection.findOneAndUpdate = async () => ({ _id: id });
-Playlist.collection.findOne = async () => ({ _id: id, songs: [] });
+Playlist.collection.findOne = async () => ({ _id: id, tracks: [] });
 Playlist.collection.updateOne = async (_filter, update) => {
   if (update.$set && "embedding" in update.$set) refreshed = true;
   return { matchedCount: 1 };
@@ -35,12 +35,12 @@ const expectRefresh = async (label, write) => {
 };
 
 await expectRefresh("findOneAndUpdate", () =>
-  Playlist.findOneAndUpdate({ _id: id }, { $set: { songs: [] } }),
+  Playlist.findOneAndUpdate({ _id: id }, { $set: { tracks: [] } }),
 );
 
 await expectRefresh("save", () => {
-  const playlist = Playlist.hydrate({ _id: id, title: "t", songs: [] });
-  playlist.songs.push(new mongoose.Types.ObjectId());
+  const playlist = Playlist.hydrate({ _id: id, title: "t", tracks: [] });
+  playlist.tracks.push({ song: new mongoose.Types.ObjectId() });
   return playlist.save();
 });
 

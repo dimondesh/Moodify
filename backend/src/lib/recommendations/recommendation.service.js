@@ -10,6 +10,7 @@ import { LIKED_PLAYLIST_ID } from "../../constants/playlistTypes.js";
 import { orderForMix } from "./mixOrder.js";
 import { cosineSimilarity } from "./cosineSimilarity.js";
 import { loadMixCatalog, loadTasteSignals, toSeeds } from "./mixBuilder.service.js";
+import { trackSongIds } from "../playlists/playlistTracks.js";
 import { rankByVibe } from "./recommendV2.js";
 import {
   EMBEDDING_DIM,
@@ -61,10 +62,11 @@ export const computeAlbumEmbedding = async (albumId) => {
 
 export const computePlaylistEmbedding = async (playlistId) => {
   if (!playlistId) return null;
-  const playlist = await Playlist.findById(playlistId).select("songs").lean();
-  if (!playlist?.songs?.length) return null;
+  const playlist = await Playlist.findById(playlistId).select("tracks").lean();
+  const songIds = trackSongIds(playlist);
+  if (!songIds.length) return null;
 
-  const songs = await Song.find({ _id: { $in: playlist.songs } })
+  const songs = await Song.find({ _id: { $in: songIds } })
     .select("audioFeatures.embedding")
     .lean();
   return meanPoolEmbeddings(extractValidEmbeddings(songs));
@@ -380,16 +382,17 @@ export const getPlaylistEmbeddingRecommendations = async (
   limit = 10,
 ) => {
   try {
-    const playlist = await Playlist.findById(playlistId).select("songs").lean();
-    if (!playlist?.songs?.length || playlist.songs.length <= 3) {
+    const playlist = await Playlist.findById(playlistId).select("tracks").lean();
+    const songIds = trackSongIds(playlist);
+    if (songIds.length <= 3) {
       return null;
     }
 
     const repeatContext = await buildRepeatContext({
-      excludeIds: playlist.songs.map(String),
+      excludeIds: songIds.map(String),
       currentSong: {},
     });
-    const scored = await scoreByVibe(playlist.songs, repeatContext);
+    const scored = await scoreByVibe(songIds, repeatContext);
     if (!scored.length) return null;
 
     // A different draw every time out of the closest twice as many.
@@ -453,8 +456,8 @@ async function resolveSmartShuffleSource(playlistId, userId) {
     const songIds = await LikedSong.find({ user: userId }).distinct("song");
     return songIds.map(String);
   }
-  const playlist = await Playlist.findById(playlistId).select("songs").lean();
-  return playlist?.songs?.map(String) ?? null;
+  const playlist = await Playlist.findById(playlistId).select("tracks").lean();
+  return trackSongIds(playlist).map(String);
 }
 
 /** One-shot smart shuffle mix for a playlist (not infinite radio). */

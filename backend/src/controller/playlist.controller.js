@@ -14,8 +14,10 @@ import {
   buildStaticCdnImages,
   toImageFields,
   replaceEntityImageVariants,
+  uploadImageVariantsFromSource,
 } from "../lib/media/imageVariants.service.js";
 import fs from "fs/promises";
+import mongoose from "mongoose";
 import {
   extractCoverAccentHexFromBuffer,
 } from "../lib/media/coverAccent.service.js";
@@ -26,23 +28,43 @@ import {
   applySystemPlaylistCoverAccent,
 } from "../constants/cdn.js";
 import { USER_CREATED_PLAYLIST_TYPE, LIKED_PLAYLIST_ID } from "../constants/playlistTypes.js";
-import { canUserViewPlaylist } from "../lib/playlists/playlistAccess.js";
+import {
+  canEditPlaylistTracks,
+  canUserViewPlaylist,
+  isPlaylistOwner,
+} from "../lib/playlists/playlistAccess.js";
+import {
+  SONG_MINIMAL_SELECT,
+  populateTrackAuthors,
+  populateTracks,
+  toTracks,
+  withFlatSongs,
+} from "../lib/playlists/playlistTracks.js";
+import {
+  findPlaylistByInvite,
+  getOrCreateInvite,
+  joinByInvite,
+  notifyPlaylistUpdated,
+  removeCollaborator,
+} from "../lib/playlists/playlistCollab.service.js";
 import { invalidatePersonalizedHomeCache } from "../lib/home/homeFeedQueue.service.js";
 
 export { LIKED_PLAYLIST_ID };
 
-const SONG_MINIMAL_SELECT =
-  "_id title images coverAccentHex duration playCount albumId createdAt explicit";
+/** A playlist with its people and songs, ready for the client. */
+const loadPlaylist = async (playlistId) =>
+  withFlatSongs(
+    await Playlist.findById(playlistId)
+      .populate("owner", "fullName images")
+      .populate("madeFor", "fullName images")
+      .populate("collaborators", "fullName images")
+      .populate(populateTracks())
+      .populate(populateTrackAuthors)
+      .lean(),
+  );
 
-export const populatePlaylistEmbeddedSongs = {
-  path: "songs",
-  select: SONG_MINIMAL_SELECT,
-  populate: {
-    path: "artist",
-    model: "Artist",
-    select: "name images",
-  },
-};
+const PRIVATE_PLAYLIST = "Access denied. This is a private playlist.";
+const NOT_OWNER = "Access denied. You are not the owner of this playlist.";
 
 const likedSongPopulate = {
   path: "song",
@@ -137,12 +159,11 @@ export const createPlaylist = async (req, res, next) => {
       coverAccentHex,
       owner: ownerId,
       isPublic: isPublic === "true",
-      songs: [],
     });
 
     await playlist.save();
 
-    res.status(201).json(playlist);
+    res.status(201).json(withFlatSongs(playlist.toObject()));
   } catch (error) {
     console.error("Error in createPlaylist:", error);
     next(error);
@@ -159,7 +180,7 @@ export const getMyPlaylists = async (req, res, next) => {
       type: USER_CREATED_PLAYLIST_TYPE,
     })
       .populate("owner", "fullName images")
-      .populate(populatePlaylistEmbeddedSongs)
+      .populate(populateTracks())
       .lean();
 
     const savedRows = await SavedPlaylist.find({ user: userId })
@@ -168,7 +189,7 @@ export const getMyPlaylists = async (req, res, next) => {
         path: "playlist",
         populate: [
           { path: "owner", select: "fullName images" },
-          populatePlaylistEmbeddedSongs,
+          populateTracks(),
         ],
       })
       .lean();
@@ -191,7 +212,7 @@ export const getMyPlaylists = async (req, res, next) => {
     });
 
     const allMyPlaylists = Array.from(combinedPlaylistsMap.values()).map(
-      applySystemPlaylistCoverAccent,
+      (playlist) => applySystemPlaylistCoverAccent(withFlatSongs(playlist)),
     );
     const likedVirtual = await buildVirtualLikedPlaylist(userId, {
       populateSongs: false,
@@ -224,11 +245,7 @@ export const getPlaylistById = async (req, res, next) => {
       return res.status(200).json(payload);
     }
 
-    const playlist = await Playlist.findById(playlistId)
-      .populate("owner", "fullName images")
-      .populate("madeFor", "fullName images")
-      .populate(populatePlaylistEmbeddedSongs)
-      .lean();
+    const playlist = await loadPlaylist(playlistId);
 
     if (!playlist) {
       return res.status(404).json({ message: "Playlist not found" });
@@ -237,7 +254,7 @@ export const getPlaylistById = async (req, res, next) => {
     if (!canUserViewPlaylist(playlist, req.user?.id)) {
       return res
         .status(403)
-        .json({ message: "Access denied. This is a private playlist." });
+        .json({ message: PRIVATE_PLAYLIST });
     }
 
     applySystemPlaylistCoverAccent(playlist);
@@ -274,10 +291,8 @@ export const updatePlaylist = async (req, res, next) => {
       return res.status(404).json({ message: "Playlist not found" });
     }
 
-    if (playlist.owner.toString() !== req.user.id.toString()) {
-      return res.status(403).json({
-        message: "Access denied. You are not the owner of this playlist.",
-      });
+    if (!isPlaylistOwner(playlist, req.user.id)) {
+      return res.status(403).json({ message: NOT_OWNER });
     }
 
     if (title) playlist.title = title;
@@ -309,11 +324,9 @@ export const updatePlaylist = async (req, res, next) => {
     }
 
     await playlist.save();
+    notifyPlaylistUpdated(playlist);
 
-    const updatedPlaylist = await Playlist.findById(playlistId)
-      .populate("owner", "fullName images")
-      .populate(populatePlaylistEmbeddedSongs)
-      .lean();
+    const updatedPlaylist = await loadPlaylist(playlistId);
 
     res.status(200).json(updatedPlaylist);
   } catch (error) {
@@ -334,15 +347,14 @@ export const deletePlaylist = async (req, res, next) => {
       return res.status(404).json({ message: "Playlist not found" });
     }
 
-    if (playlist.owner.toString() !== req.user.id.toString()) {
-      return res.status(403).json({
-        message: "Access denied. You are not the owner of this playlist.",
-      });
+    if (!isPlaylistOwner(playlist, req.user.id)) {
+      return res.status(403).json({ message: NOT_OWNER });
     }
 
     await deletePlaylistCoverFromCdn(playlist);
 
     await Playlist.findByIdAndDelete(playlistId);
+    notifyPlaylistUpdated(playlist);
     // The cached home still lists it under "recently listened".
     await invalidatePersonalizedHomeCache(req.user.id);
 
@@ -361,8 +373,10 @@ export const addSongToPlaylist = async (req, res, next) => {
 
     const { songId, allowDuplicate } = req.body;
 
-    const playlist = await Playlist.findById(playlistId);
-    const song = await Song.findById(songId);
+    const [playlist, song] = await Promise.all([
+      Playlist.findById(playlistId).select("owner collaborators").lean(),
+      Song.exists({ _id: songId }),
+    ]);
 
     if (!playlist) {
       return res.status(404).json({ message: "Playlist not found" });
@@ -370,30 +384,29 @@ export const addSongToPlaylist = async (req, res, next) => {
     if (!song) {
       return res.status(404).json({ message: "Song not found" });
     }
-
-    if (playlist.owner.toString() !== req.user.id.toString()) {
+    if (!canEditPlaylistTracks(playlist, req.user.id)) {
       return res.status(403).json({
-        message: "Access denied. You are not the owner of this playlist.",
+        message: "Access denied. You cannot add songs to this playlist.",
       });
     }
 
-    if (playlist.songs.includes(songId) && !allowDuplicate) {
+    // $push, not save(): two people may be adding at the same moment.
+    const changed = await Playlist.findOneAndUpdate(
+      {
+        _id: playlistId,
+        ...(allowDuplicate ? {} : { "tracks.song": { $ne: songId } }),
+      },
+      { $push: { tracks: toTracks([songId], req.user.id, new Date())[0] } },
+      { returnDocument: "after" },
+    ).lean();
+    if (!changed) {
       return res.status(409).json({ message: "Song already in playlist" });
     }
-
-    if (!playlist.songs.includes(songId) || allowDuplicate) {
-      playlist.songs.push(songId);
-    }
-    await playlist.save();
-
-    const updatedPlaylist = await Playlist.findById(playlistId)
-      .populate("owner", "fullName images")
-      .populate(populatePlaylistEmbeddedSongs)
-      .lean();
+    notifyPlaylistUpdated(changed);
 
     res.status(200).json({
       message: "Song added to playlist",
-      playlist: updatedPlaylist,
+      playlist: await loadPlaylist(playlistId),
     });
   } catch (error) {
     console.error("Error in addSongToPlaylist:", error);
@@ -407,35 +420,137 @@ export const removeSongFromPlaylist = async (req, res, next) => {
     const rejected = rejectVirtualLikedPlaylistMutation(playlistId, res);
     if (rejected) return rejected;
 
-    const playlist = await Playlist.findById(playlistId);
+    const playlist = await Playlist.findById(playlistId)
+      .select("owner collaborators")
+      .lean();
 
     if (!playlist) {
       return res.status(404).json({ message: "Playlist not found" });
     }
-
-    if (playlist.owner.toString() !== req.user.id.toString()) {
+    if (!canEditPlaylistTracks(playlist, req.user.id)) {
       return res.status(403).json({
-        message: "Access denied. You are not the owner of this playlist.",
+        message: "Access denied. You cannot remove songs from this playlist.",
       });
     }
 
-    const initialSongCount = playlist.songs.length;
-    playlist.songs = playlist.songs.filter(
-      (song) => song.toString() !== songId,
-    );
-
-    if (playlist.songs.length === initialSongCount) {
+    const changed = await Playlist.findOneAndUpdate(
+      { _id: playlistId, "tracks.song": songId },
+      { $pull: { tracks: { song: songId } } },
+      { returnDocument: "after" },
+    ).lean();
+    if (!changed) {
       return res.status(404).json({ message: "Song not found in playlist" });
     }
+    notifyPlaylistUpdated(changed);
 
-    await playlist.save();
-    const updatedPlaylist = await Playlist.findById(playlistId)
-      .populate("owner", "fullName images")
-      .populate(populatePlaylistEmbeddedSongs)
-      .lean();
-    res.status(200).json({ message: "Song removed from playlist", playlist });
+    res.status(200).json({
+      message: "Song removed from playlist",
+      playlist: await loadPlaylist(playlistId),
+    });
   } catch (error) {
     console.error("Error in removeSongFromPlaylist:", error);
+    next(error);
+  }
+};
+
+export const createPlaylistInvite = async (req, res, next) => {
+  try {
+    const playlistId = req.params.id;
+    const rejected = rejectVirtualLikedPlaylistMutation(playlistId, res);
+    if (rejected) return rejected;
+
+    const playlist = await Playlist.findById(playlistId)
+      .select("owner type")
+      .lean();
+    if (!playlist) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+    if (
+      !isPlaylistOwner(playlist, req.user.id) ||
+      playlist.type !== USER_CREATED_PLAYLIST_TYPE
+    ) {
+      return res.status(403).json({ message: NOT_OWNER });
+    }
+
+    res.status(200).json(
+      await getOrCreateInvite(playlistId, { reset: req.body?.reset === true }),
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getPlaylistInvite = async (req, res, next) => {
+  try {
+    const playlist = await findPlaylistByInvite(req.params.code)
+      .select("title images coverAccentHex owner collaborators tracks.song")
+      .populate("owner", "fullName images")
+      .lean();
+    if (!playlist) {
+      return res.status(404).json({ message: "This invite no longer works." });
+    }
+
+    res.status(200).json({
+      _id: playlist._id,
+      title: playlist.title,
+      images: playlist.images,
+      coverAccentHex: playlist.coverAccentHex,
+      owner: playlist.owner,
+      songCount: playlist.tracks?.length ?? 0,
+      collaboratorCount: playlist.collaborators?.length ?? 0,
+      isMember: canEditPlaylistTracks(playlist, req.user.id),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const joinPlaylist = async (req, res, next) => {
+  try {
+    const { playlistId, error } = await joinByInvite(
+      req.params.code,
+      req.user.id,
+    );
+    if (error === "full") {
+      return res
+        .status(409)
+        .json({ message: "This playlist has no room for more people." });
+    }
+    if (error) {
+      return res.status(404).json({ message: "This invite no longer works." });
+    }
+    res.status(200).json({ playlistId });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** The owner removes someone, or a collaborator leaves. */
+export const deleteCollaborator = async (req, res, next) => {
+  try {
+    const { id: playlistId, userId } = req.params;
+    const rejected = rejectVirtualLikedPlaylistMutation(playlistId, res);
+    if (rejected) return rejected;
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({ message: "Invalid user" });
+    }
+
+    const playlist = await Playlist.findById(playlistId).select("owner").lean();
+    if (!playlist) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+    if (
+      userId !== String(req.user.id) &&
+      !isPlaylistOwner(playlist, req.user.id)
+    ) {
+      return res.status(403).json({ message: NOT_OWNER });
+    }
+    const closeInvite = userId !== String(req.user.id);
+    if (!(await removeCollaborator(playlistId, userId, { closeInvite }))) {
+      return res.status(404).json({ message: "Not a collaborator" });
+    }
+    res.status(200).json({ success: true });
+  } catch (error) {
     next(error);
   }
 };
@@ -505,11 +620,12 @@ export const getPublicPlaylists = async (
   returnInternal = false,
 ) => {
   try {
-    const publicPlaylists = await Playlist.find({ isPublic: true })
+    const found = await Playlist.find({ isPublic: true })
       .populate("owner", "fullName images")
-      .populate(populatePlaylistEmbeddedSongs)
+      .populate(populateTracks())
       .limit(18)
       .lean();
+    const publicPlaylists = found.map(withFlatSongs);
 
     if (returnInternal) {
       return publicPlaylists;
@@ -558,12 +674,12 @@ export const createPlaylistFromSong = async (req, res, next) => {
       imagePublicId: null,
       images: sourceImages,
       coverAccentHex,
-      songs: [initialSongId],
+      tracks: toTracks([initialSongId], ownerId, new Date()),
     });
 
     await newPlaylist.save();
 
-    res.status(201).json(newPlaylist);
+    res.status(201).json(withFlatSongs(newPlaylist.toObject()));
   } catch (error) {
     console.error("Error creating playlist from song:", error);
     next(error);
@@ -578,9 +694,14 @@ export const getPlaylistRecommendations = async (req, res) => {
       return res.status(404).json({ message: "Playlist not found" });
     }
 
-    const playlist = await Playlist.findById(playlistId).select("_id").lean();
+    const playlist = await Playlist.findById(playlistId)
+        .select("owner madeFor collaborators isPublic")
+        .lean();
     if (!playlist) {
       return res.status(404).json({ message: "Playlist not found" });
+    }
+    if (!canUserViewPlaylist(playlist, req.user.id)) {
+      return res.status(403).json({ message: PRIVATE_PLAYLIST });
     }
 
     const result = await getPlaylistEmbeddingRecommendations(playlistId, 10);
@@ -602,9 +723,14 @@ export const getSmartShuffle = async (req, res) => {
     }
 
     if (playlistId !== LIKED_PLAYLIST_ID) {
-      const playlist = await Playlist.findById(playlistId).select("_id").lean();
+      const playlist = await Playlist.findById(playlistId)
+        .select("owner madeFor collaborators isPublic")
+        .lean();
       if (!playlist) {
         return res.status(404).json({ message: "Playlist not found" });
+      }
+      if (!canUserViewPlaylist(playlist, req.user?.id)) {
+        return res.status(403).json({ message: PRIVATE_PLAYLIST });
       }
     }
 

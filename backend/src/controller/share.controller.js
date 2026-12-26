@@ -1,19 +1,10 @@
 import { Song } from "../models/song.model.js";
 import { Album } from "../models/album.model.js";
 import { Playlist } from "../models/playlist.model.js";
+import { populateTracks, withFlatSongs } from "../lib/playlists/playlistTracks.js";
 
 const SHARED_SONG_SELECT =
   "title duration images artist albumId audioUrl playCount genres moods explicit";
-
-const playlistSongPopulateOptions = {
-  path: "songs",
-  select: SHARED_SONG_SELECT,
-  populate: {
-    path: "artist",
-    model: "Artist",
-    select: "name images",
-  },
-};
 
 export const getSharedEntity = async (req, res, next) => {
   try {
@@ -41,9 +32,12 @@ export const getSharedEntity = async (req, res, next) => {
         break;
       }
       case "playlist":
-        entity = await Playlist.findById(entityId)
-          .populate("owner", "fullName images")
-          .populate(playlistSongPopulateOptions);
+        entity = withFlatSongs(
+          await Playlist.findById(entityId)
+            .populate("owner", "fullName images")
+            .populate(populateTracks(SHARED_SONG_SELECT))
+            .lean(),
+        );
         if (entity && !entity.isPublic) {
           return res
             .status(403)

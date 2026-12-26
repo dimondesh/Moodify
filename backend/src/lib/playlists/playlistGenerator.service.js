@@ -27,6 +27,7 @@ import {
   buildMixPlaylistLabels,
   getSmartPlaylistLabels,
 } from "./labels.js";
+import { toTracks } from "./playlistTracks.js";
 import { updatePlaylistEmbedding } from "../recommendations/recommendation.service.js";
 import {
   loadMixCatalog,
@@ -63,12 +64,13 @@ const pickMixCover = async (song) => {
   return { images, coverAccentHex };
 };
 
-const upsertSystemPlaylist = async (filter, data) => {
+const upsertSystemPlaylist = async (filter, { songs, ...data }) => {
   const playlist = await Playlist.findOneAndUpdate(
     filter,
     {
       $set: {
         ...data,
+        tracks: toTracks(songs),
         owner: data.owner ?? null,
         madeFor: data.madeFor ?? null,
         isSystem: true,
@@ -78,7 +80,7 @@ const upsertSystemPlaylist = async (filter, data) => {
     { upsert: true, returnDocument: "after" },
   );
 
-  if (playlist && data.songs?.length) {
+  if (playlist && songs.length) {
     await updatePlaylistEmbedding(playlist._id);
   }
 

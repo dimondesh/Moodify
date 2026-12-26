@@ -16,6 +16,10 @@ import {
   createPlaylistFromSong,
   getPlaylistRecommendations,
   getSmartShuffle,
+  createPlaylistInvite,
+  getPlaylistInvite,
+  joinPlaylist,
+  deleteCollaborator,
 } from "../controller/playlist.controller.js";
 
 const router = express.Router();
@@ -28,6 +32,11 @@ router.get("/:id/smart-shuffle", attachUserIfPresent, getSmartShuffle);
 router.get("/:id", attachUserIfPresent, getPlaylistById);
 
 router.use(protectRoute);
+
+router.get("/invites/:code", getPlaylistInvite);
+router.post("/invites/:code/join", joinPlaylist);
+router.post("/:id/invite", createPlaylistInvite);
+router.delete("/:id/collaborators/:userId", deleteCollaborator);
 
 router.post("/", createPlaylist);
 router.put("/:id", updatePlaylist);
