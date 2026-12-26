@@ -1,6 +1,7 @@
 import { DualDeckEngine } from "@moodify/shared/audio/DualDeckEngine";
 import type { GraphContext } from "@moodify/shared/audio/graph";
 import { reverbIRPaths, webAudioService } from "@/lib/webAudio";
+import { startAudioOutput } from "./audioOutput";
 import workletUrl from "./deckWorklet.ts?worker&url";
 import { WebDeck } from "./WebDeck";
 
@@ -24,6 +25,7 @@ export type DesktopEngine = DualDeckEngine<
 export async function createDesktopEngine(): Promise<DesktopEngine> {
   const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: "playback" });
   await ctx.audioWorklet.addModule(workletUrl);
+  await startAudioOutput(ctx);
   return new DualDeckEngine<AudioContext & GraphContext, WebDeck, DesktopEffects>({
     ctx: ctx as unknown as AudioContext & GraphContext,
     createDeck: (name, destination, onChange, tailBus) =>

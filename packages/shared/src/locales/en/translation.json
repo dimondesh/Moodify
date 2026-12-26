@@ -8,7 +8,10 @@
     "none": "Open Moodify on another device with the same account to control it from here",
     "offline": "No connection: music plays on this device only",
     "unreachable": "The device is not responding",
-    "volume": "Volume"
+    "volume": "Volume",
+    "outputs": "Headphones and speakers",
+    "systemOutput": "System output",
+    "bluetoothAirplay": "Bluetooth & AirPlay"
   },
   "duration": {
     "hoursMinutes": "{{hours}} hr {{minutes}} min",

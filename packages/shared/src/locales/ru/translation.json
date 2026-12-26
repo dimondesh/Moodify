@@ -8,7 +8,10 @@
     "none": "Откройте Moodify на другом устройстве с этим же аккаунтом, чтобы управлять им отсюда",
     "offline": "Нет соединения: музыка играет только на этом устройстве",
     "unreachable": "Устройство не отвечает",
-    "volume": "Громкость"
+    "volume": "Громкость",
+    "outputs": "Наушники и колонки",
+    "systemOutput": "Как в системе",
+    "bluetoothAirplay": "Bluetooth и AirPlay"
   },
   "duration": {
     "hoursMinutes": "{{hours}} ч {{minutes}} мин",

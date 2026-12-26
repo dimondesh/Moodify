@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,10 +10,16 @@ import {
 import { Icon, icons } from '@/components/Icon';
 import { Sheet, SheetItem, sheetStyles } from '@/components/Sheet';
 import { Slider } from '@/components/Slider';
+import {
+  hasAudioOutput,
+  RoutePickerView,
+  showOutputPicker,
+  useAudioOutputName,
+} from '../../modules/audio-output';
 import { transferPlayback } from '@/player/connect';
 import { useConnectStore } from '@/player/useConnectStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 
 /** Which device plays, and moving playback to another one (web: ConnectDevices.tsx). */
 export default function DevicesSheet() {
@@ -69,8 +75,36 @@ export default function DevicesSheet() {
             <Text style={styles.hint}>{t('connect.none')}</Text>
           )
         ) : null}
+        {hasAudioOutput && !remote ? <OutputButton /> : null}
       </View>
     </Sheet>
+  );
+}
+
+/** Headphones and speakers of this phone: the system's window has their list. */
+function OutputButton() {
+  const { t } = useTranslation();
+  const name = useAudioOutputName();
+  const label =
+    name ?? t(Platform.OS === 'ios' ? 'connect.bluetoothAirplay' : 'connect.outputs');
+  return (
+    <Pressable
+      testID="devices-output"
+      accessibilityRole="button"
+      accessible={!RoutePickerView}
+      // On iOS Apple's button on top opens it; the touch comes here as well.
+      onPress={RoutePickerView ? undefined : showOutputPicker}
+      style={({ pressed }) => [styles.output, pressed && styles.pressed]}>
+      <Icon
+        name={icons.bluetooth}
+        size={22}
+        color={name ? colors.primary : colors.foreground}
+      />
+      <Text numberOfLines={1} style={[styles.outputLabel, name ? styles.outputActive : null]}>
+        {label}
+      </Text>
+      {RoutePickerView ? <RoutePickerView label={label} style={StyleSheet.absoluteFill} /> : null}
+    </Pressable>
   );
 }
 
@@ -104,4 +138,17 @@ const styles = StyleSheet.create({
   hint: { ...typography.body, color: colors.mutedForeground, paddingVertical: spacing.md },
   volume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   slider: { flex: 1 },
+  output: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    minHeight: 72,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  outputLabel: { ...typography.label, color: colors.foreground },
+  outputActive: { color: colors.primary },
+  pressed: { opacity: 0.6 },
 });

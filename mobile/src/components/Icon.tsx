@@ -3,6 +3,7 @@ import type { ColorValue } from 'react-native';
 import {
   ArrowUp,
   AudioLines,
+  Bluetooth,
   Check,
   CheckCheck,
   ChevronDown,
@@ -97,6 +98,7 @@ export const icons = {
   chevronDown: ChevronDown,
   queue: List,
   devices: MonitorSpeaker,
+  bluetooth: Bluetooth,
   computer: Laptop,
   phone: Smartphone,
   tablet: Tablet,

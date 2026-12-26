@@ -8,7 +8,10 @@
     "none": "Відкрийте Moodify на іншому пристрої з цим самим акаунтом, щоб керувати ним звідси",
     "offline": "Немає з’єднання: музика грає лише на цьому пристрої",
     "unreachable": "Пристрій не відповідає",
-    "volume": "Гучність"
+    "volume": "Гучність",
+    "outputs": "Навушники й колонки",
+    "systemOutput": "Як у системі",
+    "bluetoothAirplay": "Bluetooth і AirPlay"
   },
   "duration": {
     "hoursMinutes": "{{hours}} год {{minutes}} хв",
