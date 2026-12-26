@@ -32,7 +32,7 @@ import { selectPlaybackRate, useAudioSettingsStore } from '@/player/useAudioSett
 import { useConnectStore } from '@/player/useConnectStore';
 import { useJamStore } from '@/player/useJamStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
-import { openSongOptions } from '@/stores/useSongSheetStore';
+import { openPlayerOptions, openSongOptions } from '@/stores/useSongSheetStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { Glass, glassStyles, LIQUID_GLASS } from '@/components/Glass';
 
@@ -174,7 +174,7 @@ export default function PlayerScreen() {
               testID="player-more"
             icon={icons.more}
             label={t('mobile.more')}
-            onPress={() => openSongOptions(song)}
+            onPress={() => openPlayerOptions(song)}
           />
         </View>
 
@@ -307,7 +307,6 @@ export default function PlayerScreen() {
 </Glass>
             ) : null}
             <View style={styles.spacer} />
-            <JamButton />
             <DevicesButton />
             <ControlButton
               glass
@@ -342,34 +341,19 @@ export default function PlayerScreen() {
 
 const openDevices = () => router.push('/devices');
 
-/** Lit while another device plays; its name is in the header. */
+/** Lit while another device plays (its name is in the header) and during a Jam. */
 function DevicesButton() {
   const { t } = useTranslation();
   const remote = useConnectStore((s) => selectRemoteDevice(s) !== null);
+  const inJam = useJamStore(isInJam);
   return (
     <ControlButton
       glass
       testID="player-devices"
       icon={icons.devices}
-      active={remote}
+      active={remote || inJam}
       label={t('connect.title')}
       onPress={openDevices}
-    />
-  );
-}
-
-/** Lit during a Jam. */
-function JamButton() {
-  const { t } = useTranslation();
-  const inJam = useJamStore(isInJam);
-  return (
-    <ControlButton
-      glass
-      testID="player-jam"
-      icon={icons.jam}
-      active={inJam}
-      label={t('jam.title')}
-      onPress={() => router.push('/jam')}
     />
   );
 }

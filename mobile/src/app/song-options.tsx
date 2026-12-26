@@ -9,6 +9,7 @@ import { removeSongFromPlaylist } from '@/lib/playlists';
 import { giveTrackFeedback } from '@/lib/trackFeedback';
 import { artistNames } from '@/player/format';
 import { useSongLike } from '@/player/hooks';
+import { useJamStore } from '@/player/useJamStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useSongSheetStore } from '@/stores/useSongSheetStore';
 import { toast } from '@/stores/useToastStore';
@@ -19,6 +20,8 @@ export default function SongOptionsSheet() {
   const song = useSongSheetStore((s) => s.song);
   const playlistId = useSongSheetStore((s) => s.playlistId);
   const mixId = useSongSheetStore((s) => s.mixId);
+  const fromPlayer = useSongSheetStore((s) => s.fromPlayer);
+  const jamMembers = useJamStore((s) => s.session?.members.length);
   const { isLiked, toggle } = useSongLike(song?._id);
   const [pickArtist, setPickArtist] = useState(false);
 
@@ -152,6 +155,19 @@ export default function SongOptionsSheet() {
             label={t('albumPage.options.share')}
             onPress={() => shareEntity('song', song._id, { replace: true })}
           />
+          {fromPlayer ? (
+            <SheetItem
+              testID="option-jam"
+              icon={icons.jam}
+              active={Boolean(jamMembers)}
+              label={
+                jamMembers
+                  ? `${t('jam.title')} · ${t('jam.members', { count: jamMembers })}`
+                  : t('jam.start')
+              }
+              onPress={() => router.replace('/jam')}
+            />
+          ) : null}
         </>
       )}
       </View>

@@ -9,9 +9,17 @@ export const useSongSheetStore = create<{
   playlistId?: string;
   /** Set when opened from a system playlist: offers "not interested" and "hide from this mix". */
   mixId?: string;
+  /** Set when opened from the player's menu: offers the Jam. */
+  fromPlayer?: boolean;
 }>(() => ({ song: null }));
 
 export function openSongOptions(song: Song, playlistId?: string, mixId?: string) {
-  useSongSheetStore.setState({ song, playlistId, mixId });
+  useSongSheetStore.setState({ song, playlistId, mixId, fromPlayer: false });
+  router.push('/song-options');
+}
+
+/** The menu of the full-screen player. */
+export function openPlayerOptions(song: Song) {
+  useSongSheetStore.setState({ song, playlistId: undefined, mixId: undefined, fromPlayer: true });
   router.push('/song-options');
 }

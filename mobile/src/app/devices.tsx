@@ -18,6 +18,7 @@ import {
 } from '../../modules/audio-output';
 import { transferPlayback } from '@/player/connect';
 import { useConnectStore } from '@/player/useConnectStore';
+import { useJamStore } from '@/player/useJamStore';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -75,9 +76,31 @@ export default function DevicesSheet() {
             <Text style={styles.hint}>{t('connect.none')}</Text>
           )
         ) : null}
-        {hasAudioOutput && !remote ? <OutputButton /> : null}
+        <View style={styles.tiles}>
+          {hasAudioOutput && !remote ? <OutputButton /> : null}
+          <JamButton />
+        </View>
       </View>
     </Sheet>
+  );
+}
+
+/** Opens the Jam sheet in place of this one. */
+function JamButton() {
+  const { t } = useTranslation();
+  const count = useJamStore((s) => s.session?.members.length);
+  return (
+    <Pressable
+      testID="devices-jam"
+      accessibilityRole="button"
+      accessibilityLabel={count ? `${t('jam.title')}, ${t('jam.members', { count })}` : t('jam.start')}
+      onPress={() => router.replace('/jam')}
+      style={({ pressed }) => [styles.output, pressed && styles.pressed]}>
+      <Icon name={icons.jam} size={22} color={count ? colors.primary : colors.foreground} />
+      <Text numberOfLines={1} style={[styles.outputLabel, count ? styles.outputActive : null]}>
+        {count ? `${t('jam.title')} · ${count}` : t('jam.start')}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -138,12 +161,13 @@ const styles = StyleSheet.create({
   hint: { ...typography.body, color: colors.mutedForeground, paddingVertical: spacing.md },
   volume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   slider: { flex: 1 },
+  tiles: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
   output: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
     minHeight: 72,
-    marginTop: spacing.md,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     backgroundColor: 'rgba(255,255,255,0.08)',
