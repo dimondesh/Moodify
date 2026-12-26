@@ -43,7 +43,7 @@ One-off migrations live in `src/scripts/migrations`, jobs in `src/scripts/jobs`,
 
 ## Releases of the apps
 
-The Mac and Android apps look at `https://moodify-music.com/releases.json` (`landing/public/releases.json`) and offer the version there; the landing page's download buttons use the same file. To release: raise the version (`desktop/package.json` or `mobile/app.json`), build (`npm run build` in `desktop/`, `npm run release:android` in `mobile/`), then `node scripts/publish-release.mjs mac|android` puts the files on GitHub Releases and updates `releases.json`; commit it and push. The web player updates by itself through its service worker.
+The Mac and Android apps look at `https://moodify-music.com/releases.json` (`landing/public/releases.json`) and offer the version there; the landing page's download buttons use the same file. To release, run `npm run release` in the root (`-- mac` or `-- android` for one app, `--patch`, `--dry-run`): `scripts/release.mjs` raises the version, builds, puts the files on GitHub Releases, updates `releases.json`, commits and pushes. The web player updates by itself through its service worker.
 
 `moodify-music.com/api` and `/socket.io` must keep working: installed apps use them.
 
