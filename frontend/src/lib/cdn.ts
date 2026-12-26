@@ -23,7 +23,7 @@ export const buildSystemCoverImages = (stem: string): SystemCoverImage[] =>
   }));
 
 export const CDN_DEFAULT_ALBUM_COVER = cdnAsset("default-song-cover.png");
-export const CDN_DEFAULT_ARTIST_IMAGE = cdnAsset("artist.jpeg");
+export const CDN_DEFAULT_ARTIST_IMAGE = cdnAsset("artist.png");
 export const CDN_DEFAULT_USER_IMAGE = cdnAsset("user.png");
 
 export const CDN_LIKED_PLAYLIST_IMAGES = buildSystemCoverImages("liked");

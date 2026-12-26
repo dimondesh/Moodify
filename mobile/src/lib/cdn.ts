@@ -4,7 +4,7 @@ import { CDN_HOSTNAME } from './config';
 const cdnAsset = (path: string) => `https://${CDN_HOSTNAME}/${path}`;
 const single = (url: string): ImageVariant[] => [{ size: 640, url }];
 
-export const DEFAULT_ARTIST_IMAGES = single(cdnAsset('artist.jpeg'));
+export const DEFAULT_ARTIST_IMAGES = single(cdnAsset('artist.png'));
 /** The cover the server gives a playlist without one. */
 export const DEFAULT_PLAYLIST_IMAGES = single(cdnAsset('default-song-cover.png'));
 export const DEFAULT_USER_IMAGES = single(cdnAsset('user.png'));
