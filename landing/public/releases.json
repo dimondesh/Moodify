@@ -18,5 +18,11 @@
     "version": "1.9.5",
     "url": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.5/Moodify-1.9.5.ipa",
     "size": 25487495
+  },
+  "windows": {
+    "version": "1.3.0",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/windows-v1.3.0/Moodify-1.3.0-x64.exe",
+    "size": 110877722,
+    "sha512": "Fj5CXhAzRCy9XYUHDLO9HcP5PvKBoxSV+rp7WpyJIv09DrgjlzD70u6gXyu3y4VZe0zGzzkbIuy8HQRUAaOWmQ=="
   }
 }
