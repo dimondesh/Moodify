@@ -1,3 +1,5 @@
+import { releases } from "@/lib/site";
+
 export const LANGS = ["en", "ru", "uk"] as const;
 export type Lang = (typeof LANGS)[number];
 
@@ -46,6 +48,7 @@ export interface Texts {
   openBrowser: string;
   signIn: string;
   downloadMac: string;
+  downloadWindows: string;
   downloadAndroid: string;
   otherPlatforms: string;
   voice: Block & { label: string };
@@ -59,6 +62,7 @@ export interface Texts {
   version: string;
   megabytes: string;
   mac: { note: string; helpTitle: string; help: string[] };
+  windows: { note: string; helpTitle: string; help: string[] };
   android: { note: string; helpTitle: string; help: string[] };
   iphone: {
     note: string;
@@ -72,6 +76,11 @@ export interface Texts {
   motion: { pause: string; play: string };
 }
 
+/** The apps with AutoMix. */
+export const APPS: Record<Lang, string> = releases.windows
+  ? { en: "Mac, Windows and Android", ru: "Mac, Windows и Android", uk: "Mac, Windows і Android" }
+  : { en: "Mac and Android", ru: "Mac и Android", uk: "Mac і Android" };
+
 export const TEXTS: Record<Lang, Texts> = {
   en: {
     title: "Moodify: Music that sounds like you",
@@ -82,6 +91,7 @@ export const TEXTS: Record<Lang, Texts> = {
     openBrowser: "Open in browser",
     signIn: "Log in",
     downloadMac: "Download for Mac",
+    downloadWindows: "Download for Windows",
     downloadAndroid: "Download for Android",
     otherPlatforms: "Download",
     voice: {
@@ -91,7 +101,7 @@ export const TEXTS: Record<Lang, Texts> = {
     },
     automix: {
       title: "No gaps between songs",
-      text: "AutoMix matches the tempo and brings the next track in on the beat. If two tracks don't fit, one fades into the other. Turn it on in the settings of the Mac and Android apps.",
+      text: `AutoMix matches the tempo and brings the next track in on the beat. If two tracks don't fit, one fades into the other. Turn it on in the settings of the ${APPS.en} apps.`,
     },
     mixes: {
       title: "Mixes by sound",
@@ -122,6 +132,15 @@ export const TEXTS: Record<Lang, Texts> = {
         "Drag Moodify to Applications and open it. Close the warning.",
         "Open System Settings, then Privacy & Security.",
         "Scroll down and press Open Anyway next to Moodify. You only do this once.",
+      ],
+    },
+    windows: {
+      note: "For Windows 10 and 11, 64-bit. Updates itself.",
+      helpTitle: "Windows blocks the installer",
+      help: [
+        "Open the downloaded file. If the browser asks whether to keep it, keep it.",
+        "In the blue window, press More info.",
+        "Press Run anyway. You only do this once.",
       ],
     },
     android: {
@@ -165,6 +184,7 @@ export const TEXTS: Record<Lang, Texts> = {
     openBrowser: "Открыть в браузере",
     signIn: "Войти",
     downloadMac: "Скачать для Mac",
+    downloadWindows: "Скачать для Windows",
     downloadAndroid: "Скачать для Android",
     otherPlatforms: "Скачать",
     voice: {
@@ -174,7 +194,7 @@ export const TEXTS: Record<Lang, Texts> = {
     },
     automix: {
       title: "Без пауз между песнями",
-      text: "AutoMix подгоняет темп и вводит следующий трек точно в долю. Если треки не сочетаются, один плавно сменяет другой. Включается в настройках приложений для Mac и Android.",
+      text: `AutoMix подгоняет темп и вводит следующий трек точно в долю. Если треки не сочетаются, один плавно сменяет другой. Включается в настройках приложений для ${APPS.ru}.`,
     },
     mixes: {
       title: "Миксы по звучанию",
@@ -205,6 +225,15 @@ export const TEXTS: Record<Lang, Texts> = {
         "Перетащи Moodify в «Программы» и открой. Закрой предупреждение.",
         "Открой «Системные настройки», затем «Конфиденциальность и безопасность».",
         "Прокрути вниз и нажми «Всё равно открыть» рядом с Moodify. Это нужно один раз.",
+      ],
+    },
+    windows: {
+      note: "Для Windows 10 и 11, 64-бит. Обновляется сам.",
+      helpTitle: "Windows блокирует установку",
+      help: [
+        "Открой скачанный файл. Если браузер спросит, сохранять ли его, согласись.",
+        "В синем окне нажми «Подробнее».",
+        "Нажми «Выполнить в любом случае». Это нужно один раз.",
       ],
     },
     android: {
@@ -252,6 +281,7 @@ export const TEXTS: Record<Lang, Texts> = {
     openBrowser: "Відкрити в браузері",
     signIn: "Увійти",
     downloadMac: "Завантажити для Mac",
+    downloadWindows: "Завантажити для Windows",
     downloadAndroid: "Завантажити для Android",
     otherPlatforms: "Завантажити",
     voice: {
@@ -261,7 +291,7 @@ export const TEXTS: Record<Lang, Texts> = {
     },
     automix: {
       title: "Без пауз між піснями",
-      text: "AutoMix підганяє темп і вводить наступний трек точно в долю. Якщо треки не поєднуються, один плавно змінює інший. Вмикається в налаштуваннях застосунків для Mac і Android.",
+      text: `AutoMix підганяє темп і вводить наступний трек точно в долю. Якщо треки не поєднуються, один плавно змінює інший. Вмикається в налаштуваннях застосунків для ${APPS.uk}.`,
     },
     mixes: {
       title: "Мікси за звучанням",
@@ -292,6 +322,15 @@ export const TEXTS: Record<Lang, Texts> = {
         "Перетягни Moodify до «Програм» і відкрий. Закрий попередження.",
         "Відкрий «Системні параметри», потім «Приватність і безпека».",
         "Прокрути вниз і натисни «Усе одно відкрити» поруч із Moodify. Це потрібно один раз.",
+      ],
+    },
+    windows: {
+      note: "Для Windows 10 і 11, 64-біт. Оновлюється сам.",
+      helpTitle: "Windows блокує встановлення",
+      help: [
+        "Відкрий завантажений файл. Якщо браузер запитає, чи зберігати його, погодься.",
+        "У синьому вікні натисни «Докладніше».",
+        "Натисни «Усе одно запустити». Це потрібно один раз.",
       ],
     },
     android: {

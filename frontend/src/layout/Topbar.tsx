@@ -185,7 +185,7 @@ const Topbar = () => {
   );
 
   return (
-    // "topbar": the macOS app makes it the window's title bar (desktop/src/window.css).
+    // "topbar": the desktop app makes it the window's title bar (desktop/src/window.css).
     <div className="topbar flex items-center justify-between px-4 py-3 sticky top-0 bg-[#0f0f0f] z-20 border-b border-[#2a2a2a]">
       <div className="flex-1 flex justify-start">
         <div

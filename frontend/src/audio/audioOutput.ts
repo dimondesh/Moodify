@@ -1,5 +1,5 @@
 /**
- * The desktop app plays through the output chosen in macOS, so the volume keys
+ * The desktop app plays through the output chosen in the system, so the volume keys
  * always change what plays. Only there: a browser names the outputs only after
  * access to the microphone.
  */

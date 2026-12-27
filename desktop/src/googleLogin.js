@@ -7,10 +7,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { net, shell } from "electron";
 
 // The OAuth client of the iOS app (mobile/app.json); the backend knows it
-// (GOOGLE_CLIENT_IDS). Its scheme is registered in package.json, "protocols".
+// (GOOGLE_CLIENT_IDS). Its scheme is registered in package.json, "protocols",
+// and on Windows in main.js.
 const CLIENT = "1045637765876-d0datf6v08dcmq602dmoo8m5pd1lr0pl";
 const CLIENT_ID = `${CLIENT}.apps.googleusercontent.com`;
-const REDIRECT_URI = `com.googleusercontent.apps.${CLIENT}:/oauth2redirect`;
+export const GOOGLE_SCHEME = `com.googleusercontent.apps.${CLIENT}`;
+const REDIRECT_URI = `${GOOGLE_SCHEME}:/oauth2redirect`;
 const TIMEOUT_MS = 5 * 60_000;
 
 const random = () => randomBytes(32).toString("base64url");

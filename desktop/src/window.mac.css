@@ -1,0 +1,15 @@
+:root {
+  --window-topbar: 118px;
+}
+@media (display-mode: fullscreen) {
+  :root {
+    --window-topbar: 1rem;
+  }
+}
+html body :is(.topbar, .sticky.top-0.z-20.justify-between.border-b.px-4.py-3) {
+  padding-left: var(--window-topbar);
+}
+/* No logo next to the window's buttons. */
+html body :is(.topbar, .sticky.top-0.z-20.justify-between.border-b.px-4.py-3) > :first-child a[href="/"] {
+  display: none;
+}

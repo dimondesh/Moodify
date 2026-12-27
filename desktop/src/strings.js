@@ -3,6 +3,8 @@ import { app } from "electron";
 
 const STRINGS = {
   en: {
+    open: "Open Moodify",
+    quit: "Quit",
     settings: "Settings…",
     checkForUpdates: "Check for Updates…",
     upToDate: "Moodify is up to date",
@@ -23,6 +25,8 @@ const STRINGS = {
     unreachableHint: "Check the connection. The app opens as soon as there is one.",
   },
   ru: {
+    open: "Открыть Moodify",
+    quit: "Выйти",
     settings: "Настройки…",
     checkForUpdates: "Проверить обновления…",
     upToDate: "У вас последняя версия",
@@ -43,6 +47,8 @@ const STRINGS = {
     unreachableHint: "Проверьте соединение. Приложение откроется, как только оно появится.",
   },
   uk: {
+    open: "Відкрити Moodify",
+    quit: "Вийти",
     settings: "Налаштування…",
     checkForUpdates: "Перевірити оновлення…",
     upToDate: "У вас остання версія",

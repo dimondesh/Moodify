@@ -22,6 +22,7 @@ export function Header({ lang }: { lang: Lang }) {
         </a>
         <BarDownload
           mac={releases.mac?.url}
+          windows={releases.windows?.url}
           android={releases.android?.url}
           labels={{ download: t.download, web: t.openBrowser }}
         />

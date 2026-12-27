@@ -1,0 +1,4 @@
+/* The area is what the window's buttons leave free; the whole width in full screen. */
+html body :is(.topbar, .sticky.top-0.z-20.justify-between.border-b.px-4.py-3) {
+  padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 1rem);
+}

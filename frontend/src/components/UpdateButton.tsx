@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { desktop } from "@/lib/desktopApp";
 import { useUpdateStore } from "@/stores/useUpdateStore";
 
-/** Shown while a new version waits: of the macOS app, or of the page itself. */
+/** Shown while a new version waits: of the desktop app, or of the page itself. */
 const UpdateButton = () => {
   const { t } = useTranslation();
   const { app, pageReady } = useUpdateStore();

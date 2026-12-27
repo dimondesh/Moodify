@@ -2,6 +2,7 @@
  * Puts a built app on GitHub Releases and into landing/public/releases.json,
  * which the site's download buttons and the apps' update checks read.
  *   node scripts/publish-release.mjs mac       after `npm run build` in desktop/
+ *   node scripts/publish-release.mjs windows   after `npm run build:win` in desktop/
  *   node scripts/publish-release.mjs android   after `npm run release:android` in mobile/
  *   node scripts/publish-release.mjs ios       after `npm run release:ipa` in mobile/
  * People get the version once releases.json is deployed: commit it and push.
@@ -23,6 +24,10 @@ const targets = {
     const name = `desktop/dist/Moodify-${version}-arm64`;
     return { version, files: [`${name}.dmg`, `${name}-mac.zip`] };
   },
+  windows() {
+    const { version } = json("desktop/package.json");
+    return { version, files: [`desktop/dist/Moodify-${version}-x64.exe`] };
+  },
   android() {
     const { version } = json("mobile/app.json").expo;
     return { version, files: [`mobile/releases/Moodify-${version}.apk`] };
@@ -32,7 +37,7 @@ const targets = {
     return { version, files: [`mobile/releases/Moodify-${version}.ipa`] };
   },
 };
-if (!targets[platform]) throw new Error("Usage: node scripts/publish-release.mjs mac|android|ios");
+if (!targets[platform]) throw new Error("Usage: node scripts/publish-release.mjs mac|windows|android|ios");
 
 /**
  * landing/public/altstore.json: the source people add to AltStore to get updates.
@@ -89,12 +94,12 @@ const describe = (file) => ({
 });
 const [main, archive] = files;
 const release = { version, ...describe(main) };
-if (archive) {
-  const sha512 = createHash("sha512").update(readFileSync(path.join(ROOT, archive))).digest("base64");
-  release.zip = { ...describe(archive), sha512 };
-}
+/** The desktop apps check what they download to update themselves. */
+const sha512 = (file) => createHash("sha512").update(readFileSync(path.join(ROOT, file))).digest("base64");
+if (archive) release.zip = { ...describe(archive), sha512: sha512(archive) };
+if (platform === "windows") release.sha512 = sha512(main);
 
-const title = `Moodify ${version} for ${{ mac: "macOS", android: "Android", ios: "iOS" }[platform]}`;
+const title = `Moodify ${version} for ${{ mac: "macOS", windows: "Windows", android: "Android", ios: "iOS" }[platform]}`;
 const { status } = spawnSync(
   "gh",
   ["release", "create", tag, ...files, "--repo", REPO, "--target", "no-cc", "--title", title, "--notes", ""],

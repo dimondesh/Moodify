@@ -1,4 +1,4 @@
-import type { Lang } from "@/lib/texts";
+import { APPS, type Lang } from "@/lib/texts";
 import { releases } from "@/lib/site";
 
 export interface Question {
@@ -28,6 +28,16 @@ export function firstQuestions(lang: Lang) {
   return FIRST.flatMap((id) => all.filter((question) => question.id === id));
 }
 
+const SYSTEMS = releases.windows ? "Mac, Windows, Android" : "Mac, Android";
+
+const DESKTOP: Record<Lang, string> = releases.windows
+  ? {
+      en: "The Mac and Windows apps update themselves",
+      ru: "Приложения для Mac и Windows обновляются сами",
+      uk: "Застосунки для Mac і Windows оновлюються самі",
+    }
+  : { en: "The Mac app updates itself", ru: "Приложение для Mac обновляется само", uk: "Застосунок для Mac оновлюється сам" };
+
 export const QUESTIONS: Record<Lang, Questions> = {
   en: {
     title: "Moodify Music FAQ: streaming, apps, offline music",
@@ -45,7 +55,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "what",
             question: "What is Moodify?",
             answer:
-              "A music streaming service that listens to the songs themselves. It makes mixes of what sounds alike, joins tracks on the beat with AutoMix and turns off the voice in a song. It also has lyrics in time with the music, offline listening and a chat with friends. It works on Mac, Android and in the browser.",
+              `A music streaming service that listens to the songs themselves. It makes mixes of what sounds alike, joins tracks on the beat with AutoMix and turns off the voice in a song. It also has lyrics in time with the music, offline listening and a chat with friends. It works on ${SYSTEMS} and in the browser.`,
           },
           {
             id: "similar",
@@ -56,7 +66,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "free",
             question: "Is Moodify free?",
-            answer: "Yes. You can stream music for free on Mac, Android and in the browser, with no subscription.",
+            answer: `Yes. You can stream music for free on ${SYSTEMS} and in the browser, with no subscription.`,
           },
           {
             id: "account",
@@ -84,7 +94,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "automix",
             question: "What is AutoMix?",
             answer:
-              "AutoMix joins songs like a DJ: it matches tempo, beats and bass at the end of one track and the start of the next. If two tracks don't fit together, it uses a crossfade. AutoMix is in the Mac and Android apps.",
+              `AutoMix joins songs like a DJ: it matches tempo, beats and bass at the end of one track and the start of the next. If two tracks don't fit together, it uses a crossfade. AutoMix is in the ${APPS.en} apps.`,
           },
           {
             id: "equalizer",
@@ -112,7 +122,9 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "windows-iphone",
             question: "Is there an app for Windows or iPhone?",
-            answer: releases.ios
+            answer: releases.windows
+              ? "Yes, there is a Windows app: download it on the first page. Moodify isn't in the App Store: on iPhone, add the web player to the Home Screen or install the IPA with AltStore. On Linux and Macs with an Intel processor it works in the browser."
+              : releases.ios
               ? "There is no Windows app yet, and Moodify isn't in the App Store. On Windows, Linux, iPhone and Macs with an Intel processor it works in the browser, and you can add it to the Home Screen or the desktop like an app. On iPhone you can also install the IPA with AltStore."
               : "Not yet. On Windows, Linux, iPhone and Macs with an Intel processor, Moodify works in the browser, and you can add it to the Home Screen or the desktop like an app.",
           },
@@ -132,7 +144,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "updates",
             question: "How does Moodify update?",
             answer:
-              "The Mac app updates itself. The Android app tells you about a new version and downloads it. In the browser you always have the latest one.",
+              `${DESKTOP.en}. The Android app tells you about a new version and downloads it. In the browser you always have the latest one.`,
           },
           {
             id: "devices",
@@ -190,7 +202,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "what",
             question: "Что такое Moodify (Мудифай)?",
             answer:
-              "Мудифай — это музыкальный стриминг, который слушает сами песни. Он собирает миксы из похожего по звучанию, сводит треки в такт с AutoMix и выключает голос в песне. Ещё в нём есть тексты в такт, музыка без интернета и чат с друзьями. Работает на Mac, Android и в браузере.",
+              `Мудифай — это музыкальный стриминг, который слушает сами песни. Он собирает миксы из похожего по звучанию, сводит треки в такт с AutoMix и выключает голос в песне. Ещё в нём есть тексты в такт, музыка без интернета и чат с друзьями. Работает на ${SYSTEMS} и в браузере.`,
           },
           {
             id: "similar",
@@ -201,7 +213,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "free",
             question: "Moodify бесплатный?",
-            answer: "Да. Слушать музыку можно бесплатно на Mac, Android и в браузере, подписки нет.",
+            answer: `Да. Слушать музыку можно бесплатно на ${SYSTEMS} и в браузере, подписки нет.`,
           },
           {
             id: "account",
@@ -229,7 +241,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "automix",
             question: "Что такое AutoMix?",
             answer:
-              "AutoMix сводит песни, как диджей: совмещает темп, ритм и бас в конце одного трека и начале следующего. Если треки не сочетаются, включается кроссфейд. AutoMix есть в приложениях для Mac и Android.",
+              `AutoMix сводит песни, как диджей: совмещает темп, ритм и бас в конце одного трека и начале следующего. Если треки не сочетаются, включается кроссфейд. AutoMix есть в приложениях для ${APPS.ru}.`,
           },
           {
             id: "equalizer",
@@ -258,7 +270,9 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "windows-iphone",
             question: "Есть приложение для Windows или iPhone?",
-            answer: releases.ios
+            answer: releases.windows
+              ? "Для Windows есть, скачай его на главной странице. В App Store Moodify нет: на iPhone добавь веб-плеер на экран «Домой» или поставь IPA через AltStore. На Linux и Mac с процессором Intel он работает в браузере."
+              : releases.ios
               ? "Приложения для Windows пока нет, и в App Store Moodify тоже нет. На Windows, Linux, iPhone и Mac с процессором Intel он работает в браузере, и его можно добавить на экран «Домой» или рабочий стол как приложение. На iPhone можно ещё поставить IPA через AltStore."
               : "Пока нет. На Windows, Linux, iPhone и Mac с процессором Intel Moodify работает в браузере, и его можно добавить на экран «Домой» или рабочий стол как приложение.",
           },
@@ -278,7 +292,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "updates",
             question: "Как обновляется Moodify?",
             answer:
-              "Приложение для Mac обновляется само. Приложение для Android скажет о новой версии и скачает её. В браузере версия всегда последняя.",
+              `${DESKTOP.ru}. Приложение для Android скажет о новой версии и скачает её. В браузере версия всегда последняя.`,
           },
           {
             id: "devices",
@@ -336,7 +350,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "what",
             question: "Що таке Moodify (Мудіфай)?",
             answer:
-              "Мудіфай — це музичний стримінг, який слухає самі пісні. Він збирає мікси зі схожого за звучанням, зводить треки в такт з AutoMix і вимикає голос у пісні. Ще в ньому є тексти в такт, музика без інтернету й чат із друзями. Працює на Mac, Android і в браузері.",
+              `Мудіфай — це музичний стримінг, який слухає самі пісні. Він збирає мікси зі схожого за звучанням, зводить треки в такт з AutoMix і вимикає голос у пісні. Ще в ньому є тексти в такт, музика без інтернету й чат із друзями. Працює на ${SYSTEMS} і в браузері.`,
           },
           {
             id: "similar",
@@ -347,7 +361,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "free",
             question: "Moodify безкоштовний?",
-            answer: "Так. Слухати музику можна безкоштовно на Mac, Android і в браузері, підписки немає.",
+            answer: `Так. Слухати музику можна безкоштовно на ${SYSTEMS} і в браузері, підписки немає.`,
           },
           {
             id: "account",
@@ -375,7 +389,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "automix",
             question: "Що таке AutoMix?",
             answer:
-              "AutoMix зводить пісні, як діджей: поєднує темп, ритм і бас наприкінці одного треку та на початку наступного. Якщо треки не поєднуються, вмикається кросфейд. AutoMix є в застосунках для Mac і Android.",
+              `AutoMix зводить пісні, як діджей: поєднує темп, ритм і бас наприкінці одного треку та на початку наступного. Якщо треки не поєднуються, вмикається кросфейд. AutoMix є в застосунках для ${APPS.uk}.`,
           },
           {
             id: "equalizer",
@@ -402,7 +416,9 @@ export const QUESTIONS: Record<Lang, Questions> = {
           {
             id: "windows-iphone",
             question: "Чи є застосунок для Windows або iPhone?",
-            answer: releases.ios
+            answer: releases.windows
+              ? "Для Windows є, завантаж його на головній сторінці. В App Store Moodify немає: на iPhone додай вебплеєр на початковий екран або постав IPA через AltStore. На Linux і Mac із процесором Intel він працює в браузері."
+              : releases.ios
               ? "Застосунку для Windows поки немає, і в App Store Moodify теж немає. На Windows, Linux, iPhone і Mac із процесором Intel він працює в браузері, і його можна додати на початковий екран або робочий стіл як застосунок. На iPhone можна ще поставити IPA через AltStore."
               : "Поки що немає. На Windows, Linux, iPhone і Mac із процесором Intel Moodify працює в браузері, і його можна додати на початковий екран або робочий стіл як застосунок.",
           },
@@ -422,7 +438,7 @@ export const QUESTIONS: Record<Lang, Questions> = {
             id: "updates",
             question: "Як оновлюється Moodify?",
             answer:
-              "Застосунок для Mac оновлюється сам. Застосунок для Android скаже про нову версію і завантажить її. У браузері версія завжди остання.",
+              `${DESKTOP.uk}. Застосунок для Android скаже про нову версію і завантажить її. У браузері версія завжди остання.`,
           },
           {
             id: "devices",

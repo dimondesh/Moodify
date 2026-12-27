@@ -54,9 +54,10 @@ export function Faq({ lang }: { lang: Lang }) {
           <div className="actions">
             <PrimaryDownload
               mac={releases.mac?.url}
+              windows={releases.windows?.url}
               android={releases.android?.url}
               all={`${pagePath(lang)}#download`}
-              labels={{ mac: t.downloadMac, android: t.downloadAndroid, web: t.openBrowser, all: t.otherPlatforms }}
+              labels={{ mac: t.downloadMac, windows: t.downloadWindows, android: t.downloadAndroid, web: t.openBrowser, all: t.otherPlatforms }}
             />
           </div>
         </section>

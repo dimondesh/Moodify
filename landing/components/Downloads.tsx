@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePlatform } from "@/lib/platform";
 
 export interface Panel {
-  id: "mac" | "android" | "web" | "iphone";
+  id: "mac" | "windows" | "android" | "web" | "iphone";
   name: string;
   note: string;
   /** What the button does, or why there is none yet. */
@@ -30,6 +30,13 @@ const DRAWINGS: Record<Panel["id"], ReactNode> = {
       {wave(100, 75)}
     </>
   ),
+  windows: (
+    <>
+      <rect x="18" y="18" width="164" height="104" rx="6" />
+      <path d="M100 122v26M66 148h68" />
+      {wave(100, 70)}
+    </>
+  ),
   android: (
     <>
       <rect x="62" y="8" width="76" height="150" rx="14" />
@@ -53,7 +60,7 @@ const DRAWINGS: Record<Panel["id"], ReactNode> = {
   ),
 };
 
-/** Four tall panels, one of them open: at first the one for this device. */
+/** Tall panels, one of them open: at first the one for this device. */
 export function Downloads({ panels }: { panels: Panel[] }) {
   const platform = usePlatform();
   const [chosen, setOpen] = useState<Panel["id"]>();

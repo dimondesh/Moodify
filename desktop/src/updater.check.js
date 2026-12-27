@@ -5,7 +5,7 @@ import { app } from "electron";
 import { createServer } from "node:http";
 
 let out = "98.0.0";
-const server = createServer((_request, response) => response.end(JSON.stringify({ mac: { version: out, zip: {} } })));
+const server = createServer((_request, response) => response.end(JSON.stringify({ mac: { version: out, zip: {} }, windows: { version: out } })));
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 process.env.MOODIFY_RELEASES_URL = `http://127.0.0.1:${server.address().port}`;
 const { checkForUpdate, installUpdate, isNewer, updateState } = await import("./updater.js");

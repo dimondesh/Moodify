@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { APP_ICONS, APP_ICON_LABELS } from "@moodify/shared/lib/appIcon";
 import { appIconUrl, setAppIcon, useAppIconStore } from "@/lib/appIcon";
-import { isDesktopApp } from "@/lib/desktopApp";
+import { isDesktopApp, isWindowsApp } from "@/lib/desktopApp";
 import { cn } from "@/lib/utils";
 import { SettingsRow } from "./SettingsRow";
 
@@ -13,7 +13,11 @@ export function AppIconRow() {
     <SettingsRow
       label={t("settings.appIcon.title")}
       description={t(
-        isDesktopApp ? "settings.appIcon.descDesktop" : "settings.appIcon.descWeb",
+        isWindowsApp
+          ? "settings.appIcon.descWindows"
+          : isDesktopApp
+            ? "settings.appIcon.descDesktop"
+            : "settings.appIcon.descWeb",
       )}
     >
       <div role="radiogroup" aria-label={t("settings.appIcon.title")} className="flex gap-2">

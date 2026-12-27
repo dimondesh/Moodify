@@ -5,14 +5,15 @@ import { PLAYER } from "@/lib/site";
 
 interface Files {
   mac?: string;
+  windows?: string;
   android?: string;
 }
 
 /** The file for this device, if there is one. */
-function useFile({ mac, android }: Files) {
+function useFile(files: Files) {
   const platform = usePlatform();
-  const system = platform === "mac" || platform === "android" ? platform : null;
-  const url = system === "mac" ? mac : system === "android" ? android : undefined;
+  const system = platform === "mac" || platform === "windows" || platform === "android" ? platform : null;
+  const url = system ? files[system] : undefined;
   return { platform, file: system && url ? { system, url } : null };
 }
 
@@ -23,11 +24,11 @@ export function PrimaryDownload({
 }: Files & {
   /** Where every file is. */
   all?: string;
-  labels: Record<"mac" | "android" | "web" | "all", string>;
+  labels: Record<"mac" | "windows" | "android" | "web" | "all", string>;
 }) {
   const { platform, file } = useFile(files);
   // Only where there is something to get: a file, or how to add the player to an iPhone.
-  const more = platform === "iphone" || (platform === "web" && Boolean(files.mac || files.android));
+  const more = platform === "iphone" || (!file && Boolean(files.mac || files.windows || files.android));
   return (
     <>
       {file ? (

@@ -6,6 +6,7 @@ const origin = process.argv.find((a) => a.startsWith("--moodify-origin="))?.spli
 // Not for the pages it visits on the way (Discord's sign-in).
 if (window.location.origin === origin) {
   contextBridge.exposeInMainWorld("moodifyDesktop", {
+    platform: process.platform,
     publish: (state) => ipcRenderer.send("player:state", state),
     onCommand: (listener) => {
       const handle = (_event, command) => listener(command);

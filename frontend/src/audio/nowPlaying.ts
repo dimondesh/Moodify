@@ -1,5 +1,5 @@
 /**
- * macOS Now Playing and the media keys. Chromium's media session belongs to a
+ * The system's Now Playing and the media keys. Chromium's media session belongs to a
  * media element, and the engine plays through Web Audio: an element with
  * silence plays along. PlaybackControls fills the session in.
  */

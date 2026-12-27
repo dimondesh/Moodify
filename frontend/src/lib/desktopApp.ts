@@ -1,8 +1,8 @@
 import type { AppIcon } from "@moodify/shared/lib/appIcon";
 
-/** The bridge of the macOS app (desktop/src/preload.cjs); absent in a browser. */
+/** The bridge of the macOS and Windows app (desktop/src/preload.cjs); absent in a browser. */
 
-/** What the app and Dock menus show. */
+/** What the app, Dock and tray menus show. */
 export interface DesktopPlayerState {
   song: { id: string; title: string; artists: string } | null;
   isPlaying: boolean;
@@ -24,9 +24,11 @@ export interface DesktopUpdate {
 }
 
 export interface DesktopBridge {
+  /** Node's name of the system: "darwin" or "win32". Missing in macOS apps before Windows had one. */
+  platform?: string;
   publish(state: DesktopPlayerState): void;
   onCommand(listener: (command: DesktopCommand) => void): () => void;
-  /** The Dock icon; kept for the next start. */
+  /** The icon in the Dock or on the taskbar; kept for the next start. */
   setIcon(icon: AppIcon): void;
   /** Calls at once and on every change; null while there is no new version. Since 1.1.0. */
   onUpdate?(listener: (update: DesktopUpdate | null) => void): () => void;
@@ -46,3 +48,4 @@ export const desktop: DesktopBridge | undefined =
   typeof window === "undefined" ? undefined : window.moodifyDesktop;
 
 export const isDesktopApp = Boolean(desktop);
+export const isWindowsApp = desktop?.platform === "win32";

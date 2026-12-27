@@ -2,7 +2,7 @@
  * One command for a release of the apps: raises the version, builds, puts the
  * files on GitHub Releases, updates releases.json, commits and pushes.
  *   npm run release                    all apps, next minor version
- *   npm run release -- android         one app (mac|android|ios)
+ *   npm run release -- android         one app (mac|windows|android|ios)
  *   npm run release -- android --patch 1.4.0 -> 1.4.1
  *   npm run release -- --dry-run       only shows what would happen
  * Pushing no-cc deploys the site, which is when people are offered the version.
@@ -36,6 +36,12 @@ function git(...args) {
   return stdout.trimEnd();
 }
 
+/** Mac and Windows are one Electron app with one version. */
+const desktop = {
+  version: () => JSON.parse(read("desktop/package.json")).version,
+  setVersion: (v) => run("npm", ["version", v, "--no-git-tag-version"], "desktop"),
+};
+
 /** Android and iOS are one Expo app with one version. */
 const mobile = {
   version: () => JSON.parse(read("mobile/app.json")).expo.version,
@@ -49,9 +55,13 @@ const mobile = {
 const apps = {
   mac: {
     title: "Mac",
-    version: () => JSON.parse(read("desktop/package.json")).version,
-    setVersion: (v) => run("npm", ["version", v, "--no-git-tag-version"], "desktop"),
+    ...desktop,
     build: () => run("npm", ["run", "build"], "desktop"),
+  },
+  windows: {
+    title: "Windows",
+    ...desktop,
+    build: () => run("npm", ["run", "build:win"], "desktop"),
   },
   android: {
     title: "Android",
@@ -71,7 +81,7 @@ const names = args.filter((a) => !a.startsWith("--"));
 const unknown =
   names.find((n) => !Object.hasOwn(apps, n)) ??
   flags.find((f) => !["--patch", "--dry-run", "--yes"].includes(f));
-if (unknown) throw new Error(`Unknown argument ${unknown}. Usage: npm run release -- [mac] [android] [ios] [--patch] [--dry-run] [--yes]`);
+if (unknown) throw new Error(`Unknown argument ${unknown}. Usage: npm run release -- [mac] [windows] [android] [ios] [--patch] [--dry-run] [--yes]`);
 
 const next = (version) => {
   const [major, minor, patch] = version.split(".").map(Number);
@@ -94,15 +104,14 @@ if (git("rev-list", "--count", `HEAD..origin/${BRANCH}`) !== "0") throw new Erro
 const released = JSON.parse(git("show", `HEAD:${RELEASES}`));
 const local = JSON.parse(read(RELEASES));
 const selected = names.length ? names : Object.keys(apps);
-// One version file for both: if either is released at this number, both move on.
-const mobileUsed = selected.some((n) => n !== "mac" && released[n]?.version === mobile.version());
+// One version file for two apps: if either is released at this number, both move on.
+const isUsed = ({ version }) => selected.some((n) => apps[n].version === version && released[n]?.version === version());
 const plan = selected.map((name) => {
   const app = apps[name];
   const current = app.version();
   const published = local[name]?.version === current && released[name]?.version !== current;
   // Raised but not released yet: a run that failed, keep that number.
-  const used = name === "mac" ? released[name]?.version === current : mobileUsed;
-  const version = !published && used ? next(current) : current;
+  const version = !published && isUsed(app) ? next(current) : current;
   return { name, app, current, version, published };
 });
 
@@ -131,8 +140,9 @@ if (!flags.includes("--yes")) {
 
 // All builds before the first upload, so a broken one publishes nothing.
 const todo = plan.filter((p) => !p.published);
-for (const { app, current, version } of todo) {
-  if (version !== current) app.setVersion(version);
+for (const { app, version } of todo) {
+  // The other app of the pair may have raised it already.
+  if (version !== app.version()) app.setVersion(version);
   app.build();
 }
 for (const { name } of todo) run("node", ["scripts/publish-release.mjs", name]);

@@ -34,7 +34,7 @@ export default async function Page({ params }: { params: Promise<{ lang?: string
 
 function Home({ lang }: { lang: Lang }) {
   const t = TEXTS[lang];
-  const { mac, android, ios } = releases;
+  const { mac, windows, android, ios } = releases;
   // Each half stands on its own colour.
   const [before, after] = t.devices.title.split(/(?<=,) /);
   const block = ({ title, text }: { title: string; text: string }) => (
@@ -43,7 +43,7 @@ function Home({ lang }: { lang: Lang }) {
       <p>{text}</p>
     </Fragment>
   );
-  const file = (release: Release | null) =>
+  const file = (release?: Release | null) =>
     release ? (
       <a className="button" href={release.url}>
         {t.download}
@@ -78,8 +78,15 @@ function Home({ lang }: { lang: Lang }) {
               <div className="actions">
                 <PrimaryDownload
                   mac={mac?.url}
+                  windows={windows?.url}
                   android={android?.url}
-                  labels={{ mac: t.downloadMac, android: t.downloadAndroid, web: t.openBrowser, all: t.otherPlatforms }}
+                  labels={{
+                    mac: t.downloadMac,
+                    windows: t.downloadWindows,
+                    android: t.downloadAndroid,
+                    web: t.openBrowser,
+                    all: t.otherPlatforms,
+                  }}
                 />
               </div>
             </Fragment>,
@@ -107,6 +114,13 @@ function Home({ lang }: { lang: Lang }) {
                 note: t.mac.note,
                 action: file(mac),
                 steps: mac ? [{ title: t.mac.helpTitle, list: t.mac.help }] : undefined,
+              },
+              {
+                id: "windows",
+                name: "Windows",
+                note: t.windows.note,
+                action: file(windows),
+                steps: windows ? [{ title: t.windows.helpTitle, list: t.windows.help }] : undefined,
               },
               {
                 id: "android",
