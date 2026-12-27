@@ -1,6 +1,5 @@
 import { Song } from "../../models/song.model.js";
 import { Album } from "../../models/album.model.js";
-import { Artist } from "../../models/artist.model.js";
 import {
   deleteFromBunny,
   getPathFromUrl,
@@ -9,19 +8,13 @@ import {
   deleteSongAudioMedia,
   deleteSongInstrumentalMedia,
 } from "./songUpload.service.js";
-import {
-  getAlbumDataFromSpotify,
-  getArtistDataFromSpotify,
-} from "../integrations/spotifyService.js";
+import { getAlbumDataFromSpotify } from "../integrations/spotifyService.js";
+import { findOrCreateArtistFromSpotify } from "./artistFromSpotify.service.js";
 import {
   extractCoverAccentHexFromBuffer,
-  extractCoverAccentHexFromUrl,
   isSkippableCoverImageUrl,
 } from "../media/coverAccent.service.js";
-import {
-  CDN_DEFAULT_ALBUM_COVER,
-  CDN_DEFAULT_ARTIST_IMAGE,
-} from "../../constants/cdn.js";
+import { CDN_DEFAULT_ALBUM_COVER } from "../../constants/cdn.js";
 import {
   deleteImageVariants,
   toImageFields,
@@ -39,37 +32,6 @@ const albumTypeFromTrackCount = (totalTracks) => {
   if (totalTracks === 1) return "Single";
   if (totalTracks >= 2 && totalTracks <= 6) return "EP";
   return "Album";
-};
-
-const resolveOrCreateArtists = async (spotifyArtists) => {
-  const DEFAULT_ARTIST_IMAGE_URL = CDN_DEFAULT_ARTIST_IMAGE;
-  const artistIds = [];
-  const uploadedBunnyPaths = [];
-
-  for (const spotifyArtist of spotifyArtists || []) {
-    let artist = await Artist.findOne({ name: spotifyArtist.name });
-    if (!artist) {
-      const artistDetails = await getArtistDataFromSpotify(spotifyArtist.id);
-      const artistImageUrl =
-        artistDetails?.images?.[0]?.url || DEFAULT_ARTIST_IMAGE_URL;
-      const imageUploadResult = await uploadImageVariantsFromSource(
-        artistImageUrl,
-        "artists",
-      );
-      for (const img of imageUploadResult.images) {
-        uploadedBunnyPaths.push(getPathFromUrl(img.url));
-      }
-      artist = new Artist({
-        name: spotifyArtist.name,
-        coverAccentHex: await extractCoverAccentHexFromUrl(artistImageUrl),
-        ...toImageFields(imageUploadResult),
-      });
-      await artist.save();
-    }
-    artistIds.push(artist._id);
-  }
-
-  return { artistIds, uploadedBunnyPaths };
 };
 
 /**
@@ -109,9 +71,10 @@ export const createQueuedAlbumStubFromSpotify = async (
   const uploadedBunnyPaths = [];
 
   try {
-    const { artistIds, uploadedBunnyPaths: artistPaths } =
-      await resolveOrCreateArtists(spotifyAlbumData.artists);
-    uploadedBunnyPaths.push(...artistPaths);
+    const artistIds = [];
+    for (const spotifyArtist of spotifyAlbumData.artists || []) {
+      artistIds.push((await findOrCreateArtistFromSpotify(spotifyArtist))._id);
+    }
 
     if (artistIds.length === 0) {
       throw new Error("Spotify album has no artists.");

@@ -269,6 +269,7 @@ const searchDeezerAlbumUrl = async (artistName, albumName) => {
   return `https://www.deezer.com/album/${pick.id}`;
 };
 
+/** @returns {Promise<boolean>} true if a track failed for a reason that may pass */
 const searchAndDownloadMissingTracks = async (
   spotifyTracks,
   trackFilesMap,
@@ -280,6 +281,7 @@ const searchAndDownloadMissingTracks = async (
   const stillMissing = missingSpotifyTracks(spotifyTracks, trackFilesMap);
   let done = spotifyTracks.length - stillMissing.length;
   const total = spotifyTracks.length;
+  let mayPass = false;
 
   for (const trackName of stillMissing) {
     const track = spotifyTracks.find((t) => t.name === trackName);
@@ -290,6 +292,8 @@ const searchAndDownloadMissingTracks = async (
       { timeout: 15000 },
     );
     const hit = data?.data?.[0];
+    // Quota and limits come as HTTP 200 with { error }.
+    if (data?.error) mayPass = true;
     if (!hit?.link) {
       console.warn(`[Deemix] No track: ${artistName} - ${trackName}`);
       continue;
@@ -306,9 +310,11 @@ const searchAndDownloadMissingTracks = async (
       });
     } catch (err) {
       if (err?.isBinaryMissing || err?.isCancelled) throw err;
+      mayPass = true;
       console.warn(`[Deemix] Track download failed: ${err.message}`);
     }
   }
+  return mayPass;
 };
 
 /**
@@ -356,6 +362,7 @@ export const downloadAlbumWithDeemix = async (
 
   let trackFilesMap = {};
   let missing = spotifyTracks.map((t) => t.name);
+  let mayPass = false;
 
   // 1) Deezer album by Spotify metadata
   try {
@@ -400,7 +407,7 @@ export const downloadAlbumWithDeemix = async (
   // 2) Per-track Deezer search for leftovers
   if (missing.length > 0) {
     try {
-      await searchAndDownloadMissingTracks(
+      mayPass = await searchAndDownloadMissingTracks(
         spotifyTracks,
         trackFilesMap,
         downloadDir,
@@ -429,7 +436,7 @@ export const downloadAlbumWithDeemix = async (
       new Error(
         `Deemix could not download all tracks. Missing: ${missing.join(", ")}`,
       ),
-      { missingTracks: missing },
+      { missingTracks: missing, isPermanent: !mayPass },
     );
   }
 

@@ -6,10 +6,8 @@ import {
   getPathFromUrl,
 } from "../media/bunny.service.js";
 import { processAndUploadSong } from "../media/songUpload.service.js";
-import {
-  getAlbumDataFromSpotify,
-  getArtistDataFromSpotify,
-} from "../integrations/spotifyService.js";
+import { getAlbumDataFromSpotify } from "../integrations/spotifyService.js";
+import { findOrCreateArtistFromSpotify } from "./artistFromSpotify.service.js";
 import { getLrcLyricsFromLrclib } from "../integrations/lyricsService.js";
 import {
   extractZip,
@@ -29,21 +27,14 @@ import {
 } from "../media/activeUploads.service.js";
 import {
   extractCoverAccentHexFromBuffer,
-  extractCoverAccentHexFromUrl,
   isSkippableCoverImageUrl,
 } from "../media/coverAccent.service.js";
-import {
-  CDN_DEFAULT_ALBUM_COVER,
-  CDN_DEFAULT_ARTIST_IMAGE,
-} from "../../constants/cdn.js";
+import { CDN_DEFAULT_ALBUM_COVER } from "../../constants/cdn.js";
 import {
   toImageFields,
   uploadImageVariantsFromSource,
 } from "../media/imageVariants.service.js";
-import {
-  deleteAlbumSongsAndMedia,
-  deleteAlbumStubAndMedia,
-} from "./albumStub.service.js";
+import { deleteAlbumSongsAndMedia } from "./albumStub.service.js";
 import {
   progressPercent,
   setAlbumUploadProgress,
@@ -88,7 +79,6 @@ export const ingestAlbumFromSpotify = async ({
     throw new Error("ZIP file path or audio directory is required.");
   }
 
-  const DEFAULT_ARTIST_IMAGE_URL = CDN_DEFAULT_ARTIST_IMAGE;
   const DEFAULT_ALBUM_IMAGE_URL = CDN_DEFAULT_ALBUM_COVER;
 
   const tempUnzipDir = path.join(
@@ -98,10 +88,8 @@ export const ingestAlbumFromSpotify = async ({
   );
 
   const uploadedBunnyPaths = [];
-  const newlyCreatedArtistIds = [];
   const createdSongIds = [];
   let album = null;
-  let usedExistingStub = Boolean(existingAlbumId);
 
   setUploadInProgress();
 
@@ -187,8 +175,11 @@ export const ingestAlbumFromSpotify = async ({
     for (const spotifyTrack of tracksToProcess) {
       const filesForTrack = findTrackFiles(trackFilesMap, spotifyTrack.name);
       if (!filesForTrack?.audioPath) {
-        throw new Error(
-          `Validation failed: Audio file for track "${spotifyTrack.name}" could not be matched.`,
+        throw Object.assign(
+          new Error(
+            `Validation failed: Audio file for track "${spotifyTrack.name}" could not be matched.`,
+          ),
+          { isPermanent: true },
         );
       }
     }
@@ -198,28 +189,7 @@ export const ingestAlbumFromSpotify = async ({
     if (!existingAlbumId) {
       const albumArtistIds = [];
       for (const spotifyArtist of spotifyAlbumData.artists || []) {
-        let artist = await Artist.findOne({ name: spotifyArtist.name });
-        if (!artist) {
-          const artistDetails = await getArtistDataFromSpotify(
-            spotifyArtist.id,
-          );
-          const artistImageUrl =
-            artistDetails?.images?.[0]?.url || DEFAULT_ARTIST_IMAGE_URL;
-          const imageUploadResult = await uploadImageVariantsFromSource(
-            artistImageUrl,
-            "artists",
-          );
-          for (const img of imageUploadResult.images) {
-            uploadedBunnyPaths.push(getPathFromUrl(img.url));
-          }
-          artist = new Artist({
-            name: spotifyArtist.name,
-            coverAccentHex: await extractCoverAccentHexFromUrl(artistImageUrl),
-            ...toImageFields(imageUploadResult),
-          });
-          await artist.save();
-          newlyCreatedArtistIds.push(artist._id);
-        }
+        const artist = await findOrCreateArtistFromSpotify(spotifyArtist);
         albumArtistIds.push(artist._id);
       }
 
@@ -329,28 +299,7 @@ export const ingestAlbumFromSpotify = async ({
 
       const songArtistIds = [];
       for (const spotifyTrackArtist of spotifyTrack.artists || []) {
-        let artist = await Artist.findOne({ name: spotifyTrackArtist.name });
-        if (!artist) {
-          const artistDetails = await getArtistDataFromSpotify(
-            spotifyTrackArtist.id,
-          );
-          const artistImageUrl =
-            artistDetails?.images?.[0]?.url || DEFAULT_ARTIST_IMAGE_URL;
-          const imageUploadResult = await uploadImageVariantsFromSource(
-            artistImageUrl,
-            "artists",
-          );
-          for (const img of imageUploadResult.images) {
-            uploadedBunnyPaths.push(getPathFromUrl(img.url));
-          }
-          artist = new Artist({
-            name: spotifyTrackArtist.name,
-            coverAccentHex: await extractCoverAccentHexFromUrl(artistImageUrl),
-            ...toImageFields(imageUploadResult),
-          });
-          await artist.save();
-          newlyCreatedArtistIds.push(artist._id);
-        }
+        const artist = await findOrCreateArtistFromSpotify(spotifyTrackArtist);
         songArtistIds.push(artist._id);
       }
 
@@ -441,32 +390,12 @@ export const ingestAlbumFromSpotify = async ({
       }),
     );
 
-    if (usedExistingStub && album?._id) {
-      // Another job may have already completed this stub — never wipe a
-      // completed album; only remove songs created by this failed run.
-      const current = await Album.findById(album._id)
-        .setOptions({ includeQueued: true })
-        .catch(() => null);
-      if (current?.status === "queued") {
-        try {
-          await deleteAlbumStubAndMedia(album._id);
-        } catch (cleanupErr) {
-          console.error("[AlbumIngest] Stub cleanup failed:", cleanupErr);
-        }
-        album = null;
-      } else if (createdSongIds.length > 0) {
-        await Song.deleteMany({ _id: { $in: createdSongIds } });
-      }
-    } else {
-      if (createdSongIds.length > 0) {
-        await Song.deleteMany({ _id: { $in: createdSongIds } });
-      }
-      if (album) {
-        await Album.deleteOne({ _id: album._id });
-      }
-      if (newlyCreatedArtistIds.length > 0) {
-        await Artist.deleteMany({ _id: { $in: newlyCreatedArtistIds } });
-      }
+    if (createdSongIds.length > 0) {
+      await Song.deleteMany({ _id: { $in: createdSongIds } });
+    }
+    // An existing stub stays: the queue worker retries it or deletes it.
+    if (!existingAlbumId && album) {
+      await Album.deleteOne({ _id: album._id });
     }
 
     throw error

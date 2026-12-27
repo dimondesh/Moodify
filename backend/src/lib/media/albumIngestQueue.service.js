@@ -1,4 +1,4 @@
-import { Queue, Worker } from "bullmq";
+import { Queue, UnrecoverableError, Worker } from "bullmq";
 import { v4 as uuidv4 } from "uuid";
 import fs from "fs/promises";
 import fsSync from "fs";
@@ -7,6 +7,7 @@ import {
   downloadAlbumWithDeemix,
   cleanupDeemixJob,
   killDeemixJob,
+  DEEMIX_ARL_INVALID,
 } from "../integrations/deemixDownload.service.js";
 import { ingestAlbumFromSpotify } from "./albumIngest.service.js";
 import {
@@ -37,6 +38,18 @@ let spotifyRateLimitResumeTimer = null;
  */
 const RECOVERY_JOB_OPTS = { lifo: true };
 
+/** Tries of one job after failures that may pass: network, CDN, Deezer. */
+const RETRY_OPTS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 2 * 60 * 1000 },
+};
+/**
+ * An album that was active this many times when the process died is given up:
+ * it may be what kills the process, and it would be first again after each boot.
+ * A deploy counts too, as it cannot be told from a crash.
+ */
+const MAX_INTERRUPTIONS = 3;
+
 const getRedisConnection = () => ({
   url: process.env.REDIS_URL || "redis://localhost:6379",
 });
@@ -55,6 +68,27 @@ const getQueue = () => {
   }
   return queueInstance;
 };
+
+/** Fail the album's open requests and delete its stub. */
+const giveUpOnAlbum = async (albumId, missingTracks = []) => {
+  await AlbumRequest.updateMany(
+    { album: albumId },
+    { $set: { status: "failed", missingTracks } },
+  ).catch((err) =>
+    console.error(
+      "[albumIngestQueue] Failed to close requests:",
+      err?.message || err,
+    ),
+  );
+  await deleteAlbumStubAndMedia(albumId);
+};
+
+const isPermanentFailure = (error) =>
+  Boolean(
+    error?.isPermanent ||
+      error?.isBinaryMissing ||
+      error?.code === DEEMIX_ARL_INVALID,
+  );
 
 const zipPathForAlbum = (albumId) =>
   path.join(process.cwd(), "temp", "album-ingest", String(albumId), "album.zip");
@@ -100,6 +134,8 @@ const isIngestedElsewhere = async (queue, album) => {
   return !ours && Date.now() - new Date(album.updatedAt).getTime() < ABANDONED_STUB_MS;
 };
 
+// UnrecoverableError below: with a plain one BullMQ would schedule a retry of the dead
+// job, and recovery would take that for a healthy one and not count the interruption.
 /** Drop zombie active/failed/completed jobs left after a process crash. */
 const clearUnhealthyJobsForAlbum = async (queue, albumId) => {
   const jobs = await queue.getJobs(["active", "failed", "completed"]);
@@ -109,7 +145,7 @@ const clearUnhealthyJobsForAlbum = async (queue, albumId) => {
       const state = await job.getState();
       if (state === "active") {
         await job.moveToFailed(
-          new Error("API restarted while job was active"),
+          new UnrecoverableError("API restarted while job was active"),
           "0",
         );
       }
@@ -124,7 +160,7 @@ const clearUnhealthyJobsForAlbum = async (queue, albumId) => {
 };
 
 /**
- * @param {{ albumId: string, spotifyAlbumUrl: string, zipPath?: string|null, lifo?: boolean }} data
+ * @param {{ albumId: string, spotifyAlbumUrl: string, zipPath?: string|null, lifo?: boolean, interruptions?: number }} data
  */
 /**
  * Pause album-ingest on Spotify 429; auto-resume after Retry-After.
@@ -162,6 +198,7 @@ export const enqueueAlbumIngest = async ({
   spotifyAlbumUrl,
   zipPath = null,
   lifo = false,
+  interruptions = 0,
 }) => {
   const queue = getQueue();
   const existing = await findBlockingJobForAlbum(queue, albumId);
@@ -178,13 +215,13 @@ export const enqueueAlbumIngest = async ({
   const jobId = uuidv4();
   await queue.add(
     "ingest",
-    { albumId, spotifyAlbumUrl, zipPath },
+    { albumId, spotifyAlbumUrl, zipPath, interruptions },
     {
       jobId,
       ...(lifo ? RECOVERY_JOB_OPTS : {}),
       removeOnComplete: { age: 3600, count: 50 },
       removeOnFail: { age: 86400, count: 100 },
-      attempts: 1,
+      ...RETRY_OPTS,
     },
   );
 
@@ -299,7 +336,7 @@ export const cancelAlbumIngest = async (albumId) => {
 
 const requeueQueuedStubAfterPartialWipe = async (
   albumId,
-  { lifo = true } = {},
+  { lifo = true, interruptions = 0 } = {},
 ) => {
   const album = await Album.findById(albumId).setOptions({
     includeQueued: true,
@@ -325,6 +362,7 @@ const requeueQueuedStubAfterPartialWipe = async (
     spotifyAlbumUrl: album.spotifyAlbumUrl,
     zipPath: hasZip ? zipCandidate : null,
     lifo,
+    interruptions,
   });
   return true;
 };
@@ -334,6 +372,17 @@ const requeueQueuedStubAfterPartialWipe = async (
  * or terminal (failed/completed), so they are not stuck forever.
  */
 export const recoverOrphanedAlbumIngests = async () => {
+  // A Spotify 429 pause is stored in Redis, but the timer that ends it dies with
+  // the process. If the limit still holds, the next job pauses the queue again.
+  await getQueue()
+    .resume()
+    .catch((err) =>
+      console.error(
+        "[albumIngestQueue] Recovery: resume failed:",
+        err?.message || err,
+      ),
+    );
+
   const deemixTemp = path.join(process.cwd(), "temp", "deemix");
   try {
     const entries = await fs.readdir(deemixTemp);
@@ -363,13 +412,14 @@ export const recoverOrphanedAlbumIngests = async () => {
   const queue = getQueue();
   let requeued = 0;
   let cleaned = 0;
-  /** @type {string[]} */
+  /** @type {{ albumId: string, interruptions: number }[]} */
   const toRequeue = [];
 
   for (const album of queued) {
     const albumId = album._id.toString();
     const spotifyAlbumUrl = album.spotifyAlbumUrl;
     let preferFront = false;
+    let interruptions = 0;
 
     let job = album.ingestJobId
       ? await queue.getJob(album.ingestJobId)
@@ -389,10 +439,11 @@ export const recoverOrphanedAlbumIngests = async () => {
       // active after our process restart has no live holder — drop + requeue.
       // failed / completed with stub still queued — same.
       preferFront = state === "active";
+      interruptions = (job.data?.interruptions ?? 0) + (preferFront ? 1 : 0);
       try {
         if (state === "active") {
           await job.moveToFailed(
-            new Error("API restarted while job was active"),
+            new UnrecoverableError("API restarted while job was active"),
             "0",
           );
         }
@@ -424,14 +475,29 @@ export const recoverOrphanedAlbumIngests = async () => {
       continue;
     }
 
-    if (preferFront) toRequeue.unshift(albumId);
-    else toRequeue.push(albumId);
+    if (interruptions >= MAX_INTERRUPTIONS) {
+      console.error(
+        `[albumIngestQueue] Recovery: giving up on ${albumId}, the process died ${interruptions} times while it was active`,
+      );
+      await giveUpOnAlbum(albumId);
+      await fs.rm(path.dirname(zipPathForAlbum(albumId)), {
+        recursive: true,
+        force: true,
+      });
+      cleaned += 1;
+      continue;
+    }
+
+    if (preferFront) toRequeue.unshift({ albumId, interruptions });
+    else toRequeue.push({ albumId, interruptions });
   }
 
   // LIFO puts each new job at the front of wait; enqueue in reverse so the
   // first orphan (usually the one that was active) ends up first to run.
-  for (const albumId of toRequeue.reverse()) {
-    const didRequeue = await requeueQueuedStubAfterPartialWipe(albumId);
+  for (const { albumId, interruptions } of toRequeue.reverse()) {
+    const didRequeue = await requeueQueuedStubAfterPartialWipe(albumId, {
+      interruptions,
+    });
     if (!didRequeue) continue;
 
     requeued += 1;
@@ -458,6 +524,7 @@ export const createAlbumIngestWorker = () => {
       let jobRoot = null;
       let lockHeld = false;
       let heartbeat = null;
+      let willRunAgain = true;
 
       const isCancelled = () => cancelRequested.get(String(albumId)) === true;
 
@@ -555,6 +622,7 @@ export const createAlbumIngestWorker = () => {
         });
 
         await markAlbumUploadComplete(album._id);
+        willRunAgain = false;
 
         return {
           message: `Album "${album.title}" (${album.type}) and ${songs.length} tracks added successfully!`,
@@ -564,33 +632,31 @@ export const createAlbumIngestWorker = () => {
         };
       } catch (error) {
         // Keep stub on Spotify 429 — queue is paused; failed handler requeues.
-        if (error?.isSpotifyRateLimit) {
-          throw error;
+        // Not a retry of this job: waiting for Spotify must not use one up.
+        if (error?.isSpotifyRateLimit && !isCancelled()) {
+          throw new UnrecoverableError(error.message);
         }
-        // ingest already deletes stub on failure when existingAlbumId set;
-        // cancel before ingest / deemix fail may leave stub — clean up.
-        const stillThere = await Album.findById(albumId).setOptions({
+        const stub = await Album.findById(albumId).setOptions({
           includeQueued: true,
         });
-        if (stillThere?.status !== "completed") {
-          await AlbumRequest.updateMany(
-            { album: albumId },
-            {
-              $set: {
-                status: "failed",
-                missingTracks: error?.missingTracks ?? [],
-              },
-            },
-          ).catch((err) =>
-            console.error(
-              "[albumIngestQueue] Failed to close requests:",
-              err?.message || err,
-            ),
+        const isLastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        if (
+          stub?.status === "queued" &&
+          !isCancelled() &&
+          !isPermanentFailure(error) &&
+          !isLastAttempt
+        ) {
+          console.warn(
+            `[albumIngestQueue] Attempt ${job.attemptsMade + 1} for ${albumId} failed, will retry: ${error?.message || error}`,
           );
+          await pushProgress({ phase: "queued", tracksDone: 0, percent: 0 });
+          throw error;
         }
-        if (stillThere?.status === "queued") {
+
+        willRunAgain = false;
+        if (stub?.status !== "completed") {
           try {
-            await deleteAlbumStubAndMedia(albumId);
+            await giveUpOnAlbum(albumId, error?.missingTracks);
           } catch (cleanupErr) {
             console.error(
               "[albumIngestQueue] Failed to delete stub after error:",
@@ -598,12 +664,12 @@ export const createAlbumIngestWorker = () => {
             );
           }
         }
-        throw error;
+        throw new UnrecoverableError(error?.message || String(error));
       } finally {
         if (heartbeat) clearInterval(heartbeat);
         cancelRequested.delete(String(albumId));
         await cleanupDeemixJob(jobRoot);
-        if (zipPath) {
+        if (zipPath && !willRunAgain) {
           await fs.rm(zipPath, { force: true }).catch(() => {});
           // parent album-ingest/{albumId} dir
           const parent = zipPath.replace(/[/\\][^/\\]+$/, "");
