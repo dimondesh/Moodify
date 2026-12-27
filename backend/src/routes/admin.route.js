@@ -21,8 +21,6 @@ import {
   analyzeSongAudio,
   getSongAudioFeatures,
   uploadChunk,
-  testAudioAnalysis,
-  testEmbeddingExtraction,
   getEmbeddingMap,
 } from "../controller/admin.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
@@ -68,10 +66,8 @@ router.get("/albums/paginated", getPaginatedAlbums);
 router.get("/artists/paginated", getPaginatedArtists);
 
 // Audio analysis routes
-router.post("/test-analysis", testAudioAnalysis);
 router.post("/songs/:songId/analyze", analyzeSongAudio);
 router.get("/songs/:songId/audio-features", getSongAudioFeatures);
-router.post("/test-embedding", testEmbeddingExtraction);
 router.get("/embeddings/map", getEmbeddingMap);
 
 export default router;
