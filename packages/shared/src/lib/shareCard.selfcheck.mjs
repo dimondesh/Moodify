@@ -38,15 +38,19 @@ for (const accent of accents) {
 
 // The four tones of the lyrics card are told apart on any cover.
 for (const accent of accents) {
-  const [page, vivid, light, pale] = CARD_BACKGROUNDS.lyrics.map((b) =>
+  const [rich, vivid, light, dark] = CARD_BACKGROUNDS.lyrics.map((b) =>
     luminance(cardColors("lyrics", accent, b).card),
   );
-  assert.ok(page < vivid - 0.1 && vivid < light - 0.1 && light < pale - 0.1, `${accent}`);
+  assert.ok(dark < rich - 0.05 && rich < vivid - 0.1 && vivid < light - 0.1, `${accent}`);
 }
 
-// The first one looks like the lyrics page: the cover's colour under 55% of black.
-assert.equal(cardColors("lyrics", "#7a3630", "accent").card, "#371816");
-assert.equal(cardColors("lyrics", "#7a3630", "accent").text, "#ffffff");
+// A muted accent makes a saturated card, a grey cover stays grey.
+const spread = (hex) => {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return Math.max(...rgb) - Math.min(...rgb);
+};
+assert.ok(spread(cardColors("lyrics", "#314668", "accent").card) > 120);
+assert.ok(spread(cardColors("lyrics", "#808080", "accent").card) <= 2);
 
 const short = ["one", "two", "three", "four"].map((text, time) => ({ text, time }));
 assert.deepEqual(defaultLineRange(short, -1), { start: 0, end: 1 });

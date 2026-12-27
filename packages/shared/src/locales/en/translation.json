@@ -1173,8 +1173,7 @@
       "gradient": "Gradient",
       "dark": "Dark",
       "vivid": "Vivid",
-      "light": "Light",
-      "pale": "Very light"
+      "light": "Light"
     }
   }
 }

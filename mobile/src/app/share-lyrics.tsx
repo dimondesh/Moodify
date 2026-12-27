@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { toggleLine } from '@moodify/shared/lib/shareCard';
+import { cardColors, toggleLine } from '@moodify/shared/lib/shareCard';
 import { IconButton } from '@/components/IconButton';
 import { icons } from '@/components/Icon';
 import { Backdrop } from '@/components/player/Backdrop';
@@ -22,6 +22,8 @@ export default function ShareLyricsScreen() {
   const { lines, accent, range: saved } = useShareLinesStore();
   const [range, setRange] = useState(saved);
   const [full, setFull] = useState(false);
+  // The chosen lines look like the card they go to.
+  const chosen = cardColors('lyrics', accent, 'accent');
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrolled = useRef(false);
 
@@ -66,7 +68,6 @@ export default function ShareLyricsScreen() {
         contentContainerStyle={styles.lines}>
         {lines.map((line, index) => {
           const selected = index >= range.start && index <= range.end;
-          const next = index === range.start - 1 || index === range.end + 1;
           return (
             <Pressable
               key={index}
@@ -82,12 +83,18 @@ export default function ShareLyricsScreen() {
                 });
               }}
               onPress={() => toggle(index)}
-              style={[styles.line, next && styles.lineNext, selected && styles.lineSelected]}>
+              style={[
+                styles.line,
+                selected && { backgroundColor: chosen.card },
+                // The chosen lines are one block.
+                index === range.start && styles.blockTop,
+                index === range.end && styles.blockBottom,
+              ]}>
               <Text
                 style={[
                   styles.lineText,
-                  !selected && !next && styles.lineFar,
-                  selected && styles.lineTextSelected,
+                  !selected && styles.lineOther,
+                  selected && { color: chosen.text },
                 ]}>
                 {line.text}
               </Text>
@@ -121,13 +128,20 @@ const styles = StyleSheet.create({
   titles: { flex: 1, alignItems: 'center' },
   title: { ...typography.label, fontSize: 16, fontWeight: '700', color: colors.foreground },
   subtitle: { ...typography.caption, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
-  lines: { paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, gap: spacing.sm },
-  line: { padding: spacing.lg, borderRadius: radius.lg },
-  lineNext: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  lineSelected: { backgroundColor: colors.foreground },
+  lines: { paddingHorizontal: spacing.lg, paddingVertical: spacing.lg },
+  line: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  blockTop: {
+    paddingTop: spacing.lg,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+  },
+  blockBottom: {
+    paddingBottom: spacing.lg,
+    borderBottomLeftRadius: radius.xl,
+    borderBottomRightRadius: radius.xl,
+  },
   lineText: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: colors.foreground },
-  lineTextSelected: { color: '#000' },
-  lineFar: { opacity: 0.6 },
+  lineOther: { opacity: 0.45 },
   footer: { alignItems: 'center', paddingTop: spacing.md },
   done: {
     minHeight: 48,
