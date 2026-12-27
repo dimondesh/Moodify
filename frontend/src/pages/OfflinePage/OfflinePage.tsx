@@ -42,7 +42,7 @@ const OfflinePage = () => {
           {t("offline.description")}
         </p>
         {!isDesktopLibrary && (
-          <Button asChild className="bg-violet-600 hover:bg-violet-700">
+          <Button asChild className="bg-primary hover:bg-violet-600">
             <Link to="/library">{t("offline.goToLibrary")}</Link>
           </Button>
         )}

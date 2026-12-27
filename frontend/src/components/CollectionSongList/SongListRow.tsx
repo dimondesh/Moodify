@@ -112,7 +112,7 @@ export function SongListRow({
               )}
               <p
                 className={`font-medium truncate w-50 sm:w-120 ${
-                  isCurrentSong ? "text-violet-400" : "text-white"
+                  isCurrentSong ? "text-primary" : "text-white"
                 }`}
               >
                 {song.title}
@@ -146,7 +146,7 @@ export function SongListRow({
         if ((e.target as HTMLElement).closest("button")) return;
         onPlay(index);
       }}
-      className={`${desktopSongListGridClass} ${desktopSongListPaddingClass} py-2 text-sm text-gray-400 hover:bg-zinc-800/50 group cursor-pointer`}
+      className={`${desktopSongListGridClass} ${desktopSongListPaddingClass} py-2 text-sm text-zinc-400 hover:bg-zinc-800/50 group cursor-pointer`}
     >
       <div className="flex items-center justify-center">
         {isCurrentSong && isPlaying ? (
@@ -174,13 +174,13 @@ export function SongListRow({
               e.stopPropagation();
               onAlbumClick(song.albumId);
             }}
-            className={`inline-block max-w-full truncate font-medium text-left hover:text-[#8b5cf6] focus:outline-none focus:text-[#8b5cf6] ${
-              isCurrentSong ? "text-[#8b5cf6]" : "text-white"
+            className={`inline-block max-w-full truncate font-medium text-left hover:text-primary focus:outline-none focus:text-primary ${
+              isCurrentSong ? "text-primary" : "text-white"
             }`}
           >
             {song.title}
           </button>
-          <div className="flex items-center gap-1.5 min-w-0 text-gray-400">
+          <div className="flex items-center gap-1.5 min-w-0 text-zinc-400">
             {song.explicit ? <ExplicitBadge /> : null}
             <div className="truncate">
               {song.artist.map((artist, artistIndex) => (
@@ -190,7 +190,7 @@ export function SongListRow({
                       e.stopPropagation();
                       onArtistClick(artist._id);
                     }}
-                    className="hover:text-[#8b5cf6] focus:outline-none focus:text-[#8b5cf6]"
+                    className="hover:text-primary focus:outline-none focus:text-primary"
                   >
                     {artist.name}
                   </button>

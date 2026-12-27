@@ -107,7 +107,7 @@ export function SongOptionsDrawerContent({ actions }: SongOptionsDrawerContentPr
             <Heart
               className={cn(
                 "size-5 shrink-0",
-                isLiked ? "fill-current text-[#8b5cf6]" : "text-zinc-400",
+                isLiked ? "fill-current text-primary" : "text-zinc-400",
               )}
             />
             <span>{isLiked ? t("player.unlike") : t("player.saveToLibrary")}</span>

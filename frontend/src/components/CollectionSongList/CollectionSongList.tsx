@@ -80,7 +80,7 @@ export function CollectionSongList({
     >
       {!isMobile && showDesktopHeader && (
         <div
-          className={`${desktopSongListGridClass} ${desktopSongListPaddingClass} py-2 text-sm text-gray-400 border-b border-[#2a2a2a]`}
+          className={`${desktopSongListGridClass} ${desktopSongListPaddingClass} py-2 text-sm text-zinc-400 border-b border-[#2a2a2a]`}
         >
           <div>#</div>
           <div>

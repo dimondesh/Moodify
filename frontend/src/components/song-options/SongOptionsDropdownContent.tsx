@@ -104,7 +104,7 @@ export function SongOptionsDropdownContent({
             }}
           >
             {isLiked ? (
-              <CheckedIcon className="size-4 shrink-0 text-[#8b5cf6]" />
+              <CheckedIcon className="size-4 shrink-0 text-primary" />
             ) : (
               <PlusCircle className="size-4 shrink-0 text-zinc-400" />
             )}

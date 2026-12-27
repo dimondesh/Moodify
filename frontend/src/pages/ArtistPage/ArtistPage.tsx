@@ -10,6 +10,8 @@ import toast from "react-hot-toast";
 import { useLibraryStore } from "../../stores/useLibraryStore";
 import type { Song, Album } from "@moodify/shared/types";
 import { useTranslation } from "react-i18next";
+import { listensKey } from "@moodify/shared/lib/listens";
+import SectionHeader from "@/components/SectionHeader";
 import { Helmet } from "react-helmet-async";
 import { useArtist } from "@/hooks/queries";
 import { getImageUrlByKey } from "@/lib/imageUrl";
@@ -22,7 +24,7 @@ import { CollectionSongList } from "@/components/CollectionSongList/CollectionSo
 import { EntityShuffleButton } from "@/components/EntityShuffleButton";
 
 const ArtistPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
   const { id } = useParams<{ id: string }>();
@@ -164,8 +166,8 @@ const ArtistPage = () => {
 
   const getPopularSongPlaysLabel = useCallback(
     (song: Song) =>
-      `${song.playCount?.toLocaleString() ?? 0} ${t("pages.artist.plays")}`,
-    [t],
+      `${(song.playCount ?? 0).toLocaleString(i18n.language)} ${t(listensKey(song.playCount ?? 0, i18n.language))}`,
+    [t, i18n.language],
   );
 
   const getPopularSongMobileSubtitle = useCallback(
@@ -202,7 +204,7 @@ const ArtistPage = () => {
 
   if (!artist) {
     return (
-      <main className="flex items-center justify-center h-full text-gray-400">
+      <main className="flex items-center justify-center h-full text-zinc-400">
         <p>{t("pages.artist.notFound")}</p>
       </main>
     );
@@ -282,7 +284,7 @@ const ArtistPage = () => {
               )}
               <Button
                 variant="outline"
-                className="rounded-full px-4 py-2 text-white border-[#2a2a2a] hover:border-[#8b5cf6] hover:text-[#8b5cf6] flex items-center gap-2"
+                className="rounded-full px-4 py-2 text-white border-[#2a2a2a] hover:border-primary hover:text-primary flex items-center gap-2"
                 onClick={handleToggleFollow}
               >
                 {isArtistFollowed(artist._id) ? (
@@ -304,9 +306,7 @@ const ArtistPage = () => {
         <div className="p-4 sm:p-6 space-y-8">
           {popularSongs.length > 0 && (
             <div>
-              <h2 className="mb-4 px-4 text-2xl font-bold text-white sm:px-6">
-                {t("pages.artist.popular")}
-              </h2>
+              <SectionHeader title={t("pages.artist.popular")} />
               <CollectionSongList
                 songs={popularSongs}
                 context="album"
@@ -330,7 +330,6 @@ const ArtistPage = () => {
             title={t("pages.artist.albums")}
             items={albumsItems}
             isLoading={loading}
-            t={t}
             limit={6}
             onShowAll={handleShowAllAlbums}
           />
@@ -338,7 +337,6 @@ const ArtistPage = () => {
             title={t("pages.artist.singlesAndEps")}
             items={singlesAndEpsItems}
             isLoading={loading}
-            t={t}
             limit={6}
             onShowAll={handleShowAllSinglesAndEps}
           />
@@ -346,7 +344,6 @@ const ArtistPage = () => {
             title={t("pages.artist.appearsOn")}
             items={appearsOnItems}
             isLoading={isAppearsOnLoading}
-            t={t}
             limit={6}
             onShowAll={handleShowAllAppearsOn}
           />

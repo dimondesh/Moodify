@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { countKey } from "@moodify/shared/lib/listens";
 import { ChevronDown, Plus, PlusCircle, Search } from "lucide-react";
 import { Drawer } from "vaul";
 import { Button } from "../components/ui/button";
@@ -30,7 +31,7 @@ import toast from "react-hot-toast";
 /** Inner panel (popover wrapper is transparent so theme tokens do not leak). */
 const PANEL_CLASS = `flex w-[min(16rem,calc(100vw-1.5rem))] flex-col gap-0 overflow-hidden ${DROPDOWN_SURFACE}`;
 
-const ROW_ICON = "size-5 text-[#8b5cf6]";
+const ROW_ICON = "size-5 text-primary";
 const ROW_ICON_OUTLINE = "size-5 text-zinc-400 group-hover:text-white";
 
 type LibraryPickerDensity = "compact" | "comfortable";
@@ -119,7 +120,7 @@ const LibraryPickerRow = memo(function LibraryPickerRow({
       >
         {checked ? (
           <CheckedIcon
-            className={comfortable ? "size-6 text-[#8b5cf6]" : ROW_ICON}
+            className={comfortable ? "size-6 text-primary" : ROW_ICON}
           />
         ) : (
           <PlusCircle
@@ -305,7 +306,7 @@ const SongLibraryPickerPanel = memo(function SongLibraryPickerPanel({
                   CDN_DEFAULT_ALBUM_COVER,
                 )}
                 title={playlistDisplayTitle(playlist)}
-                subtitle={`${playlist.songs.length} ${t("sidebar.subtitle.songs")}`}
+                subtitle={`${playlist.songs.length} ${t(countKey("tracks", playlist.songs.length, i18n.language))}`}
                 actionLabel={
                   inPl
                     ? t("common.removeFromPlaylist")
@@ -472,7 +473,7 @@ function SaveSongToLibraryControlInner({
                 <Button
                   type="button"
                   data-vaul-no-drag
-                  className="h-11 w-full rounded-3xl max-w-30 bg-violet-500 text-sm font-medium text-[#1f1f1f]"
+                  className="h-11 w-full rounded-3xl max-w-30 bg-primary text-sm font-medium text-white"
                 >
                   {t("player.done")}
                 </Button>

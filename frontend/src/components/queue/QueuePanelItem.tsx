@@ -35,7 +35,7 @@ function QueuePanelItem({
       {...rootProps}
       className={cn(
         "group flex cursor-default items-center gap-2 px-3 py-2 hover:bg-zinc-800/50",
-        isCurrent && "bg-[#8b5cf6]/20",
+        isCurrent && "bg-primary/20",
         isDragging && "opacity-50",
       )}
       onDoubleClick={(e) => {
@@ -62,13 +62,13 @@ function QueuePanelItem({
         <div
           className={cn(
             "truncate text-sm font-medium",
-            isCurrent ? "text-[#8b5cf6]" : "text-white",
+            isCurrent ? "text-primary" : "text-white",
           )}
         >
           {isCurrent && <PlayingIndicator />}
           {song.title}
         </div>
-        <div className="truncate text-xs text-gray-400">
+        <div className="truncate text-xs text-zinc-400">
           {getArtistNames(Array.isArray(song.artist) ? song.artist : [], [])}
         <JamAddedBy song={song} />
         </div>

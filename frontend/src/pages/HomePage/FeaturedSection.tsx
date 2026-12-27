@@ -151,7 +151,7 @@ const FeaturedSectionComponent = ({
             key={song._id}
             className={cn(
               "flex items-center bg-zinc-800/50 rounded-md overflow-hidden hover:bg-zinc-700/50 transition-colors group cursor-pointer relative text-left",
-              isThisSongPlaying && "bg-violet-500/20 hover:bg-violet-500/30",
+              isThisSongPlaying && "bg-primary/20 hover:bg-primary/30",
             )}
             onClick={() => handleItemClick(song, index)}
             onMouseEnter={() => !isMobile && onSongHover(song)}
@@ -170,7 +170,7 @@ const FeaturedSectionComponent = ({
               <p
                 className={cn(
                   "font-medium truncate text-sm sm:text-base transition-all duration-400",
-                  isThisSongPlaying ? "text-violet-400" : "text-white",
+                  isThisSongPlaying ? "text-primary" : "text-white",
                 )}
               >
                 {song.title || t("common.noTitle")}

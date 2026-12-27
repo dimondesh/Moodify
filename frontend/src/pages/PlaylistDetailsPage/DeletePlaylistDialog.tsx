@@ -27,7 +27,7 @@ export function DeletePlaylistDialog({
 }: DeletePlaylistDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="bg-zinc-900 text-white border-0">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="text-white">
             {t("pages.playlist.deleteDialog.title")}

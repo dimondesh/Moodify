@@ -95,7 +95,7 @@ const JamPage = () => {
             <AvatarFallback className="text-3xl">{host.name[0]}</AvatarFallback>
           </Avatar>
         ) : (
-          <Users className="size-20 text-violet-500" />
+          <Users className="size-20 text-primary" />
         )}
         <div className="space-y-2">
           <h1 className="text-2xl font-bold text-white">{title}</h1>
@@ -104,11 +104,11 @@ const JamPage = () => {
               {t("jam.members", { count: preview.count })}
             </p>
           )}
-          <p className="text-neutral-400">{hint}</p>
+          <p className="text-zinc-400">{hint}</p>
         </div>
         {(host || !signedIn) && (
           <Button
-            className="bg-violet-500 text-white hover:bg-violet-600"
+            className="bg-primary text-white hover:bg-violet-600"
             disabled={joining}
             onClick={signedIn ? join : signIn}
           >

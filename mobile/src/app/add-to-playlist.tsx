@@ -8,6 +8,7 @@ import {
   removeSongFromPlaylistApi,
 } from '@moodify/shared/api/playlists';
 import { getPlaylistDisplayTitle } from '@moodify/shared/lib/entityDisplay';
+import { countKey } from '@moodify/shared/lib/listens';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import type { Song } from '@moodify/shared/types';
 import { useTranslate } from '@/hooks/useTranslate';
@@ -120,7 +121,7 @@ function AddToPlaylist({ song }: { song: Song }) {
           return (
             <MediaRow
               title={getPlaylistDisplayTitle(item, i18n.language, translate)}
-              subtitle={`${item.songs.length} ${t('sidebar.subtitle.songs')}`}
+              subtitle={`${item.songs.length} ${t(countKey('tracks', item.songs.length, i18n.language))}`}
               images={item.images}
               onPress={() => void toggle(item._id, isIn)}
               right={<Check checked={isIn} onPress={() => void toggle(item._id, isIn)} />}

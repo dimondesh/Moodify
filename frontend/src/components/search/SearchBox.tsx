@@ -60,7 +60,7 @@ const SearchBox = ({
     <Popover open={open} onOpenChange={setIsOpen}>
       <PopoverAnchor asChild>
         <div ref={anchorRef} className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 w-4 h-4 pointer-events-none" />
           <form
             role="search"
             onSubmit={(e) => {

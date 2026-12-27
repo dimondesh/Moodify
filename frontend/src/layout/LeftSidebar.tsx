@@ -25,7 +25,7 @@ import { LibraryItemRow } from "@/components/library/LibraryItemRow";
 import { LibraryItemCard } from "@/components/library/LibraryItemCard";
 
 const LeftSidebar = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const authLoading = useAuthStore((s) => s.isLoading);
   const quickCreatePlaylist = useQuickCreatePlaylist();
@@ -67,7 +67,7 @@ const LeftSidebar = () => {
   ));
   GridSkeleton.displayName = "GridSkeleton";
 
-  const displayContext = { t, artists, myPlaylists };
+  const displayContext = { t, language: i18n.language, artists, myPlaylists };
   const showLoading = !user
     ? authLoading && !isOffline
     : isLoading;
@@ -76,7 +76,7 @@ const LeftSidebar = () => {
     <div className="h-full min-h-0 flex flex-col bg-[#0f0f0f]">
       {user && (
         <div className="p-4 flex justify-between items-center border-b border-[#2a2a2a]">
-          <div className="flex items-center text-gray-300">
+          <div className="flex items-center text-zinc-300">
             <Library className="size-4 mr-3" />
             <span className="text-sm font-semibold">{t("sidebar.library")}</span>
           </div>
@@ -84,7 +84,7 @@ const LeftSidebar = () => {
             <Button
               variant="ghost"
               size="icon"
-              className="hover:bg-transparent! text-gray-300 hover:text-white! h-6 w-6"
+              className="hover:bg-transparent! text-zinc-300 hover:text-white! h-6 w-6"
               onClick={() => void quickCreatePlaylist()}
               title={t("sidebar.createPlaylist")}
             >
@@ -123,7 +123,7 @@ const LeftSidebar = () => {
                     libraryViewMode === "list" ? "grid" : "list",
                   )
                 }
-                className="text-gray-400 hover:text-white mt-0.5 hover:bg-transparent! h-8 w-8 p-0 flex-shrink-0"
+                className="text-zinc-400 hover:text-white mt-0.5 hover:bg-transparent! h-8 w-8 p-0 flex-shrink-0"
               >
                 {libraryViewMode === "list" ? (
                   <Grid3X3 className="w-4 h-4" />
@@ -202,7 +202,7 @@ const LoginPrompt = () => {
     <div className="h-full flex flex-col items-center justify-center p-4 text-center space-y-4">
       <div className="relative">
         <div className="relative bg-zinc-900 rounded-full p-4">
-          <LibraryIcon className="size-8 text-[#8b5cf6]" />
+          <LibraryIcon className="size-8 text-primary" />
         </div>
       </div>
 

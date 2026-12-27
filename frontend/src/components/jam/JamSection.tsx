@@ -98,7 +98,7 @@ function JamMembers({ session }: { session: JamSession }) {
         ))}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-[#a78bfa]">
+        <span className="block text-sm font-semibold text-violet-400">
           {t("jam.title")}
         </span>
         <span className="block truncate text-xs text-zinc-400">
@@ -292,7 +292,7 @@ function InviteFriends({ session }: { session: JamSession }) {
                   )}
                 </span>
                 {done ? (
-                  <Check className="size-4 shrink-0 text-[#8b5cf6]" />
+                  <Check className="size-4 shrink-0 text-primary" />
                 ) : (
                   <UserPlus className="size-4 shrink-0 text-zinc-400" />
                 )}

@@ -253,7 +253,6 @@ const HomePageComponent = () => {
         title={t(`homepage.${section.id}`)}
         items={section.items as DisplayItem[]}
         isLoading={false}
-        t={t}
         limit={12}
         priorityCount={isFirstHorizontal ? 4 : 0}
         onShowAll={getShowAllHandler(section)}

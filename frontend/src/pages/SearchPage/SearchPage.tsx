@@ -91,12 +91,12 @@ const SearchPage = () => {
             <div className="mb-6">
               <SearchBox
                 emptyPath="/search"
-                inputClassName="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-4 text-base text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#8b5cf6] transition duration-150 ease-in-out"
+                inputClassName="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-4 text-base text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-primary transition duration-150 ease-in-out"
               />
             </div>
           )}
           {queryParam ? (
-            <h1 className="hidden md:block text-2xl sm:text-3xl font-bold mb-6 text-center text-white">
+            <h1 className="hidden md:block text-2xl sm:text-3xl font-bold mb-6 text-white">
               {t("searchpage.resultsFor")} "{queryParam}"
             </h1>
           ) : (
@@ -109,7 +109,7 @@ const SearchPage = () => {
           {error && <p className="text-red-500">{t("errors.somethingWentWrong")}</p>}
 
           {queryParam && !isSearchLoading && !error && !hasResults && (
-            <p className="text-gray-400 text-center">
+            <p className="text-zinc-400">
               {t("searchpage.noResults")}
             </p>
           )}

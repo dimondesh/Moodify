@@ -17,6 +17,7 @@ import {
   playlistOwnerLabel,
 } from '@moodify/shared/lib/entityDisplay';
 import { formatPlaylistTotalDuration } from '@moodify/shared/lib/format';
+import { countKey } from '@moodify/shared/lib/listens';
 import {
   canEditPlaylistTracks,
   canShowPlaylistLibraryToggle,
@@ -277,7 +278,7 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
 
 function PlaylistContent({ playlist }: { playlist: Playlist }) {
   const tabBar = useTabBarInset();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { userId, title, canEditTracks, collaborators, context } = usePlaylistPage(playlist);
   const mixId = userId && isGeneratedPlaylistType(playlist.type) ? playlist._id : undefined;
   const translate = useTranslate();
@@ -286,7 +287,7 @@ function PlaylistContent({ playlist }: { playlist: Playlist }) {
   const { playing, play } = usePlaylistPlay(playlist);
   const songs = playlist.songs ?? [];
   const summary = [
-    `${songs.length} ${t(songs.length !== 1 ? 'pages.playlist.songs' : 'pages.playlist.song')}`,
+    `${songs.length} ${t(countKey('tracks', songs.length, i18n.language))}`,
     formatPlaylistTotalDuration(
       songs.reduce((total, song) => total + song.duration, 0),
       translate,

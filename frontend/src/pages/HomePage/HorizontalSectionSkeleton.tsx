@@ -8,7 +8,7 @@ const HorizontalSectionSkeleton = () => (
       <div className="h-4 w-16 bg-zinc-800/80 rounded animate-pulse shrink-0" />
     </div>
 
-    <ScrollArea className="w-full whitespace-nowrap rounded-md">
+    <ScrollArea className="-mx-2 w-[calc(100%+1rem)] whitespace-nowrap rounded-md">
       <div className="flex pb-4">
         {Array.from({ length: 12 }).map((_, i) => (
           <EntitySectionCardSkeleton key={i} />

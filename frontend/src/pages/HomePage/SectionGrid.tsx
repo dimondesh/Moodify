@@ -1,5 +1,5 @@
+import SectionHeader from "@/components/SectionHeader";
 import { useNavigate } from "react-router-dom";
-import { Button } from "../../components/ui/button";
 import type { Song } from "@moodify/shared/types";
 import PlayButton from "@/components/home/PlayButton";
 import SectionGridSkeleton from "./SectionGridSkeleton";
@@ -121,18 +121,10 @@ const SectionGrid = ({
 
   return (
     <div className="mb-8">
-      <div className="flex items-center justify-between mb-4 ">
-        <h2 className="text-xl sm:text-2xl font-bold">{title}</h2>
-        {safeSongs.length > 4 && (
-          <Button
-            variant="link"
-            className="text-sm text-zinc-400 hover:text-white"
-            onClick={handleShowAll}
-          >
-            {t("searchpage.showAll")}
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        title={title}
+        onShowAll={safeSongs.length > 4 ? handleShowAll : undefined}
+      />
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {songsToShow.map((song) => {
           const originalIndex = safeSongs.findIndex((s) => s._id === song._id);
@@ -183,7 +175,7 @@ const SectionGrid = ({
                   {song.title || t("common.noTitle")}
                 </button>
               </h3>
-              <p className="text-xs text-gray-400 truncate">
+              <p className="text-xs text-zinc-400 truncate">
                 {getArtistNamesDisplay(song.artist)}
               </p>
             </div>

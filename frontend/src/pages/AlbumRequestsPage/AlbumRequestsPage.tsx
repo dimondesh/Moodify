@@ -152,7 +152,7 @@ const useSubtitle = ({ status, artistName, missingTracks }: AlbumRequest) => {
 };
 
 const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#8b5cf6]";
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
 
 /** The whole album is a link once it can be opened. */
 const AlbumLink = ({
@@ -390,7 +390,7 @@ export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
       <form onSubmit={handleSubmit}>
         <div
           className={cn(
-            "flex h-10 items-center gap-2 rounded-full bg-zinc-800/50 pl-4 pr-1 ring-1 ring-transparent transition focus-within:ring-[#8b5cf6]",
+            "flex h-10 items-center gap-2 rounded-full bg-zinc-800/50 pl-4 pr-1 ring-1 ring-transparent transition focus-within:ring-primary",
             linkError && "ring-red-500/70",
           )}
         >
@@ -419,7 +419,7 @@ export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
             title={inPanel ? t("albumRequests.submit") : undefined}
             aria-label={t("albumRequests.submit")}
             className={cn(
-              "relative h-8 shrink-0 rounded-full bg-[#8b5cf6] text-sm font-semibold text-white transition-colors hover:bg-[#7c3aed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:bg-white/10 disabled:text-zinc-400",
+              "relative h-8 shrink-0 rounded-full bg-primary text-sm font-semibold text-white transition-colors hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:bg-white/10 disabled:text-zinc-400",
               inPanel ? "flex w-8 items-center justify-center" : "px-4",
             )}
           >
@@ -470,7 +470,7 @@ export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
         >
           {t("albumRequests.clear")}
         </AlertDialogTrigger>
-        <AlertDialogContent className="border-zinc-700 bg-zinc-900 text-white">
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="text-white">
               {t("albumRequests.clearTitle")}
@@ -480,11 +480,11 @@ export function AlbumRequests({ inPanel = false }: { inPanel?: boolean }) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-none bg-zinc-800 text-white hover:bg-zinc-700">
+            <AlertDialogCancel className="border-none bg-zinc-800/50 text-white hover:bg-zinc-600">
               {t("albumRequests.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
+              className="bg-primary text-white hover:bg-violet-600"
               onClick={() => remove()}
             >
               {t("albumRequests.clear")}

@@ -4,7 +4,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import { usePlaylistStore } from "@/stores/usePlaylistStore";
 import { usePlaylist } from "@/hooks/queries";
 import PlaylistDetailsSkeleton from "@/components/ui/skeletons/PlaylistDetailsSkeleton";
-import { format } from "date-fns";
+import { formatDate } from "@/lib/formatDate";
+import { countKey } from "@moodify/shared/lib/listens";
 import { Button } from "@/components/ui/button";
 import { CollectionSongList } from "@/components/CollectionSongList/CollectionSongList";
 import { formatPlaylistTotalDuration, getArtistNames } from "@/lib/utils";
@@ -346,7 +347,7 @@ const PlaylistDetailsPage = () => {
           <h1 className="text-2xl sm:text-3xl mb-6 font-bold">
             {t("pages.playlist.notFoundTitle")}
           </h1>
-          <p className="text-gray-400">{t("pages.playlist.notFoundDesc")}</p>
+          <p className="text-zinc-400">{t("pages.playlist.notFoundDesc")}</p>
         </div>
       </>
     );
@@ -394,7 +395,7 @@ const PlaylistDetailsPage = () => {
   const getPlaylistSongDateLabel = (song: Song) => {
     if (isLikedSongsPlaylist) {
       return song.likedAt
-        ? format(new Date(song.likedAt), "MMM dd, yyyy")
+        ? formatDate(song.likedAt, i18n.language)
         : "N/A";
     }
     if (currentPlaylist.type === "USER_CREATED") {
@@ -403,10 +404,10 @@ const PlaylistDetailsPage = () => {
         .filter(Boolean)
         .map((date) => new Date(date).getTime());
       const added = song.addedAt ?? (earliest.length ? Math.max(...earliest) : null);
-      return added ? format(new Date(added), "MMM dd, yyyy") : "\u2014";
+      return added ? formatDate(added, i18n.language) : "\u2014";
     }
     return song.createdAt
-      ? format(new Date(song.createdAt), "MMM dd, yyyy")
+      ? formatDate(song.createdAt, i18n.language)
       : "N/A";
   };
   const collaborators = playlistCollaborators(currentPlaylist);
@@ -449,7 +450,7 @@ const PlaylistDetailsPage = () => {
                     () => void refetchPlaylist(),
                   )
                 }
-                className="group w-64 h-64 sm:w-[200px] sm:h-[200px] lg:w-[240px] lg:h-[240px] shadow-xl rounded-md object-cover flex-shrink-0 mx-auto sm:mx-0 overflow-hidden border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8b5cf6] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f0f0f]"
+                className="group w-64 h-64 sm:w-[200px] sm:h-[200px] lg:w-[240px] lg:h-[240px] shadow-xl rounded-md object-cover flex-shrink-0 mx-auto sm:mx-0 overflow-hidden border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f0f0f]"
                 title={t("pages.playlist.actions.edit")}
               >
                 <CoverImage
@@ -477,11 +478,11 @@ const PlaylistDetailsPage = () => {
                 {displayTitle}
               </h1>
               {playlistDescriptionText && (
-                <p className="text-gray-400 text-base mt-2 break-words">
+                <p className="text-zinc-400 text-base mt-2 break-words">
                   {playlistDescriptionText}
                 </p>
               )}
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 text-xs sm:text-sm text-gray-100 mt-2">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 text-xs sm:text-sm text-zinc-100 mt-2">
                 {isOwner &&
                   (currentPlaylist.isPublic ? (
                     <Unlock className="size-3.5" />
@@ -518,7 +519,7 @@ const PlaylistDetailsPage = () => {
                     onClick={() => setPeopleOpen(true)}
                     aria-label={t("pages.playlist.collab.title")}
                     title={people.map((person) => person.fullName).join(", ")}
-                    className="flex items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8b5cf6]"
+                    className="flex items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     {collaborators.slice(0, 4).map((person) => (
                       <img
@@ -537,9 +538,13 @@ const PlaylistDetailsPage = () => {
                 )}
                 <span className="hidden lg:inline">
                   • {(currentPlaylist.songs || []).length}{" "}
-                  {(currentPlaylist.songs || []).length !== 1
-                    ? t("pages.playlist.songs")
-                    : t("pages.playlist.song")}
+                  {t(
+                    countKey(
+                      "tracks",
+                      (currentPlaylist.songs || []).length,
+                      i18n.language,
+                    ),
+                  )}
                 </span>
                 {(currentPlaylist.songs || []).length > 0 && (
                   <span className="hidden lg:inline">

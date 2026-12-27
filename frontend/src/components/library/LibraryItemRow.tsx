@@ -87,12 +87,12 @@ export function LibraryItemRow({
           {downloaded && (
             <Download
               className={cn(
-                "text-[#8b5cf6] flex-shrink-0",
+                "text-primary flex-shrink-0",
                 isSidebar ? "size-3" : "size-4",
               )}
             />
           )}
-          <p className="text-sm text-gray-400 truncate">
+          <p className="text-sm text-zinc-400 truncate">
             {display.subtitle}
           </p>
         </div>

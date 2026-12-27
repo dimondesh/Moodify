@@ -58,7 +58,7 @@ const MoodifyLoader = ({
           <div
             key={i}
             className={cn(
-              "rounded-full bg-violet-500",
+              "rounded-full bg-primary",
               config.dot,
               reducedMotion ? "opacity-70" : "animate-dot-pulse",
             )}
@@ -72,7 +72,7 @@ const MoodifyLoader = ({
       {text ? (
         <p
           className={cn(
-            "text-center text-gray-400 font-light",
+            "text-center text-zinc-400 font-light",
             config.text,
             textClassName,
           )}

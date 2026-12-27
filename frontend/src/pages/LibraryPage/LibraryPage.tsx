@@ -18,7 +18,7 @@ import { LibraryItemRow } from "@/components/library/LibraryItemRow";
 import { LibraryItemCard } from "@/components/library/LibraryItemCard";
 
 const LibraryPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const quickCreatePlaylist = useQuickCreatePlaylist();
   const {
@@ -57,7 +57,7 @@ const LibraryPage = () => {
     );
   }
 
-  const displayContext = { t, artists, myPlaylists };
+  const displayContext = { t, language: i18n.language, artists, myPlaylists };
 
   return (
     <>
@@ -118,7 +118,7 @@ const LibraryPage = () => {
                       libraryViewMode === "grid" ? "list" : "grid",
                     )
                   }
-                  className="text-gray-400 hover:text-white hover:bg-zinc-800/50 h-12 w-12 p-0 flex-shrink-0"
+                  className="text-zinc-400 hover:text-white hover:bg-zinc-800/50 h-12 w-12 p-0 flex-shrink-0"
                 >
                   {libraryViewMode === "grid" ? (
                     <List className="w-5 h-5" />
@@ -133,7 +133,7 @@ const LibraryPage = () => {
               {isLoadingDownloaded ? (
                 <MoodifyLoader className="py-16" />
               ) : filteredLibraryItems.length === 0 ? (
-                <p className="text-gray-400 px-2">
+                <p className="text-zinc-400 px-2">
                   {librarySearchQuery.trim()
                     ? t("sidebar.noSearchResults")
                     : t("sidebar.emptyLibrary")}

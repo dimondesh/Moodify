@@ -28,7 +28,7 @@ import { useChatStore } from "@/stores/useChatStore";
 import type { ShareEntity } from "@/stores/useUIStore";
 
 const FIELD =
-  "h-10 w-full rounded-md bg-zinc-800 text-base text-white placeholder:text-zinc-500 outline-none focus-visible:ring-2 focus-visible:ring-violet-500 lg:text-sm";
+  "h-10 w-full rounded-md bg-zinc-800 text-base text-white placeholder:text-zinc-500 outline-none focus-visible:ring-2 focus-visible:ring-primary lg:text-sm";
 const SECONDARY =
   "h-11 min-w-0 flex-1 bg-zinc-800 text-white hover:bg-zinc-700";
 
@@ -109,12 +109,12 @@ function FriendPicker({
                   className={cn(
                     "size-13 rounded-full object-cover ring-2 ring-offset-2 ring-offset-zinc-900 transition-shadow",
                     checked
-                      ? "ring-violet-500"
+                      ? "ring-primary"
                       : "ring-transparent group-hover:ring-zinc-600",
                   )}
                 />
                 {checked && (
-                  <span className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-violet-500 text-white">
+                  <span className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-white">
                     <Check className="size-3.5" strokeWidth={3} />
                   </span>
                 )}
@@ -255,7 +255,7 @@ function SharePanel({
             <Button
               type="submit"
               disabled={sending}
-              className="h-11 w-full bg-violet-500 text-white hover:bg-violet-600"
+              className="h-11 w-full bg-primary text-white hover:bg-violet-600"
             >
               {sending && <Loader2 className="mr-2 size-4 animate-spin" />}
               {t("common.send")}

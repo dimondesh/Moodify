@@ -116,7 +116,7 @@ export function CollaboratorsDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="bg-zinc-900 text-white border-0 sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("pages.playlist.collab.title")}</DialogTitle>
             <DialogDescription
@@ -178,7 +178,7 @@ export function CollaboratorsDialog({
           {isOwner && (
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
-                className="flex-1 bg-violet-500 text-white hover:bg-violet-600"
+                className="flex-1 bg-primary text-white hover:bg-violet-600"
                 disabled={busy}
                 onClick={() => void copyLink()}
               >

@@ -26,7 +26,7 @@ export function CircularProgress({
     <svg
       viewBox={`0 0 ${SIZE} ${SIZE}`}
       className={cn(
-        "size-5 text-[#8b5cf6]",
+        "size-5 text-primary",
         percent > 0 ? "-rotate-90" : "animate-spin",
         className,
       )}

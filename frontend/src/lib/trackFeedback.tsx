@@ -55,7 +55,7 @@ export async function giveTrackFeedback(songId: string, feedback: TrackFeedback)
         {i18n.t(feedback.kind === "hide" ? "songFeedback.hidden" : "songFeedback.disliked")}
         <button
           type="button"
-          className="shrink-0 font-semibold text-[#8b5cf6]"
+          className="shrink-0 font-semibold text-primary"
           onClick={() => void undo(current.id)}
         >
           {i18n.t("songFeedback.undo")}

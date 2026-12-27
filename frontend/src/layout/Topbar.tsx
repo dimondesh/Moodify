@@ -239,13 +239,13 @@ const Topbar = () => {
                 "h-8 rounded-full transition-colors hover:bg-transparent! ",
                 location.pathname === "/"
                   ? "text-white"
-                  : "text-gray-300 hover:text-white",
+                  : "text-zinc-300 hover:text-white",
               ),
             }),
           )}
         >
           {location.pathname === "/" ? (
-            <Home className="w-4 h-4 text-[#8b5cf6]" />
+            <Home className="w-4 h-4 text-primary" />
           ) : (
             <HomeIcon className="w-4 h-4" />
           )}
@@ -258,15 +258,15 @@ const Topbar = () => {
       >
         <SearchBox
           emptyPath="/"
-          inputClassName="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-12 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-[#8b5cf6] transition"
+          inputClassName="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-12 text-sm text-white placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-primary transition"
           trailing={
             <Link
               to="/search"
               className={cn(
                 "absolute right-3 top-1/2 -translate-y-1/2 hover:text-white transition-colors",
                 location.pathname === "/search"
-                  ? "text-[#8b5cf6]"
-                  : "text-gray-400",
+                  ? "text-primary"
+                  : "text-zinc-400",
               )}
               title={t("sidebar.search")}
             >
@@ -282,7 +282,7 @@ const Topbar = () => {
           <Button
             variant="ghost"
             size="sm"
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white md:hidden"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white md:hidden"
             onClick={() => {
               setIsSearchVisible(false);
               if (location.pathname.startsWith("/search")) {
@@ -317,7 +317,7 @@ const Topbar = () => {
               size="icon"
               variant="ghost"
               className={`hover:bg-transparent! h-8 w-8 ${
-                rightPanel === "friends" ? "text-[#8b5cf6]" : "text-gray-400"
+                rightPanel === "friends" ? "text-primary" : "text-zinc-400"
               }`}
               onClick={() =>
                 setRightPanel(rightPanel === "friends" ? null : "friends")
@@ -338,8 +338,8 @@ const Topbar = () => {
                   className: cn(
                     "hover:bg-transparent! h-8 w-8 relative",
                     location.pathname === "/chat"
-                      ? "text-[#8b5cf6]"
-                      : "text-gray-400",
+                      ? "text-primary"
+                      : "text-zinc-400",
                   ),
                 }),
               )}
@@ -351,7 +351,7 @@ const Topbar = () => {
                 <MessageCircle className="w-4 h-4" />
               )}
               {totalUnread > 0 && (
-                <span className="absolute -top-1 -right-1 bg-[#8b5cf6] text-white text-xs rounded-full h-4 px-1.5 flex items-center justify-center font-semibold min-w-[16px]">
+                <span className="absolute -top-1 -right-1 bg-primary text-white text-xs rounded-full h-4 px-1.5 flex items-center justify-center font-semibold min-w-[16px]">
                   {totalUnread > 99 ? "99+" : totalUnread}
                 </span>
               )}
@@ -376,7 +376,7 @@ const Topbar = () => {
                         alt="avatar"
                         className="object-cover"
                       />
-                      <AvatarFallback className="bg-[#8b5cf6] text-white font-semibold">
+                      <AvatarFallback className="bg-primary text-white font-semibold">
                         {authUser.fullName?.[0]}
                       </AvatarFallback>
                     </Avatar>
@@ -395,7 +395,7 @@ const Topbar = () => {
                           alt="avatar"
                           className="object-cover"
                         />
-                        <AvatarFallback className="bg-[#8b5cf6] text-white font-semibold">
+                        <AvatarFallback className="bg-primary text-white font-semibold">
                           {authUser.fullName?.[0]}
                         </AvatarFallback>
                       </Avatar>
@@ -421,7 +421,7 @@ const Topbar = () => {
                         alt="avatar"
                         className="object-cover"
                       />
-                      <AvatarFallback className="bg-[#8b5cf6] text-white font-semibold">
+                      <AvatarFallback className="bg-primary text-white font-semibold">
                         {authUser.fullName?.[0]}
                       </AvatarFallback>
                     </Avatar>
@@ -477,7 +477,7 @@ const Topbar = () => {
               <Button
                 asChild
                 variant="ghost"
-                className="text-gray-300 hover:text-white hover:bg-zinc-800/50"
+                className="text-zinc-300 hover:text-white hover:bg-zinc-800/50"
               >
                 <Link to="/register" state={{ mode: "signup" }}>
                   Sign Up
@@ -485,7 +485,7 @@ const Topbar = () => {
               </Button>
               <Button
                 asChild
-                className="bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
+                className="bg-primary text-white hover:bg-violet-600"
               >
                 <Link to="/login">Log In</Link>
               </Button>

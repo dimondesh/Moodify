@@ -1,3 +1,4 @@
+import SectionHeader from "@/components/SectionHeader";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -10,7 +11,6 @@ import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import type { Song } from "@moodify/shared/types";
 import { listensKey } from "@moodify/shared/lib/listens";
-import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { SaveSongToLibraryControl } from "@/layout/SaveSongToLibraryControl";
 
@@ -70,18 +70,10 @@ const TopTracksThisMonth: React.FC<TopTracksThisMonthProps> = ({
 
   return (
     <div className="mt-12">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl sm:text-2xl font-bold">
-          {t("pages.profile.topTracksThisMonth")}
-        </h2>
-        <Button
-          variant="link"
-          className="text-sm text-zinc-400 hover:text-white p-0 h-auto"
-          onClick={handleShowAllTracks}
-        >
-          {t("pages.profile.showAll")}
-        </Button>
-      </div>
+      <SectionHeader
+        title={t("pages.profile.topTracksThisMonth")}
+        onShowAll={handleShowAllTracks}
+      />
       <div className="grid gap-2 xl:grid-cols-2 xl:gap-4">
       <HeroCard
         entity={topTrack}

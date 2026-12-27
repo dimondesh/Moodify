@@ -70,7 +70,7 @@ export function ConnectDevicesButton({
           variant="ghost"
           className={cn(
             "hover:text-white hover:bg-transparent!",
-            remote ? "text-[#8b5cf6]" : "text-gray-400",
+            remote ? "text-primary" : "text-zinc-400",
             className,
           )}
           title={t("connect.title")}
@@ -133,14 +133,14 @@ export function DeviceList({
             {isPlaying ? (
               <Equalizer />
             ) : (
-              <CurrentIcon className="size-6 text-[#8b5cf6]" />
+              <CurrentIcon className="size-6 text-primary" />
             )}
           </div>
           <div className="min-w-0">
             <div className="text-sm font-semibold text-white">
               {t("connect.current")}
             </div>
-            <div className="truncate text-sm text-[#8b5cf6]">
+            <div className="truncate text-sm text-primary">
               {label(current)}
             </div>
           </div>
@@ -227,7 +227,7 @@ function AudioOutputs() {
             onClick={() => chooseAudioOutput(id)}
             className={cn(
               "flex w-full items-center gap-3 rounded-md p-2 text-left text-sm hover:bg-white/10 focus-visible:bg-white/10 focus:outline-none",
-              selected ? "text-[#8b5cf6]" : "text-white",
+              selected ? "text-primary" : "text-white",
             )}
           >
             <Icon
@@ -255,7 +255,7 @@ export function RemoteDeviceBar() {
   const remote = useConnectStore(selectRemoteDevice);
   if (!remote) return null;
   return (
-    <div className="flex h-6 items-center justify-end gap-2 bg-[#8b5cf6] px-4 text-xs font-medium text-white">
+    <div className="flex h-6 items-center justify-end gap-2 bg-primary px-4 text-xs font-medium text-white">
       <MonitorSpeaker className="size-3.5 shrink-0" />
       <span className="truncate">
         {t("connect.listeningOn", { device: remote.name })}

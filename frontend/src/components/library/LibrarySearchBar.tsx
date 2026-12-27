@@ -14,18 +14,18 @@ interface LibrarySearchBarProps {
 
 const variantStyles = {
   sidebar: {
-    button: "text-gray-400 hover:text-white hover:bg-transparent! mt-0.5 h-8 w-8 p-0",
+    button: "text-zinc-400 hover:text-white hover:bg-transparent! mt-0.5 h-8 w-8 p-0",
     buttonIcon: "w-4 h-4",
     collapsedWidth: "w-8",
-    input: "w-full bg-zinc-800/50 rounded-md py-2 pl-10 pr-4 text-sm text-white placeholder:text-gray-400 focus:outline-none transition duration-150 ease-in-out cursor-pointer",
-    searchIcon: "absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none",
+    input: "w-full bg-zinc-800/50 rounded-md py-2 pl-10 pr-4 text-sm text-white placeholder:text-zinc-400 focus:outline-none transition duration-150 ease-in-out cursor-pointer",
+    searchIcon: "absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400 w-4 h-4 pointer-events-none",
   },
   page: {
-    button: "text-gray-400 hover:text-white hover:bg-zinc-800/50 h-12 w-12 p-0",
+    button: "text-zinc-400 hover:text-white hover:bg-zinc-800/50 h-12 w-12 p-0",
     buttonIcon: "size-5",
     collapsedWidth: "w-12",
-    input: "w-full bg-zinc-800/50 rounded-md py-3 pl-12 pr-4 text-base text-white placeholder:text-gray-400 focus:outline-none transition duration-150 ease-in-out",
-    searchIcon: "absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none",
+    input: "w-full bg-zinc-800/50 rounded-md py-3 pl-12 pr-4 text-base text-white placeholder:text-zinc-400 focus:outline-none transition duration-150 ease-in-out",
+    searchIcon: "absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 w-5 h-5 pointer-events-none",
   },
 } as const;
 

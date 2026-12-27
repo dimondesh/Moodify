@@ -90,7 +90,7 @@ export const EditProfileDialog: React.FC<EditProfileDialogProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[425px] bg-zinc-900 text-white border-zinc-700">
+      <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle className="text-white">
             {t("pages.editProfileDialog.title")}
@@ -122,7 +122,7 @@ export const EditProfileDialog: React.FC<EditProfileDialogProps> = ({
               accept="image/*"
               onChange={handleFileChange}
               ref={fileInputRef}
-              className="hidden file:text-sm file:font-medium file:cursor-pointer file:bg-[#8b5cf6] file:text-white file:border-0 file:rounded-md file:px-3 file:py-1 file:mr-3 file:hover:bg-[#7c3aed] bg-[#1a1a1a] text-white border-[#2a2a2a] focus:border-[#8b5cf6] focus:ring-[#8b5cf6]"
+              className="hidden file:text-sm file:font-medium file:cursor-pointer file:bg-primary file:text-white file:border-0 file:rounded-md file:px-3 file:py-1 file:mr-3 file:hover:bg-violet-600 bg-[#1a1a1a] text-white border-[#2a2a2a] focus:border-primary focus:ring-primary"
             />
           </div>
           <div className="space-y-2">
@@ -133,7 +133,7 @@ export const EditProfileDialog: React.FC<EditProfileDialogProps> = ({
               id="fullName"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="bg-zinc-800 text-white border-zinc-700 focus:ring-violet-500"
+              className="bg-zinc-800 text-white border-zinc-700 focus:ring-primary"
               required
             />
           </div>
@@ -150,7 +150,7 @@ export const EditProfileDialog: React.FC<EditProfileDialogProps> = ({
           <Button
             onClick={handleSubmit}
             disabled={isLoading}
-            className="bg-violet-600 hover:bg-violet-700 text-white"
+            className="bg-primary hover:bg-violet-600 text-white"
           >
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("pages.editProfileDialog.save")}

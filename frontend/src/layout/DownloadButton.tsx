@@ -275,7 +275,7 @@ export const DownloadButton = memo(
         {status === "downloaded" && !finishing && (
           <span className="relative inline-flex">
             {celebrate && (
-              <span className="absolute inset-0 rounded-full bg-[#8b5cf6] animate-download-ripple pointer-events-none" />
+              <span className="absolute inset-0 rounded-full bg-primary animate-download-ripple pointer-events-none" />
             )}
           <svg
             className={`size-8 text-white/80 group-hover:text-white transition-colors ${
@@ -295,8 +295,8 @@ export const DownloadButton = memo(
               cx="12"
               cy="12"
               r="10"
-              fill="#805AD5"
-              stroke="#805AD5"
+              fill="#8b5cf6"
+              stroke="#8b5cf6"
             ></circle>
             <path d="m16 12-4 4-4-4m4-4v7"></path>
           </svg>

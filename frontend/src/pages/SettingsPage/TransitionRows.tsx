@@ -23,7 +23,7 @@ export function TransitionRows() {
           id="automix-toggle"
           checked={automix}
           onCheckedChange={setAutomix}
-          className="data-[state=checked]:bg-violet-600"
+         
         />
       </SettingsRow>
       <SettingsRow

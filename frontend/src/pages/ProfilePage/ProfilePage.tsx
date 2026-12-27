@@ -18,6 +18,8 @@ import { CoverDominantBackdrop } from "@/components/CoverDominantBackdrop";
 import { useDominantCoverGradient } from "@/hooks/useDominantCoverGradient";
 import CardStrip from "@/components/profile/CardStrip";
 import { useTranslation } from "react-i18next";
+import { countKey } from "@moodify/shared/lib/listens";
+import SectionHeader from "@/components/SectionHeader";
 import { Helmet } from "react-helmet-async";
 import { useUIStore } from "../../stores/useUIStore";
 import RecentlyListenedArtists from "@/components/profile/RecentlyListenedArtists";
@@ -59,7 +61,7 @@ function relationToDisplayItem(item: ProfileListItem): DisplayItem {
 }
 
 const ProfilePage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { userId } = useParams<{ userId: string }>();
   const { isEditProfileDialogOpen, openEditProfileDialog, closeAllDialogs } =
     useUIStore();
@@ -137,28 +139,31 @@ const ProfilePage = () => {
     title: t("pages.profile.playlistsSection"),
     apiEndpoint: `/users/${userId}/playlists`,
   };
+  const followersCount = profileData.followersCount ?? 0;
+  const followingCount =
+    (profileData.followingUsersCount ?? 0) +
+    (profileData.followingArtistsCount ?? 0);
+  const playlistsCount = publicPlaylistDisplayItems.length;
   const stats = [
     {
-      value: profileData.followersCount ?? 0,
-      label: t("pages.profile.followers"),
+      value: followersCount,
+      label: t(countKey("followers", followersCount, i18n.language)),
       list: {
         title: t("pages.profile.followersSection"),
         apiEndpoint: `/users/${userId}/followers`,
       },
     },
     {
-      value:
-        (profileData.followingUsersCount ?? 0) +
-        (profileData.followingArtistsCount ?? 0),
-      label: t("pages.profile.following"),
+      value: followingCount,
+      label: t(countKey("following", followingCount, i18n.language)),
       list: {
         title: t("pages.profile.followingSection"),
         apiEndpoint: `/users/${userId}/following`,
       },
     },
     {
-      value: publicPlaylistDisplayItems.length,
-      label: t("hubpage.playlists"),
+      value: playlistsCount,
+      label: t(countKey("playlists", playlistsCount, i18n.language)),
       list: playlistsList,
     },
   ];
@@ -272,20 +277,14 @@ const ProfilePage = () => {
           {publicPlaylistDisplayItems.length > 0 && (
             <>
               <div className="mt-12 sm:hidden">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-xl font-bold">
-                    {t("pages.profile.playlists")}
-                  </h2>
-                  {publicPlaylistDisplayItems.length > PHONE_PLAYLIST_LIMIT && (
-                    <Link
-                      to="/list"
-                      state={playlistsList}
-                      className="text-sm font-bold text-zinc-400"
-                    >
-                      {t("pages.profile.showAll")}
-                    </Link>
-                  )}
-                </div>
+                <SectionHeader
+                  title={t("pages.profile.playlists")}
+                  listState={
+                    publicPlaylistDisplayItems.length > PHONE_PLAYLIST_LIMIT
+                      ? playlistsList
+                      : null
+                  }
+                />
                 <CardStrip
                   items={publicPlaylistDisplayItems.slice(
                     0,

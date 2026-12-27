@@ -49,7 +49,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
           <MessageCircle className="w-4 h-4 mr-2" />
           {t("sidebar.messages")}
           {totalUnread > 0 && (
-            <span className="ml-auto bg-violet-600 text-white text-[10px] rounded-full h-5 min-w-5 px-1.5 flex items-center justify-center font-bold">
+            <span className="ml-auto bg-primary text-white text-[10px] rounded-full h-5 min-w-5 px-1.5 flex items-center justify-center font-bold">
               {totalUnread > 99 ? "99+" : totalUnread}
             </span>
           )}
@@ -137,12 +137,12 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
                     alt="avatar"
                     className="object-cover"
                   />
-                  <AvatarFallback className="bg-[#8b5cf6] text-white font-semibold">
+                  <AvatarFallback className="bg-primary text-white font-semibold">
                     {authUser.fullName?.[0]}
                   </AvatarFallback>
                 </Avatar>
                 {totalUnread > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-violet-600 ring-2 ring-[#0f0f0f]" />
+                  <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-[#0f0f0f]" />
                 )}
               </Button>
             </DrawerTrigger>
@@ -159,7 +159,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
                       alt="avatar"
                       className="object-cover"
                     />
-                    <AvatarFallback className="bg-[#8b5cf6] text-white font-semibold">
+                    <AvatarFallback className="bg-primary text-white font-semibold">
                       {authUser.fullName?.[0]}
                     </AvatarFallback>
                   </Avatar>
@@ -177,7 +177,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
               asChild
               variant="ghost"
               size="sm"
-              className="text-gray-300 hover:text-white hover:bg-zinc-800/50"
+              className="text-zinc-300 hover:text-white hover:bg-zinc-800/50"
             >
               <Link to="/register" state={{ mode: "signup" }}>
                 Sign Up
@@ -186,7 +186,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
             <Button
               asChild
               size="sm"
-              className="bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
+              className="bg-primary text-white hover:bg-primary"
             >
               <Link to="/login">Log In</Link>
             </Button>

@@ -105,7 +105,7 @@ const TopTracksPage = () => {
       <div className="p-4 sm:p-6 bg-zinc-900 min-h-screen text-white">
         <h1 className="text-2xl sm:text-3xl mb-6 font-bold">{pageTitle}</h1>
         <div className="text-center py-8">
-          <p className="text-gray-400">
+          <p className="text-zinc-400">
             {t("pages.profile.noTopTracksThisMonth")}
           </p>
         </div>

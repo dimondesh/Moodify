@@ -19,12 +19,12 @@ export function StatusPage({
     <div className="flex h-full min-h-[70vh] items-center justify-center">
       <div className="space-y-8 px-4 text-center">
         <div className="flex justify-center">
-          <Icon className="h-24 w-24 text-violet-500" />
+          <Icon className="h-24 w-24 text-primary" />
         </div>
         <div className="space-y-4">
           <h1 className="text-7xl font-bold text-white">{code}</h1>
           <h2 className="text-2xl font-semibold text-white">{title}</h2>
-          <p className="mx-auto max-w-md text-neutral-400">{description}</p>
+          <p className="mx-auto max-w-md text-zinc-400">{description}</p>
         </div>
         <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
           {children}

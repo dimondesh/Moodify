@@ -57,7 +57,7 @@ export function JamInvites() {
         </Button>
         <Button
           size="sm"
-          className="bg-[#8b5cf6] text-white hover:bg-[#7c3aed]"
+          className="bg-primary text-white hover:bg-violet-600"
           onClick={join}
         >
           {t("jam.join")}

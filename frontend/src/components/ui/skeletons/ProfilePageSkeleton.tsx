@@ -9,7 +9,7 @@ const FixedRowSectionSkeleton = () => (
       <div className="h-7 sm:h-8 w-40 sm:w-56 max-w-[70%] bg-zinc-800 rounded animate-pulse" />
       <div className="h-4 w-16 bg-zinc-800/80 rounded animate-pulse shrink-0" />
     </div>
-    <div className="flex flex-nowrap gap-1 sm:gap-2 overflow-x-hidden">
+    <div className="-mx-2 flex flex-nowrap gap-1 sm:gap-2 overflow-x-hidden">
       {Array.from({ length: 6 }).map((_, i) => (
         <EntitySectionCardSkeleton key={i} />
       ))}

@@ -80,7 +80,7 @@ const FriendsActivity = () => {
       <ScrollArea className="min-h-0 flex-1 pr-2 -mr-2">
         <div className="p-2 space-y-0.5">
           {visibleUsers.length === 0 ? (
-            <p className="text-gray-400 text-center text-sm p-4">
+            <p className="text-zinc-400 text-center text-sm p-4">
               {t("friendsActivity.noFriends")}
             </p>
           ) : (
@@ -147,13 +147,13 @@ function FriendActivityCard({
               alt={userObj.fullName}
               className="object-cover"
             />
-            <AvatarFallback className="bg-[#8b5cf6] text-white text-xs font-semibold">
+            <AvatarFallback className="bg-primary text-white text-xs font-semibold">
               {userObj.fullName?.[0] || "U"}
             </AvatarFallback>
           </Avatar>
           <div
             className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0f0f0f] ${
-              isOnline ? "bg-green-500" : "bg-gray-500"
+              isOnline ? "bg-green-500" : "bg-zinc-500"
             }`}
             aria-hidden="true"
           />
@@ -169,18 +169,18 @@ function FriendActivityCard({
             <div>
               <button
                 type="button"
-                className="inline-block max-w-full truncate text-xs text-white font-medium text-left hover:text-[#8b5cf6]"
+                className="inline-block max-w-full truncate text-xs text-white font-medium text-left hover:text-primary"
                 onClick={(e) => onSongClick(e, track.albumId)}
               >
                 {track.songTitle}
               </button>
-              <div className="text-[11px] text-gray-400 truncate leading-snug">
+              <div className="text-[11px] text-zinc-400 truncate leading-snug">
                 {track.artists.map((artist, index) => (
                   <span key={artist.artistId}>
                     <button
                       type="button"
                       onClick={(e) => onArtistClick(e, artist.artistId)}
-                      className="hover:text-[#8b5cf6]"
+                      className="hover:text-primary"
                     >
                       {artist.artistName}
                     </button>
@@ -190,7 +190,7 @@ function FriendActivityCard({
               </div>
             </div>
           ) : (
-            <p className="text-[11px] text-gray-400 truncate">{idleLabel}</p>
+            <p className="text-[11px] text-zinc-400 truncate">{idleLabel}</p>
           )}
         </div>
       </div>
@@ -202,7 +202,7 @@ function LoadingShell() {
   return (
     <div className="h-full bg-[#0f0f0f] flex flex-col">
       <div className="flex-1 flex items-center justify-center">
-        <HeadphonesIcon className="size-8 animate-pulse text-gray-400" />
+        <HeadphonesIcon className="size-8 animate-pulse text-zinc-400" />
       </div>
     </div>
   );
@@ -214,14 +214,14 @@ const LoginPrompt = () => {
     <div className="h-full flex flex-col items-center justify-center p-4 text-center space-y-4">
       <div className="relative">
         <div className="relative bg-zinc-900 rounded-full p-4">
-          <HeadphonesIcon className="size-8 text-[#8b5cf6]" />
+          <HeadphonesIcon className="size-8 text-primary" />
         </div>
       </div>
       <div className="space-y-2 max-w-[250px]">
         <h3 className="text-base font-semibold text-white">
           {t("friendsActivity.loginPromptTitle")}
         </h3>
-        <p className="text-sm text-gray-400">
+        <p className="text-sm text-zinc-400">
           {t("friendsActivity.loginPromptDescription")}
         </p>
       </div>

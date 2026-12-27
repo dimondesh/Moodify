@@ -28,7 +28,7 @@ export function AppIconRow() {
             onClick={() => setAppIcon(icon)}
             className={cn(
               "rounded-full p-0.5 ring-2 transition-shadow",
-              icon === current ? "ring-violet-500" : "ring-transparent hover:ring-zinc-600",
+              icon === current ? "ring-primary" : "ring-transparent hover:ring-zinc-600",
             )}
           >
             <img

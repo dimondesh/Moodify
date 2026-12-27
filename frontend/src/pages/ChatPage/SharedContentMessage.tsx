@@ -196,7 +196,7 @@ export const SharedContentMessage: React.FC<SharedContentMessageProps> = ({
           size="sm"
           className={`flex-1 ${
             isAdded
-              ? "bg-violet-600 hover:bg-violet-700"
+              ? "bg-primary hover:bg-violet-600"
               : "bg-zinc-700 hover:bg-zinc-600"
           }`}
           onClick={handleAddToLibrary}

@@ -278,7 +278,7 @@ const UniversalPlayButton = ({
         } ${className}`;
     }
 
-    return `hidden sm:flex bg-violet-500 hover:bg-violet-400 hover:scale-105 transition-all rounded-full w-12 h-12
+    return `hidden sm:flex bg-primary hover:bg-violet-400 hover:scale-105 transition-all rounded-full w-12 h-12
       opacity-0 translate-y-2 group-hover:translate-y-0 ${
         isCurrentlyPlayingFromThisEntity
           ? "opacity-100"

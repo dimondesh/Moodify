@@ -1,5 +1,6 @@
 // frontend/src/pages/HomePage/HorizontalSection.tsx
 
+import SectionHeader from "@/components/SectionHeader";
 import React, {
   useRef,
   useState,
@@ -11,7 +12,6 @@ import { Button } from "../../components/ui/button";
 import { ScrollArea, ScrollBar } from "../../components/ui/scroll-area";
 import type { Song } from "@moodify/shared/types";
 import HorizontalSectionSkeleton from "./HorizontalSectionSkeleton";
-import { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { DESKTOP_MEDIA_QUERY } from "@/constants/breakpoints";
@@ -29,7 +29,6 @@ interface HorizontalSectionProps {
   totalCount?: number;
   /** First N cards skip lazy loading (home LCP). */
   priorityCount?: number;
-  t: TFunction;
 }
 
 const HorizontalSectionComponent: React.FC<HorizontalSectionProps> = ({
@@ -40,7 +39,6 @@ const HorizontalSectionComponent: React.FC<HorizontalSectionProps> = ({
   limit = 6,
   totalCount,
   priorityCount = 0,
-  t,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -138,18 +136,11 @@ const HorizontalSectionComponent: React.FC<HorizontalSectionProps> = ({
 
   return (
     <div className="mb-4 sm:mb-8 relative group/section">
-      <div className="flex items-center justify-between mb-2 sm:mb-4">
-        <h2 className="text-xl sm:text-2xl font-bold">{title}</h2>
-        {canShowAll && (
-          <Button
-            variant="link"
-            className="text-sm text-zinc-400 hover:text-white"
-            onClick={onShowAll}
-          >
-            {t("searchpage.showAll")}
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        title={title}
+        onShowAll={canShowAll ? onShowAll : undefined}
+        className="mb-2 sm:mb-4"
+      />
 
       {isDesktop && canScrollLeft && (
         <Button
@@ -173,7 +164,7 @@ const HorizontalSectionComponent: React.FC<HorizontalSectionProps> = ({
       )}
 
       <ScrollArea
-        className="w-full whitespace-nowrap rounded-md"
+        className="-mx-2 w-[calc(100%+1rem)] whitespace-nowrap rounded-md"
         ref={scrollContainerRef}
       >
         <div className="flex pb-4">

@@ -1,4 +1,26 @@
 {
+  "counts": {
+    "tracks": {
+      "one": "song",
+      "few": "songs",
+      "many": "songs"
+    },
+    "followers": {
+      "one": "follower",
+      "few": "followers",
+      "many": "followers"
+    },
+    "following": {
+      "one": "following",
+      "few": "following",
+      "many": "following"
+    },
+    "playlists": {
+      "one": "playlist",
+      "few": "playlists",
+      "many": "playlists"
+    }
+  },
   "jam": {
     "title": "Jam",
     "about": "Listen to the same music with friends at the same moment, each on your own device.",

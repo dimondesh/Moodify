@@ -46,7 +46,7 @@ const OnboardingGeneratingScreen = () => {
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-3">
               {t("onboarding.generatingTitle")}
             </h1>
-            <p className="text-gray-400 text-sm sm:text-base lg:text-lg">
+            <p className="text-zinc-400 text-sm sm:text-base lg:text-lg">
               {t("onboarding.generatingSubtitle")}
             </p>
           </header>

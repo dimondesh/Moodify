@@ -21,7 +21,7 @@ export function LibraryToggleIcon({
   armed,
   resetKey,
   className,
-  checkedClassName = "text-[#8b5cf6]",
+  checkedClassName = "text-primary",
   uncheckedClassName = "text-white/80 group-hover:text-white transition-colors",
 }: LibraryToggleIconProps) {
   const reducedMotion = useReducedMotion();
@@ -49,7 +49,7 @@ export function LibraryToggleIcon({
   return (
     <span className="relative inline-flex">
       {animate && (
-        <span className="absolute inset-0 rounded-full bg-[#8b5cf6] animate-download-ripple pointer-events-none" />
+        <span className="absolute inset-0 rounded-full bg-primary animate-download-ripple pointer-events-none" />
       )}
       <CheckedIcon
         className={cn(

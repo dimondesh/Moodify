@@ -1,7 +1,7 @@
 // frontend/src/pages/SearchPage/UserGrid.tsx
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "../../components/ui/button";
+import SectionHeader from "@/components/SectionHeader";
 import type { User } from "@moodify/shared/types";
 import SectionGridSkeleton from "../../components/ui/skeletons/PlaylistSkeleton";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -41,18 +41,13 @@ const UserGrid: React.FC<UserGridProps> = ({
 
   return (
     <div className="mb-8 w-full">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl sm:text-2xl font-bold text-white">{title}</h2>
-        {!expanded && users.length > 5 && (
-          <Button
-            variant="link"
-            className="text-sm text-zinc-400 hover:text-white"
-            onClick={() => setShowAll(!showAll)}
-          >
-            {showAll ? t("searchpage.showLess") : t("searchpage.showAll")}
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        title={title}
+        onShowAll={
+          !expanded && users.length > 5 ? () => setShowAll(!showAll) : undefined
+        }
+        actionLabel={showAll ? t("searchpage.showLess") : undefined}
+      />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         {usersToShow.map((user) => (

@@ -386,7 +386,7 @@ export function PlaylistDiscoverSection({
 
       {isRoot && (
         <div className="relative w-full max-w-lg mb-6">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 w-4 h-4 pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
@@ -394,7 +394,7 @@ export function PlaylistDiscoverSection({
             placeholder={t("pages.playlist.discover.searchPlaceholder")}
             spellCheck={false}
             autoComplete="off"
-            className="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-4 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-[#8b5cf6] transition"
+            className="w-full bg-zinc-800/50 rounded-full py-2 pl-10 pr-4 text-sm text-white placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-primary transition"
           />
         </div>
       )}

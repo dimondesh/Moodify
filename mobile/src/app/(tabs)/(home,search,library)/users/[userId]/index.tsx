@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getPlaylistDisplayTitle } from '@moodify/shared/lib/entityDisplay';
-import { listensKey } from '@moodify/shared/lib/listens';
+import { countKey, listensKey } from '@moodify/shared/lib/listens';
 import { Avatar } from '@/components/Avatar';
 import { CollectionTopBar } from '@/components/CollectionTopBar';
 import { HeroCard, HeroLine } from '@/components/HeroCard';
@@ -193,19 +193,19 @@ export default function ProfileScreen() {
             <Stat
               testID="profile-followers"
               value={profile.followersCount ?? 0}
-              label={t('pages.profile.followers')}
+              label={t(countKey('followers', profile.followersCount ?? 0, i18n.language))}
               onPress={() => openUserList(userId, 'followers')}
             />
             <Stat
               testID="profile-following"
               value={followingCount}
-              label={t('pages.profile.following')}
+              label={t(countKey('following', followingCount, i18n.language))}
               onPress={() => openUserList(userId, 'following')}
             />
             <Stat
               testID="profile-playlists"
               value={playlists.length}
-              label={t('hubpage.playlists')}
+              label={t(countKey('playlists', playlists.length, i18n.language))}
               onPress={() => openUserList(userId, 'playlists')}
             />
           </View>

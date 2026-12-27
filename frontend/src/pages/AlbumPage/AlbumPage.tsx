@@ -6,7 +6,8 @@ import { Pause, Play } from "lucide-react";
 import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { useLibraryStore } from "@/stores/useLibraryStore";
-import { format } from "date-fns";
+import { formatDate } from "@/lib/formatDate";
+import { countKey } from "@moodify/shared/lib/listens";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -35,7 +36,7 @@ const albumPlaybackContext = (album: Album) => ({
 
 const AlbumPage = () => {
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const { albumId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -126,7 +127,7 @@ const AlbumPage = () => {
           <h1 className="text-2xl sm:text-3xl mb-6 font-bold">
             {t("pages.album.notFoundTitle")}
           </h1>
-          <p className="text-gray-400">{t("pages.album.notFoundDesc")}</p>
+          <p className="text-zinc-400">{t("pages.album.notFoundDesc")}</p>
         </div>
       </>
     );
@@ -159,7 +160,7 @@ const AlbumPage = () => {
 
   const type = currentAlbum.type;
   const getAlbumSongDateLabel = (song: (typeof currentAlbum.songs)[number]) =>
-    song.createdAt ? format(new Date(song.createdAt), "MMM dd, yyyy") : "N/A";
+    song.createdAt ? formatDate(song.createdAt, i18n.language) : "N/A";
   return (
     <>
       <Helmet>
@@ -207,13 +208,13 @@ const AlbumPage = () => {
               <h1 className="text-4xl sm:text-5xl lg:text-7xl font-bold mt-2 mb-2 sm:my-4 break-words">
                 {currentAlbum.title}
               </h1>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 text-xs sm:text-sm text-gray-100">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 text-xs sm:text-sm text-zinc-100">
                 <span className="font-medium text-white">
                   {currentAlbum.artist.map((artist, index) => (
                     <span key={artist._id}>
                       <button
                         onClick={() => handleArtistClick(artist._id)}
-                        className="hover:text-[#8b5cf6] focus:outline-none focus:text-[#8b5cf6] cursor-pointer"
+                        className="hover:text-primary focus:outline-none focus:text-primary cursor-pointer"
                       >
                         {artist.name}
                       </button>
@@ -223,9 +224,13 @@ const AlbumPage = () => {
                 </span>
                 <span>
                   • {currentAlbum.songs.length}{" "}
-                  {currentAlbum.songs.length !== 1
-                    ? t("pages.album.songs")
-                    : t("pages.album.song")}
+                  {t(
+                    countKey(
+                      "tracks",
+                      currentAlbum.songs.length,
+                      i18n.language,
+                    ),
+                  )}
                 </span>
                 <span>• {currentAlbum.releaseYear}</span>
               </div>

@@ -138,14 +138,14 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
   if (!playlist) return null;
 
   const inputClass =
-    "w-full rounded-none border border-[#3d3d3d] bg-[#1f1f1f] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#8b5cf6] focus:outline-none focus:ring-0";
+    "w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:outline-none focus:ring-0";
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton
         className={cn(
-          "max-w-[calc(100vw-1.5rem)] gap-0 rounded-none border-0 bg-zinc-900 p-0 text-white shadow-xl sm:max-w-[560px]",
+          "max-w-[calc(100vw-1.5rem)] gap-0 p-0 sm:max-w-[560px]",
           "[&_[data-slot=dialog-close]]:text-zinc-300 [&_[data-slot=dialog-close]]:hover:text-white",
         )}
       >
@@ -160,13 +160,13 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
             {/* Left: cover + visibility + save */}
             <div className="flex flex-col gap-4">
               <div
-                className="relative aspect-square w-full max-w-[200 px] shrink-0 overflow-hidden rounded-none border border-[#3d3d3d] bg-[#1a1a1a] md:max-w-none"
+                className="relative aspect-square w-full max-w-[200px] shrink-0 overflow-hidden rounded-md border border-zinc-700 bg-zinc-800 md:max-w-none"
                 aria-label={t("pages.playlist.editDialog.fieldCover")}
               >
                 <button
                   type="button"
                   onClick={handleEditCover}
-                  className="group absolute inset-0 z-0 cursor-pointer border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#8b5cf6] focus-visible:ring-offset-0"
+                  className="group absolute inset-0 z-0 cursor-pointer border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0"
                   aria-label={t("pages.playlist.form.editCover")}
                 >
                   {imagePreviewUrl ? (
@@ -191,7 +191,7 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
                         type="button"
                         size="icon"
                         variant="ghost"
-                        className="h-9 w-9 rounded-none border border-[#3d3d3d] bg-black/55 text-white hover:bg-black/75 hover:text-white"
+                        className="h-9 w-9 rounded-md border border-zinc-700 bg-black/55 text-white hover:bg-black/75 hover:text-white"
                         aria-label={t("pages.playlist.form.coverMenu")}
                       >
                         <MoreHorizontal className="h-5 w-5" />
@@ -199,10 +199,10 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                       align="end"
-                      className="min-w-[10rem] rounded-none p-0"
+                      className="min-w-[10rem]"
                     >
                       <DropdownMenuItem
-                        className="rounded-none focus:bg-zinc-800/50 focus:text-white"
+                        className="rounded-md focus:bg-zinc-800/50 focus:text-white"
                         onSelect={() => {
                           setTimeout(() => handleEditCover(), 0);
                         }}
@@ -210,7 +210,7 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
                         {t("pages.playlist.form.editCover")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        className="rounded-none text-red-400 focus:bg-zinc-800/50 focus:text-red-300"
+                        className="rounded-md text-red-400 focus:bg-zinc-800/50 focus:text-red-300"
                         disabled={!canDeleteCover}
                         onSelect={() => {
                           if (canDeleteCover) handleDeleteCover();
@@ -261,7 +261,7 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
             <button
               type="button"
               onClick={() => setIsPublic(!isPublic)}
-              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-none border border-[#3d3d3d] bg-transparent px-3 py-2 text-left text-xs font-medium text-white transition-colors hover:bg-[#333333] sm:text-sm"
+              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md border border-zinc-700 bg-transparent px-3 py-2 text-left text-xs font-medium text-white transition-colors hover:bg-zinc-800 sm:text-sm"
             >
               {isPublic ? (
                 <>
@@ -285,7 +285,7 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
               type="button"
               onClick={handleSave}
               disabled={isLoading || !title.trim()}
-              className="h-auto min-h-10 shrink-0 rounded-none bg-[#8b5cf6] px-5 text-sm font-medium text-white hover:bg-[#7c3aed]"
+              className="h-auto min-h-10 shrink-0 rounded-md bg-primary px-5 text-sm font-medium text-white hover:bg-violet-600"
             >
               {isLoading
                 ? t("admin.common.saving")

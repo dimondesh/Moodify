@@ -3,6 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { countKey } from '@moodify/shared/lib/listens';
 import type { Album, Song } from '@moodify/shared/types';
 import { CollectionHeader, collectionMetaStyles } from '@/components/CollectionHeader';
 import { CollectionActions, PlayCircle } from '@/components/CollectionActions';
@@ -37,11 +38,11 @@ function useAlbumPlay(album: Album | undefined) {
 }
 
 function Header({ album, scrollY }: { album: Album; scrollY: SharedValue<number> }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const library = useAlbumInLibrary(album._id);
   const { playing, play } = useAlbumPlay(album);
   const facts = [
-    `${album.songs.length} ${t(album.songs.length !== 1 ? 'pages.album.songs' : 'pages.album.song')}`,
+    `${album.songs.length} ${t(countKey('tracks', album.songs.length, i18n.language))}`,
     album.releaseYear,
   ].filter(Boolean);
 

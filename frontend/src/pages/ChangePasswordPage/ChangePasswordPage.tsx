@@ -113,7 +113,7 @@ const ChangePasswordPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/settings")}
-            className="absolute -left-12 top-0 p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-colors z-10 hidden sm:block"
+            className="absolute -left-12 top-0 p-2 text-zinc-400 hover:text-white rounded-full hover:bg-white/10 transition-colors z-10 hidden sm:block"
             aria-label={t("changePassword.backToSettings")}
           >
             <ArrowLeft size={24} />
@@ -130,17 +130,17 @@ const ChangePasswordPage: React.FC = () => {
               <h1 className="text-3xl font-bold mb-2">
                 {t("changePassword.title")}
               </h1>
-              <p className="text-gray-400 text-sm">{user.email}</p>
+              <p className="text-zinc-400 text-sm">{user.email}</p>
             </div>
 
-            <p className="text-gray-400 text-sm text-center mb-4 shrink-0">
+            <p className="text-zinc-400 text-sm text-center mb-4 shrink-0">
               {t("changePassword.hint")}
             </p>
 
             <div>
               <Label
                 htmlFor="oldPassword"
-                className="text-sm text-gray-300 mb-2 block"
+                className="text-sm text-zinc-300 mb-2 block"
               >
                 {t("settings.oldPassword")}
               </Label>
@@ -155,12 +155,12 @@ const ChangePasswordPage: React.FC = () => {
                   }}
                   required
                   autoComplete="current-password"
-                  className="bg-gray-900 border-gray-700 py-6 pr-12"
+                  className="bg-zinc-900 border-zinc-700 py-6 pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowOldPassword(!showOldPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors"
                 >
                   {showOldPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -170,7 +170,7 @@ const ChangePasswordPage: React.FC = () => {
             <div className="mt-4">
               <Label
                 htmlFor="newPassword"
-                className="text-sm text-gray-300 mb-2 block"
+                className="text-sm text-zinc-300 mb-2 block"
               >
                 {t("settings.newPassword")}
               </Label>
@@ -183,12 +183,12 @@ const ChangePasswordPage: React.FC = () => {
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  className="bg-gray-900 border-gray-700 py-6 pr-12"
+                  className="bg-zinc-900 border-zinc-700 py-6 pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors"
                 >
                   {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -198,7 +198,7 @@ const ChangePasswordPage: React.FC = () => {
             <div className="mt-4">
               <Label
                 htmlFor="confirmPassword"
-                className="text-sm text-gray-300 mb-2 block"
+                className="text-sm text-zinc-300 mb-2 block"
               >
                 {t("settings.confirmPassword")}
               </Label>
@@ -211,12 +211,12 @@ const ChangePasswordPage: React.FC = () => {
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  className="bg-gray-900 border-gray-700 py-6 pr-12"
+                  className="bg-zinc-900 border-zinc-700 py-6 pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors"
                 >
                   {showConfirmPassword ? (
                     <EyeOff size={18} />
@@ -227,7 +227,7 @@ const ChangePasswordPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-gray-900/50 p-4 rounded-lg border border-gray-800 space-y-2 mt-6 shrink-0">
+            <div className="bg-zinc-900/50 p-4 rounded-lg border border-zinc-800 space-y-2 mt-6 shrink-0">
               {passwordRules.map((rule) => (
                 <div
                   key={rule.id}
@@ -239,10 +239,10 @@ const ChangePasswordPage: React.FC = () => {
                       className="text-green-500 mr-2 flex-shrink-0"
                     />
                   ) : (
-                    <X size={16} className="text-gray-600 mr-2 flex-shrink-0" />
+                    <X size={16} className="text-zinc-600 mr-2 flex-shrink-0" />
                   )}
                   <span
-                    className={rule.isValid ? "text-white" : "text-gray-500"}
+                    className={rule.isValid ? "text-white" : "text-zinc-500"}
                   >
                     {rule.text}
                   </span>
@@ -259,7 +259,7 @@ const ChangePasswordPage: React.FC = () => {
             <Button
               type="submit"
               disabled={isLoading || !isPasswordValid}
-              className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-4 shrink-0 disabled:opacity-50"
+              className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-4 shrink-0 disabled:opacity-50"
             >
               {t("settings.updatePasswordButton")}
             </Button>
@@ -267,7 +267,7 @@ const ChangePasswordPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate("/settings")}
-              className="mt-6 text-sm text-violet-500 hover:underline text-center sm:hidden"
+              className="mt-6 text-sm text-primary hover:underline text-center sm:hidden"
             >
               {t("changePassword.backToSettings")}
             </button>

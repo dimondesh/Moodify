@@ -27,7 +27,7 @@ export function RemoveSongFromPlaylistDialog({
 }: RemoveSongFromPlaylistDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="bg-zinc-900 text-white border-0">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="text-white">
             {t("pages.playlist.removeSongDialog.title")}

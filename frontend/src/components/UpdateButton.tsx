@@ -24,7 +24,7 @@ const UpdateButton = () => {
       title={title}
       disabled={busy}
       onClick={() => (app ? desktop?.installUpdate?.() : window.location.reload())}
-      className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full bg-[#8b5cf6] px-3 text-xs font-semibold tabular-nums text-white transition-colors hover:bg-[#7c4df0] disabled:cursor-default disabled:bg-[#8b5cf6]/40"
+      className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full bg-primary px-3 text-xs font-semibold tabular-nums text-white transition-colors hover:bg-violet-600 disabled:cursor-default disabled:bg-primary/40"
     >
       {label}
     </button>

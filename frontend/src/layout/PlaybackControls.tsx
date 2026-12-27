@@ -264,11 +264,11 @@ const SeekSlider = memo(function SeekSlider({
 
   return (
     <div className="flex items-center gap-3 w-full">
-      <div className="text-xs text-gray-400 font-mono tabular-nums">
+      <div className="text-xs text-zinc-400 font-mono tabular-nums">
         {formatTime(currentTime)}
       </div>
       {sliderNode}
-      <div className="text-xs text-gray-400 font-mono tabular-nums">
+      <div className="text-xs text-zinc-400 font-mono tabular-nums">
         {formatTime(duration)}
       </div>
     </div>
@@ -412,7 +412,7 @@ function JamCount() {
   const count = useJamStore((s) => s.session?.members.length);
   if (!count) return null;
   return (
-    <span className="absolute -right-1.5 -top-1.5 min-w-3.5 rounded-full bg-[#8b5cf6] px-1 text-center text-[9px] font-bold leading-3.5 text-white">
+    <span className="absolute -right-1.5 -top-1.5 min-w-3.5 rounded-full bg-primary px-1 text-center text-[9px] font-bold leading-3.5 text-white">
       {count}
     </span>
   );
@@ -739,7 +739,7 @@ const PlaybackControls = () => {
         className={`h-20 bg-[#0f0f0f] border-t border-[#2a2a2a] px-4 z-40 overflow-hidden
           ${isCompactView && isFullScreenPlayerOpen ? "hidden" : ""}`}
       >
-        <div className="flex items-center justify-center h-full text-gray-400">
+        <div className="flex items-center justify-center h-full text-zinc-400">
           {t("player.noSong")}
         </div>
       </footer>
@@ -783,7 +783,7 @@ const PlaybackControls = () => {
                       {currentSong.title}
                     </div>
                     {remoteDevice ? (
-                      <div className="flex min-w-0 items-center gap-1 text-xs text-[#a78bfa]">
+                      <div className="flex min-w-0 items-center gap-1 text-xs text-violet-400">
                         <MonitorSpeaker className="size-3.5 shrink-0" />
                         <span className="truncate">{remoteDevice.name}</span>
                       </div>
@@ -791,7 +791,7 @@ const PlaybackControls = () => {
                     <div className="flex min-w-0 items-center gap-1 truncate text-xs text-zinc-400">
                       {showSparkles && (
                         <Sparkles
-                          className="size-3.5 shrink-0 text-[#8b5cf6]"
+                          className="size-3.5 shrink-0 text-primary"
                           aria-hidden
                         />
                       )}
@@ -914,7 +914,7 @@ const PlaybackControls = () => {
                           <p className="text-zinc-400 text-base truncate mb-1 flex items-center gap-1 min-w-0">
                             {showSparkles && (
                               <Sparkles
-                                className="size-3.5 shrink-0 text-[#8b5cf6]"
+                                className="size-3.5 shrink-0 text-primary"
                                 aria-hidden
                               />
                             )}
@@ -958,7 +958,7 @@ const PlaybackControls = () => {
                           variant="ghost"
                           className={`hover:text-white ${
                             effectiveShuffleMode !== "off"
-                              ? "text-violet-500"
+                              ? "text-primary"
                               : "text-zinc-400"
                           }`}
                           onClick={toggleShuffle}
@@ -968,7 +968,7 @@ const PlaybackControls = () => {
                           <div className="relative flex flex-col items-center justify-center">
                             <Shuffle className="size-5.5" />
                             {effectiveShuffleMode === "smart" && (
-                              <div className="absolute right-3 -bottom-1 w-1 h-1 rounded-full bg-violet-500" />
+                              <div className="absolute right-3 -bottom-1 w-1 h-1 rounded-full bg-primary" />
                             )}
                           </div>
                         </Button>
@@ -1014,7 +1014,7 @@ const PlaybackControls = () => {
                           variant="ghost"
                           className={`hover:text-white ${
                             effectiveRepeatMode !== "off"
-                              ? "text-violet-500"
+                              ? "text-primary"
                               : "text-zinc-400"
                           }`}
                           onClick={toggleRepeatMode}
@@ -1039,7 +1039,7 @@ const PlaybackControls = () => {
                                   variant="ghost"
                                   className={`hover:text-white ${
                                     reverbEnabled
-                                      ? "text-violet-500"
+                                      ? "text-primary"
                                       : "text-zinc-400"
                                   }`}
                                   title={t("player.reverb")}
@@ -1081,7 +1081,7 @@ const PlaybackControls = () => {
                             variant="ghost"
                             className={`hover:text-white ${
                               instrumentalMode && !stemBlocked
-                                ? "text-violet-500"
+                                ? "text-primary"
                                 : "text-zinc-400"
                             } ${!user || stemBlocked ? "opacity-50 cursor-not-allowed" : ""}`}
                             disabled={
@@ -1206,14 +1206,14 @@ const PlaybackControls = () => {
                           handleAlbumClick(currentSong.albumId);
                         }
                       }}
-                      className="self-start max-w-full font-medium truncate text-left hover:text-[#8b5cf6] cursor-pointer focus:outline-none focus:text-[#8b5cf6] text-sm"
+                      className="self-start max-w-full font-medium truncate text-left hover:text-primary cursor-pointer focus:outline-none focus:text-primary text-sm"
                     >
                       {currentSong.title}
                     </button>
-                    <div className="text-xs text-gray-400 truncate flex items-center gap-1 min-w-0">
+                    <div className="text-xs text-zinc-400 truncate flex items-center gap-1 min-w-0">
                       {showSparkles && (
                         <Sparkles
-                          className="size-3.5 shrink-0 text-[#8b5cf6]"
+                          className="size-3.5 shrink-0 text-primary"
                           aria-hidden
                         />
                       )}
@@ -1223,7 +1223,7 @@ const PlaybackControls = () => {
                               <span key={artist._id}>
                                 <button
                                   onClick={() => handleArtistClick(artist._id)}
-                                  className="hover:text-[#8b5cf6] focus:outline-none focus:text-[#8b5cf6]"
+                                  className="hover:text-primary focus:outline-none focus:text-primary"
                                 >
                                   {artist.name}
                                 </button>
@@ -1248,8 +1248,8 @@ const PlaybackControls = () => {
                   variant="ghost"
                   className={`hover:text-white hover:bg-transparent! h-8 w-8 ${
                     effectiveShuffleMode !== "off"
-                      ? "text-[#8b5cf6]"
-                      : "text-gray-400"
+                      ? "text-primary"
+                      : "text-zinc-400"
                   }`}
                   onClick={toggleShuffle}
                   disabled={isAutoplayActive}
@@ -1258,14 +1258,14 @@ const PlaybackControls = () => {
                   <div className="relative flex flex-col items-center justify-center">
                     <Shuffle className="size-4.5" />
                     {effectiveShuffleMode === "smart" && (
-                      <div className="absolute -bottom-1 right-2 w-1 h-1 rounded-full bg-[#8b5cf6] " />
+                      <div className="absolute -bottom-1 right-2 w-1 h-1 rounded-full bg-primary " />
                     )}
                   </div>
                 </Button>
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="hover:text-white hover:bg-transparent! text-gray-400 h-8 w-8"
+                  className="hover:text-white hover:bg-transparent! text-zinc-400 h-8 w-8"
                   onClick={() => {
                     const { currentTime, seekToTime, playPrevious } =
                       usePlayerStore.getState();
@@ -1294,7 +1294,7 @@ const PlaybackControls = () => {
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="hover:text-white hover:bg-transparent! text-gray-400 h-8 w-8"
+                  className="hover:text-white hover:bg-transparent! text-zinc-400 h-8 w-8"
                   onClick={playNext}
                   disabled={isNextDisabled}
                 >
@@ -1305,8 +1305,8 @@ const PlaybackControls = () => {
                   variant="ghost"
                   className={`hover:text-white hover:bg-transparent! h-8 w-8 ${
                     effectiveRepeatMode !== "off"
-                      ? "text-[#8b5cf6]"
-                      : "text-gray-400"
+                      ? "text-primary"
+                      : "text-zinc-400"
                   }`}
                   onClick={toggleRepeatMode}
                   disabled={isAutoplayActive}
@@ -1335,8 +1335,8 @@ const PlaybackControls = () => {
                         ? !isFullScreenLyricsHidden
                         : isDesktopLyricsOpen
                     )
-                      ? "text-[#8b5cf6]"
-                      : "text-gray-400"
+                      ? "text-primary"
+                      : "text-zinc-400"
                   }`}
                   onClick={() => {
                     if (isDesktopFullScreenOpen) {
@@ -1355,7 +1355,7 @@ const PlaybackControls = () => {
                 size="icon"
                 variant="ghost"
                 className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
-                  instrumentalMode && !stemBlocked ? "text-[#8b5cf6]" : "text-gray-400"
+                  instrumentalMode && !stemBlocked ? "text-primary" : "text-zinc-400"
                 } ${!user || stemBlocked ? "opacity-50 cursor-not-allowed" : ""}`}
                 disabled={
                   !currentSong || !user || isInstrumentalLoading || stemBlocked
@@ -1384,7 +1384,7 @@ const PlaybackControls = () => {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className={`hover:text-white hover:bg-transparent! h-5 w-5 text-gray-400`}
+                      className={`hover:text-white hover:bg-transparent! h-5 w-5 text-zinc-400`}
                       title={t("player.reverb")}
                       disabled={!currentSong || !reverbEnabled}
                       onClick={() => {
@@ -1402,7 +1402,7 @@ const PlaybackControls = () => {
                   >
                     <DropdownMenuItem className="focus:bg-transparent">
                       <div className="flex items-center w-full gap-2">
-                        <span className="text-sm text-gray-400 w-8 mr-4">
+                        <span className="text-sm text-zinc-400 w-8 mr-4">
                           {t("player.reverb")}
                         </span>
                         <Slider
@@ -1427,8 +1427,8 @@ const PlaybackControls = () => {
                     variant="ghost"
                     className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
                       shownPanel === "devices" || isRemote
-                        ? "text-[#8b5cf6]"
-                        : "text-gray-400"
+                        ? "text-primary"
+                        : "text-zinc-400"
                     }`}
                     onClick={() => togglePanel("devices")}
                     aria-pressed={shownPanel === "devices"}
@@ -1442,7 +1442,7 @@ const PlaybackControls = () => {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="hover:text-white hover:bg-transparent! text-gray-400 h-4 w-4"
+                      className="hover:text-white hover:bg-transparent! text-zinc-400 h-4 w-4"
                       onClick={toggleMute}
                       disabled={isVolumeFixed}
                     >
@@ -1466,7 +1466,7 @@ const PlaybackControls = () => {
                   size="icon"
                   variant="ghost"
                   className={`relative hover:text-white hover:bg-transparent! h-5 w-5 ${
-                    shownPanel === "queue" ? "text-[#8b5cf6]" : "text-gray-400"
+                    shownPanel === "queue" ? "text-primary" : "text-zinc-400"
                   }`}
                   onClick={() => togglePanel("queue")}
                   aria-pressed={shownPanel === "queue"}
@@ -1478,7 +1478,7 @@ const PlaybackControls = () => {
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="hover:text-white hover:bg-transparent! text-gray-400 h-5 w-5"
+                  className="hover:text-white hover:bg-transparent! text-zinc-400 h-5 w-5"
                   onClick={() =>
                     isDesktopFullScreenOpen
                       ? closeDesktopFullScreen()

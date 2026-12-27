@@ -1,7 +1,6 @@
 import React, { useMemo, useRef, useState, useLayoutEffect, useCallback } from "react";
-import { Link } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 import type { Song } from "@moodify/shared/types";
+import SectionHeader from "@/components/SectionHeader";
 import EntitySectionCard from "./EntitySectionCard";
 import EntitySectionCardSkeleton from "@/components/ui/skeletons/EntitySectionCardSkeleton";
 import type { DisplayItem } from "@moodify/shared/types";
@@ -51,7 +50,6 @@ const FixedRowEntitySection: React.FC<FixedRowEntitySectionProps> = ({
   noticeSlot,
   className = "",
 }) => {
-  const { t } = useTranslation();
   const rowRef = useRef<HTMLDivElement>(null);
   const [fitCount, setFitCount] = useState(6);
 
@@ -119,7 +117,7 @@ const FixedRowEntitySection: React.FC<FixedRowEntitySectionProps> = ({
         </div>
         <div
           ref={rowRef}
-          className="flex flex-nowrap gap-1 sm:gap-2 overflow-x-hidden"
+          className="-mx-2 flex flex-nowrap gap-1 sm:gap-2 overflow-x-hidden"
         >
           {Array.from({ length: skeletonSlots }).map((_, i) => (
             <EntitySectionCardSkeleton key={i} />
@@ -150,22 +148,11 @@ const FixedRowEntitySection: React.FC<FixedRowEntitySectionProps> = ({
 
   return (
     <div className={`mb-12 mt-12 ${className}`.trim()}>
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-xl sm:text-2xl font-bold">{title}</h2>
-        {showAllState && (
-          <Link
-            to="/list"
-            state={showAllState}
-            className="text-sm font-bold text-zinc-400 hover:underline"
-          >
-            {t("pages.profile.showAll")}
-          </Link>
-        )}
-      </div>
+      <SectionHeader title={title} listState={showAllState} />
       {noticeSlot}
       <div
         ref={rowRef}
-        className="flex flex-nowrap gap-1 sm:gap-2 overflow-x-hidden"
+        className="-mx-2 flex flex-nowrap gap-1 sm:gap-2 overflow-x-hidden"
       >
         {itemsToShow.map((item) => (
           <EntitySectionCard

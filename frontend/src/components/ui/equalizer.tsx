@@ -8,7 +8,7 @@ const Equalizer = () => {
     return (
       <div className="flex items-end gap-[2px] w-4 h-4">
         {["h-[50%]", "h-full", "h-[70%]", "h-[40%]"].map((height) => (
-          <div key={height} className={`w-[2px] bg-violet-500 ${height}`} />
+          <div key={height} className={`w-[2px] bg-primary ${height}`} />
         ))}
       </div>
     );
@@ -16,10 +16,10 @@ const Equalizer = () => {
 
   return (
     <div className="flex items-end gap-[2px] w-4 h-4">
-      <div className="w-[2px] bg-violet-500 animate-[eqJump_1.2s_steps(5,end)_infinite] [animation-delay:0s]" />
-      <div className="w-[2px] bg-violet-500 animate-[eqJump_1s_steps(4,end)_infinite] [animation-delay:0.2s]" />
-      <div className="w-[2px] bg-violet-500 animate-[eqJump_1.3s_steps(6,end)_infinite] [animation-delay:0.1s]" />
-      <div className="w-[2px] bg-violet-500 animate-[eqJump_1.1s_steps(5,end)_infinite] [animation-delay:0.3s]" />
+      <div className="w-[2px] bg-primary animate-[eqJump_1.2s_steps(5,end)_infinite] [animation-delay:0s]" />
+      <div className="w-[2px] bg-primary animate-[eqJump_1s_steps(4,end)_infinite] [animation-delay:0.2s]" />
+      <div className="w-[2px] bg-primary animate-[eqJump_1.3s_steps(6,end)_infinite] [animation-delay:0.1s]" />
+      <div className="w-[2px] bg-primary animate-[eqJump_1.1s_steps(5,end)_infinite] [animation-delay:0.3s]" />
 
       <style>{`
         @keyframes eqJump {

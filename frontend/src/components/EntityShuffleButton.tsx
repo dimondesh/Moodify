@@ -83,7 +83,7 @@ export function EntityShuffleButton({
         aria-pressed={pref !== "off"}
         className={cn(
           "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full p-2 transition-colors group",
-          pref !== "off" ? "text-[#8b5cf6]" : "text-white/80 hover:text-white",
+          pref !== "off" ? "text-primary" : "text-white/80 hover:text-white",
           className,
         )}
       >
@@ -106,7 +106,7 @@ export function EntityShuffleButton({
       aria-pressed={pref !== "off"}
       className={cn(
         "relative flex items-center justify-center transition-colors",
-        pref !== "off" ? "text-violet-500" : "text-gray-400 hover:text-white",
+        pref !== "off" ? "text-primary" : "text-zinc-400 hover:text-white",
         className,
       )}
     >

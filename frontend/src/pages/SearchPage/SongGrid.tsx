@@ -1,7 +1,7 @@
 // src/pages/SearchPage/SongGrid.tsx
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "../../components/ui/button";
+import SectionHeader from "@/components/SectionHeader";
 import type { Song } from "@moodify/shared/types";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
 import SectionGridSkeleton from "../../components/ui/skeletons/PlaylistSkeleton";
@@ -48,18 +48,13 @@ const SongGridComponent = ({
 
   return (
     <div className="mb-6">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-lg sm:text-xl font-bold text-white">{title}</h2>
-        {!expanded && songs.length > 5 && (
-          <Button
-            variant="link"
-            className="text-sm text-gray-400 hover:text-[#8b5cf6]"
-            onClick={() => setShowAll(!showAll)}
-          >
-            {showAll ? t("searchpage.showLess") : t("searchpage.showAll")}
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        title={title}
+        onShowAll={
+          !expanded && songs.length > 5 ? () => setShowAll(!showAll) : undefined
+        }
+        actionLabel={showAll ? t("searchpage.showLess") : undefined}
+      />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         {songsToShow.map((song) => {

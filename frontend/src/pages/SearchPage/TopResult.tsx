@@ -1,3 +1,4 @@
+import SectionHeader from "@/components/SectionHeader";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Play } from "lucide-react";
@@ -5,7 +6,6 @@ import type { SearchResults } from "@moodify/shared/api/search";
 import type { Song } from "@moodify/shared/types";
 import { CoverImage } from "@/components/CoverImage";
 import HeroCard from "@/components/HeroCard";
-import { Button } from "@/components/ui/button";
 import Equalizer from "@/components/ui/equalizer";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 import { CDN_DEFAULT_ALBUM_COVER, CDN_DEFAULT_ARTIST_IMAGE } from "@/lib/cdn";
@@ -78,20 +78,10 @@ const TopResult = ({
 
   return (
     <section className="mb-6">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg sm:text-xl font-bold text-white">
-          {t("searchpage.topResult")}
-        </h2>
-        {sideSongs.length > 0 && (
-          <Button
-            variant="link"
-            className="h-auto p-0 text-sm text-zinc-400 hover:text-white"
-            onClick={onShowAllSongs}
-          >
-            {t("searchpage.showAll")}
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        title={t("searchpage.topResult")}
+        onShowAll={sideSongs.length > 0 ? onShowAllSongs : undefined}
+      />
       {/* Half width even with nothing beside it, so the card never stretches. */}
       <div className="grid gap-2 xl:grid-cols-2 xl:gap-4">
         <HeroCard

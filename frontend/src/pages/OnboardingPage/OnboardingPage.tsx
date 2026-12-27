@@ -223,10 +223,10 @@ const OnboardingPage = () => {
           {isSelected && (
             <>
               <span
-                className="absolute inset-0 rounded-full bg-violet-500/30 pointer-events-none"
+                className="absolute inset-0 rounded-full bg-primary/30 pointer-events-none"
                 aria-hidden
               />
-              <span className="absolute bottom-1 right-1 bg-violet-500 rounded-full p-1 shadow-lg shadow-black/40">
+              <span className="absolute bottom-1 right-1 bg-primary rounded-full p-1 shadow-lg shadow-black/40">
                 <Check className="w-4 h-4 text-black" strokeWidth={3} />
               </span>
             </>
@@ -235,7 +235,7 @@ const OnboardingPage = () => {
         <span
           className={cn(
             "text-sm lg:text-base font-medium text-center line-clamp-2 w-full leading-tight",
-            isSelected ? "text-white" : "text-gray-300",
+            isSelected ? "text-white" : "text-zinc-300",
           )}
         >
           {artist.name}
@@ -259,7 +259,7 @@ const OnboardingPage = () => {
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold mb-3">
               {t("onboarding.title")}
             </h1>
-            <p className="text-gray-400 text-sm sm:text-base lg:text-lg">
+            <p className="text-zinc-400 text-sm sm:text-base lg:text-lg">
               {t("onboarding.subtitle", {
                 count: TASTE_ONBOARDING_MIN_ARTISTS,
               })}
@@ -273,12 +273,12 @@ const OnboardingPage = () => {
           </header>
 
           <div className="relative mb-6 lg:mb-8 w-full max-w-2xl mx-auto">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("onboarding.searchPlaceholder")}
-              className="pl-11 bg-gray-900 border-gray-700 h-12 lg:h-14 rounded-full text-base"
+              className="pl-11 bg-zinc-900 border-zinc-700 h-12 lg:h-14 rounded-full text-base"
             />
           </div>
 
@@ -294,7 +294,7 @@ const OnboardingPage = () => {
             ) : isSearchMode && isSearching ? (
               <CardGridSkeleton count={6} />
             ) : displayArtists.length === 0 ? (
-              <p className="text-gray-400 text-center py-12 text-base">
+              <p className="text-zinc-400 text-center py-12 text-base">
                 {isSearchMode
                   ? t("onboarding.noSearchResults")
                   : t("onboarding.noArtists")}
@@ -328,7 +328,7 @@ const OnboardingPage = () => {
                   isLoading
                 }
                 onClick={() => void handleContinue()}
-                className="w-full max-w-md h-12 lg:h-14 text-base bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full disabled:opacity-50"
+                className="w-full max-w-md h-12 lg:h-14 text-base bg-primary hover:bg-violet-600 text-white font-bold rounded-full disabled:opacity-50"
               >
                 {isSubmitting
                   ? t("onboarding.submitting")
@@ -339,7 +339,7 @@ const OnboardingPage = () => {
                 variant="ghost2"
                 onClick={() => void handleLogout()}
                 disabled={isLoggingOut}
-                className="h-9 px-3 text-gray-400 hover:text-white"
+                className="h-9 px-3 text-zinc-400 hover:text-white"
               >
                 {t("topbar.logout")}
               </Button>

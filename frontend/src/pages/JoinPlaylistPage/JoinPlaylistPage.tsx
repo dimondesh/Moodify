@@ -105,7 +105,7 @@ const JoinPlaylistPage = () => {
             className="size-48 rounded-md object-cover shadow-xl"
           />
         ) : (
-          <Users className="size-20 text-violet-500" />
+          <Users className="size-20 text-primary" />
         )}
         <div className="space-y-2">
           {playlist?.owner && (
@@ -116,11 +116,11 @@ const JoinPlaylistPage = () => {
             </p>
           )}
           <h1 className="break-words text-2xl font-bold text-white">{title}</h1>
-          <p className="text-neutral-400">{hint}</p>
+          <p className="text-zinc-400">{hint}</p>
         </div>
         {(playlist || !signedIn) && (
           <Button
-            className="bg-violet-500 text-white hover:bg-violet-600"
+            className="bg-primary text-white hover:bg-violet-600"
             disabled={joining}
             onClick={signedIn ? () => void join() : signIn}
           >

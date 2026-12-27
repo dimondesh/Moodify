@@ -9,7 +9,7 @@ export function JamAddedBy({ song }: { song: Song }) {
   const inJam = useJamStore(isInJam);
   if (!inJam || !song.jamAddedBy) return null;
   return (
-    <span className="block truncate text-[#a78bfa]">
+    <span className="block truncate text-violet-400">
       {t("jam.addedBy", { name: song.jamAddedBy.name })}
     </span>
   );

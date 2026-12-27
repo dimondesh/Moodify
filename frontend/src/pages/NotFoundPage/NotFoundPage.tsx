@@ -20,13 +20,13 @@ export default function NotFoundPage() {
       <Button
         onClick={() => navigate(-1)}
         variant="outline"
-        className="bg-neutral-800 hover:bg-neutral-700 text-white border-neutral-700 w-full sm:w-auto"
+        className="bg-zinc-800 hover:bg-zinc-700 text-white border-zinc-700 w-full sm:w-auto"
       >
         {t("pages.notFound.goBack")}
       </Button>
       <Button
         onClick={() => navigate("/")}
-        className="bg-violet-500 hover:bg-violet-600 text-white w-full sm:w-auto"
+        className="bg-primary hover:bg-violet-600 text-white w-full sm:w-auto"
       >
         <Home className="mr-2 h-4 w-4" />
         {t("pages.notFound.backToHome")}

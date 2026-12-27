@@ -213,7 +213,6 @@ const HubDetailsPage = () => {
                 }))}
                 totalCount={section.albums.length}
                 isLoading={false}
-                t={t}
               />
             ))}
             <HorizontalSection
@@ -221,7 +220,6 @@ const HubDetailsPage = () => {
               items={albumPreviewItems}
               totalCount={data?.albums?.total}
               isLoading={false}
-              t={t}
               onShowAll={handleShowAllAlbums}
             />
             <HorizontalSection
@@ -229,7 +227,6 @@ const HubDetailsPage = () => {
               items={artistPreviewItems}
               totalCount={data?.artists?.total}
               isLoading={false}
-              t={t}
               onShowAll={handleShowAllArtists}
             />
             <HorizontalSection
@@ -237,7 +234,6 @@ const HubDetailsPage = () => {
               items={playlistPreviewItems}
               totalCount={data.playlists.total}
               isLoading={false}
-              t={t}
               onShowAll={handleShowAllPlaylists}
             />
           </div>

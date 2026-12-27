@@ -60,7 +60,7 @@ const MessageInput = ({
           placeholder={placeholderText}
           value={value}
           onChange={handleInputChange}
-          className="h-11 flex-1 rounded-xl bg-zinc-800/80 border-zinc-700/50 focus-visible:ring-violet-500/40"
+          className="h-11 flex-1 rounded-xl bg-zinc-800/80 border-zinc-700/50 focus-visible:ring-primary/40"
           onKeyDown={(e) => e.key === "Enter" && onSend(e)}
           disabled={!isMutual}
         />
@@ -68,7 +68,7 @@ const MessageInput = ({
           size="icon"
           onClick={onSend}
           disabled={isSendDisabled}
-          className="h-11 w-11 shrink-0 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40"
+          className="h-11 w-11 shrink-0 rounded-xl bg-primary hover:bg-violet-600 disabled:opacity-40"
         >
           <Send className="size-4" />
         </Button>

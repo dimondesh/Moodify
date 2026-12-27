@@ -48,7 +48,7 @@ const PlayButton = ({
     <Button
       size={"icon"}
       onClick={handlePlay}
-      className={`hidden sm:flex absolute bottom-3 right-2 bg-violet-500 hover:bg-violet-400 hover:scale-105 transition-all
+      className={`hidden sm:flex absolute bottom-3 right-2 bg-primary hover:bg-violet-400 hover:scale-105 transition-all
         opacity-0 translate-y-2 group-hover:translate-y-0 ${
           isCurrentlyPlayingFromThisList
             ? "opacity-100"

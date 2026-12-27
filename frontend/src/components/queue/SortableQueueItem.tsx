@@ -15,8 +15,8 @@ const styles = {
   grip: "h-5 w-5",
   cover: "w-12 h-12",
   title: "text-base font-medium truncate min-w-0! max-w-45",
-  subtitle: "text-sm text-gray-400 truncate",
-  meta: "text-sm text-gray-400",
+  subtitle: "text-sm text-zinc-400 truncate",
+  meta: "text-sm text-zinc-400",
   metaGap: "gap-2",
   removeBtn: "h-8 w-8",
   removeIcon: "h-4 w-4",
@@ -61,7 +61,7 @@ function QueueItemContent({
       className={cn(
         "flex items-center gap-2 group cursor-pointer touch-manipulation",
         styles.row,
-        isCurrent && "bg-[#8b5cf6]/20",
+        isCurrent && "bg-primary/20",
       )}
       onClick={(e) => {
         if (dragStartedRef.current) {
@@ -85,7 +85,7 @@ function QueueItemContent({
           className={cn(
             styles.grip,
             isDraggable
-              ? "text-gray-400 group-hover:text-white"
+              ? "text-zinc-400 group-hover:text-white"
               : "invisible",
           )}
         />
@@ -105,7 +105,7 @@ function QueueItemContent({
         <div
           className={cn(
             styles.title,
-            isCurrent ? "text-[#8b5cf6]" : "text-white",
+            isCurrent ? "text-primary" : "text-white",
           )}
         >
           {isCurrent && <PlayingIndicator />}
@@ -124,7 +124,7 @@ function QueueItemContent({
           size="icon"
           className={cn(
             styles.removeBtn,
-            "text-gray-400 hover:text-white lg:opacity-0 lg:group-hover:opacity-100",
+            "text-zinc-400 hover:text-white lg:opacity-0 lg:group-hover:opacity-100",
           )}
           onClick={(e) => onRemove(song._id, e)}
         >

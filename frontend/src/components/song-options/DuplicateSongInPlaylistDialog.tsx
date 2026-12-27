@@ -29,7 +29,7 @@ export function DuplicateSongInPlaylistDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="bg-[#0f0f0f] text-white border border-[#2a2a2a]">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="text-white">
             {t("songOptions.duplicateDialog.title", "Track already in playlist")}
@@ -45,12 +45,12 @@ export function DuplicateSongInPlaylistDialog({
         <AlertDialogFooter>
           <AlertDialogCancel
             onClick={onCancel}
-            className="rounded-none bg-zinc-800/50 text-white hover:bg-zinc-700 border-none"
+            className="bg-zinc-800/50 text-white hover:bg-zinc-600 border-none"
           >
             {t("songOptions.duplicateDialog.cancel", "Don't add")}
           </AlertDialogCancel>
           <AlertDialogAction
-            className="rounded-none bg-[#8b5cf6] text-white hover:bg-[#7c4fe0]"
+            className="bg-primary text-white hover:bg-violet-600"
             onClick={onConfirmAdd}
           >
             {t("songOptions.duplicateDialog.confirm", "Add anyway")}

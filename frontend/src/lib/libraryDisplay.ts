@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { countKey } from "@moodify/shared/lib/listens";
 import {
   CDN_DEFAULT_ALBUM_COVER,
   CDN_DEFAULT_ARTIST_IMAGE,
@@ -24,13 +25,14 @@ export interface LibraryItemDisplay {
 
 export interface LibraryItemDisplayContext {
   t: TFunction;
+  language: string;
   artists: Artist[];
   myPlaylists: Playlist[];
 }
 
 export function getLibraryItemDisplay(
   item: LibraryItem,
-  { t, artists, myPlaylists }: LibraryItemDisplayContext,
+  { t, language, artists, myPlaylists }: LibraryItemDisplayContext,
 ): LibraryItemDisplay {
   const unknownArtist = t("common.unknownArtist");
   let linkPath = "#";
@@ -52,11 +54,9 @@ export function getLibraryItemDisplay(
       if (playlistItem.playlistKind === "LIKED_SONGS") {
         const likedPl = myPlaylists.find((p) => p._id === playlistItem._id);
         const count = likedPl?.songs?.length ?? 0;
-        subtitle = `${t("sidebar.subtitle.playlist")} • ${count} ${
-          count !== 1
-            ? t("sidebar.subtitle.songs")
-            : t("sidebar.subtitle.song")
-        }`;
+        subtitle = `${t("sidebar.subtitle.playlist")} • ${count} ${t(
+          countKey("tracks", count, language),
+        )}`;
         coverDefault = CDN_LIKED_PLAYLIST_COVER;
       } else {
         subtitle = `${t("sidebar.subtitle.playlist")} • ${playlistOwnerLabel(

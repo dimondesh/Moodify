@@ -152,7 +152,7 @@ const AddSongToPlaylistSheet: React.FC<AddSongToPlaylistSheetProps> = ({
         className={cn(
           "w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors",
           checked
-            ? "bg-violet-500 border-violet-500"
+            ? "bg-primary border-primary"
             : "border-zinc-500 group-hover:border-white",
         )}
       >

@@ -73,9 +73,9 @@ export function LibraryItemCard({
           </p>
           <div className="flex items-center gap-1.5">
             {downloaded && (
-              <Download className="size-3 flex-shrink-0 text-[#8b5cf6]" />
+              <Download className="size-3 flex-shrink-0 text-primary" />
             )}
-            <p className="truncate text-sm text-gray-400">{display.subtitle}</p>
+            <p className="truncate text-sm text-zinc-400">{display.subtitle}</p>
           </div>
         </div>
       </Link>
@@ -120,9 +120,9 @@ export function LibraryItemCard({
         <p className="font-semibold truncate text-white text-sm">{item.title}</p>
         <div className="flex items-center justify-center gap-1.5">
           {downloaded && (
-            <Download className="text-[#8b5cf6] flex-shrink-0 size-3" />
+            <Download className="text-primary flex-shrink-0 size-3" />
           )}
-          <p className="text-xs text-gray-400 truncate">{display.subtitle}</p>
+          <p className="text-xs text-zinc-400 truncate">{display.subtitle}</p>
         </div>
       </div>
     </Link>

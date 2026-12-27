@@ -227,7 +227,7 @@ function App() {
       <Toaster
         toastOptions={{
           iconTheme: {
-            primary: "#805ad5",
+            primary: "#8b5cf6",
             secondary: "black",
           },
           blank: {

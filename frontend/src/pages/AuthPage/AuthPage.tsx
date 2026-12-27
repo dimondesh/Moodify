@@ -80,7 +80,7 @@ function AuthGoogleOAuthButton({
       onClick={() => googleLogin()}
       variant="outline"
       type="button"
-      className="w-full h-12 border-gray-700 hover:bg-gray-900 rounded-full shrink-0"
+      className="w-full h-12 border-zinc-700 hover:bg-zinc-900 rounded-full shrink-0"
     >
       <img src="/google.svg" alt="G" className="w-5 h-5 mr-3" />
       {t("auth.continueWithGoogle", "Google")}
@@ -236,7 +236,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <span>{t("auth.errorUserNotFound", "Аккаунт не найден.")}</span>
               <Link
                 to="/register"
-                className="text-violet-500 hover:underline font-medium"
+                className="text-primary hover:underline font-medium"
               >
                 {t("auth.linkCreateAccount", "Создать новый?")}
               </Link>
@@ -252,7 +252,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <span>{t("auth.errorEmailInUse", "Этот email уже занят.")}</span>
               <Link
                 to="/login"
-                className="text-violet-500 hover:underline font-medium"
+                className="text-primary hover:underline font-medium"
               >
                 {t("auth.linkLoginInstead", "Войти в аккаунт?")}
               </Link>
@@ -515,7 +515,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   setSearchParams({ step: "reset_verify_code" });
                 } else setSearchParams({});
               }}
-              className="absolute -left-12 top-0 p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-colors z-10 hidden sm:block"
+              className="absolute -left-12 top-0 p-2 text-zinc-400 hover:text-white rounded-full hover:bg-white/10 transition-colors z-10 hidden sm:block"
             >
               <ArrowLeft size={24} />
             </button>
@@ -540,7 +540,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <div>
                 <Label
                   htmlFor="email"
-                  className="text-sm text-gray-300 mb-2 block"
+                  className="text-sm text-zinc-300 mb-2 block"
                 >
                   {t("auth.emailLabel", "Email")}
                 </Label>
@@ -551,7 +551,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   value={formData.email}
                   onChange={handleChange}
                   required
-                  className="bg-gray-900 border-gray-700 py-6"
+                  className="bg-zinc-900 border-zinc-700 py-6"
                 />
                 <div className="min-h-[24px] mt-2">
                   {errorItem && (
@@ -563,17 +563,17 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-2 shrink-0"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-2 shrink-0"
               >
                 {t("common.continue", "Продолжить")}
               </Button>
 
               <div className="flex items-center gap-2 my-4 shrink-0">
-                <div className="flex-1 h-px bg-gray-700"></div>
-                <span className="text-xs text-gray-500 uppercase">
+                <div className="flex-1 h-px bg-zinc-700"></div>
+                <span className="text-xs text-zinc-500 uppercase">
                   {t("auth.or", "или")}
                 </span>
-                <div className="flex-1 h-px bg-gray-700"></div>
+                <div className="flex-1 h-px bg-zinc-700"></div>
               </div>
 
               {googleClientId ? (
@@ -583,20 +583,20 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   onClick={() => toast.error(t("auth.googleNotConfigured"))}
                   variant="outline"
                   type="button"
-                  className="w-full h-12 border-gray-700 hover:bg-gray-900 rounded-full shrink-0"
+                  className="w-full h-12 border-zinc-700 hover:bg-zinc-900 rounded-full shrink-0"
                 >
                   <img src="/google.svg" alt="G" className="w-5 h-5 mr-3" />
                   {t("auth.continueWithGoogle", "Google")}
                 </Button>
               )}
 
-              <p className="text-center text-sm text-gray-400 mt-6 shrink-0">
+              <p className="text-center text-sm text-zinc-400 mt-6 shrink-0">
                 {mode === "login" ? (
                   <>
                     {t("auth.noAccount", "Нет аккаунта?")}{" "}
                     <Link
                       to="/register"
-                      className="text-violet-500 hover:underline"
+                      className="text-primary hover:underline"
                     >
                       {t("auth.signUp", "Зарегистрироваться")}
                     </Link>
@@ -606,7 +606,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                     {t("auth.haveAccount", "Есть аккаунт?")}{" "}
                     <Link
                       to="/login"
-                      className="text-violet-500 hover:underline"
+                      className="text-primary hover:underline"
                     >
                       {t("auth.signIn", "Войти")}
                     </Link>
@@ -622,13 +622,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <h1 className="text-3xl font-bold mb-2">
                   {t("auth.loginTitle", "Вход")}
                 </h1>
-                <p className="text-gray-400 text-sm">{formData.email}</p>
+                <p className="text-zinc-400 text-sm">{formData.email}</p>
               </div>
 
               <div>
                 <Label
                   htmlFor="password"
-                  className="text-sm text-gray-300 mb-2 block"
+                  className="text-sm text-zinc-300 mb-2 block"
                 >
                   {t("auth.passwordLabel", "Пароль")}
                 </Label>
@@ -640,12 +640,12 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                     value={formData.password}
                     onChange={handleChange}
                     required
-                    className="bg-gray-900 border-gray-700 py-6 pr-12"
+                    className="bg-zinc-900 border-zinc-700 py-6 pr-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors"
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
@@ -657,7 +657,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   <button
                     type="button"
                     onClick={handleForgotPassword}
-                    className="text-xs text-violet-500 hover:text-violet-400 shrink-0 mt-0.5"
+                    className="text-xs text-primary hover:text-violet-400 shrink-0 mt-0.5"
                   >
                     {t("auth.forgotPassword", "Забыли пароль?")}
                   </button>
@@ -667,7 +667,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-4 shrink-0"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-4 shrink-0"
               >
                 {t("auth.loginButton", "Войти")}
               </Button>
@@ -683,13 +683,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <h1 className="text-3xl font-bold mb-2">
                   {t("auth.createPasswordTitle", "Придумайте пароль")}
                 </h1>
-                <p className="text-gray-400 text-sm">{formData.email}</p>
+                <p className="text-zinc-400 text-sm">{formData.email}</p>
               </div>
 
               <div>
                 <Label
                   htmlFor="password"
-                  className="text-sm text-gray-300 mb-2 block"
+                  className="text-sm text-zinc-300 mb-2 block"
                 >
                   {t("auth.passwordLabel", "Пароль")}
                 </Label>
@@ -701,19 +701,19 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                     value={formData.password}
                     onChange={handleChange}
                     required
-                    className="bg-gray-900 border-gray-700 py-6 pr-12"
+                    className="bg-zinc-900 border-zinc-700 py-6 pr-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors"
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
 
-              <div className="bg-gray-900/50 p-4 rounded-lg border border-gray-800 space-y-2 mt-6 shrink-0">
+              <div className="bg-zinc-900/50 p-4 rounded-lg border border-zinc-800 space-y-2 mt-6 shrink-0">
                 {passwordRules.map((rule) => (
                   <div
                     key={rule.id}
@@ -727,11 +727,11 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                     ) : (
                       <X
                         size={16}
-                        className="text-gray-600 mr-2 flex-shrink-0"
+                        className="text-zinc-600 mr-2 flex-shrink-0"
                       />
                     )}
                     <span
-                      className={rule.isValid ? "text-white" : "text-gray-500"}
+                      className={rule.isValid ? "text-white" : "text-zinc-500"}
                     >
                       {rule.text}
                     </span>
@@ -742,7 +742,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={!isPasswordValid || isLoading}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-6 shrink-0 disabled:opacity-50"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-6 shrink-0 disabled:opacity-50"
               >
                 {t("common.next", "Далее")}
               </Button>
@@ -758,7 +758,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <h1 className="text-3xl font-bold mb-2">
                   {t("auth.whatsYourName", "Как вас зовут?")}
                 </h1>
-                <p className="text-gray-400 text-sm">
+                <p className="text-zinc-400 text-sm">
                   {t("auth.nameSubtitle", "Это имя будет в профиле")}
                 </p>
               </div>
@@ -766,7 +766,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <div>
                 <Label
                   htmlFor="fullName"
-                  className="text-sm text-gray-300 mb-2 block"
+                  className="text-sm text-zinc-300 mb-2 block"
                 >
                   {t("auth.fullNameLabel", "Имя")}
                 </Label>
@@ -778,7 +778,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   onChange={handleChange}
                   required
                   placeholder={t("auth.namePlaceholder", "John Doe")}
-                  className="bg-gray-900 border-gray-700 py-6"
+                  className="bg-zinc-900 border-zinc-700 py-6"
                 />
                 <div className="min-h-[24px] mt-2">
                   {errorItem && (
@@ -790,7 +790,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={isLoading || !formData.fullName.trim()}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-2 shrink-0"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-2 shrink-0"
               >
                 {t("auth.createAccount", "Создать аккаунт")}
               </Button>
@@ -806,15 +806,15 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <h1 className="text-3xl font-bold mb-2">
                   {t("auth.verifyCodeTitle")}
                 </h1>
-                <p className="text-gray-400 text-sm">{formData.email}</p>
+                <p className="text-zinc-400 text-sm">{formData.email}</p>
               </div>
-              <p className="text-gray-400 text-sm mb-4 text-center">
+              <p className="text-zinc-400 text-sm mb-4 text-center">
                 {t("auth.verifyCodeHint")}
               </p>
               <div>
                 <Label
                   htmlFor="verifyCode"
-                  className="text-sm text-gray-300 mb-2 block"
+                  className="text-sm text-zinc-300 mb-2 block"
                 >
                   {t("auth.verifyCodeLabel")}
                 </Label>
@@ -826,7 +826,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   maxLength={6}
                   value={formData.verifyCode}
                   onChange={handleChange}
-                  className="bg-gray-900 border-gray-700 py-6 text-center text-2xl tracking-[0.4em]"
+                  className="bg-zinc-900 border-zinc-700 py-6 text-center text-2xl tracking-[0.4em]"
                 />
                 <div className="min-h-[24px] mt-2">
                   {errorItem && (
@@ -837,7 +837,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={isLoading || formData.verifyCode.trim().length < 6}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-4 shrink-0"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-4 shrink-0"
               >
                 {t("auth.verifyCodeSubmit")}
               </Button>
@@ -845,7 +845,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 type="button"
                 onClick={handleResendCode}
                 disabled={isLoading || verifyResendSecondsLeft > 0}
-                className="mt-4 text-sm text-violet-500 hover:underline text-center disabled:opacity-50 disabled:no-underline"
+                className="mt-4 text-sm text-primary hover:underline text-center disabled:opacity-50 disabled:no-underline"
               >
                 {verifyResendSecondsLeft > 0
                   ? t("auth.resendInSeconds", {
@@ -865,13 +865,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <h1 className="text-3xl font-bold mb-2">
                   {t("auth.resetVerifyCodeTitle")}
                 </h1>
-                <p className="text-gray-400 text-sm">{formData.email}</p>
+                <p className="text-zinc-400 text-sm">{formData.email}</p>
               </div>
-              <p className="text-gray-400 text-sm mb-4 text-center">
+              <p className="text-zinc-400 text-sm mb-4 text-center">
                 {t("auth.resetVerifyCodeHint")}
               </p>
               <div>
-                <Label className="text-sm text-gray-300 mb-2 block">
+                <Label className="text-sm text-zinc-300 mb-2 block">
                   {t("auth.verifyCodeLabel")}
                 </Label>
                 <Input
@@ -881,7 +881,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   maxLength={6}
                   value={formData.resetCode}
                   onChange={handleChange}
-                  className="bg-gray-900 border-gray-700 py-6 text-center text-2xl tracking-[0.4em]"
+                  className="bg-zinc-900 border-zinc-700 py-6 text-center text-2xl tracking-[0.4em]"
                 />
                 <div className="min-h-[24px] mt-2">
                   {errorItem && (
@@ -892,7 +892,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={isLoading || formData.resetCode.trim().length < 6}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full mt-4 shrink-0"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full mt-4 shrink-0"
               >
                 {t("auth.resetVerifyCodeContinue")}
               </Button>
@@ -900,7 +900,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 type="button"
                 onClick={handleResendResetEmail}
                 disabled={isLoading || resetResendSecondsLeft > 0}
-                className="mt-4 text-sm text-violet-500 hover:underline text-center disabled:opacity-50 disabled:no-underline"
+                className="mt-4 text-sm text-primary hover:underline text-center disabled:opacity-50 disabled:no-underline"
               >
                 {resetResendSecondsLeft > 0
                   ? t("auth.resendInSeconds", {
@@ -920,13 +920,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <h1 className="text-3xl font-bold mb-2">
                   {t("auth.resetNewPasswordTitle")}
                 </h1>
-                <p className="text-gray-400 text-sm">{formData.email}</p>
+                <p className="text-zinc-400 text-sm">{formData.email}</p>
               </div>
-              <p className="text-gray-400 text-sm text-center">
+              <p className="text-zinc-400 text-sm text-center">
                 {t("auth.resetNewPasswordHint")}
               </p>
               <div>
-                <Label className="text-sm text-gray-300 mb-2 block">
+                <Label className="text-sm text-zinc-300 mb-2 block">
                   {t("auth.newPasswordLabel")}
                 </Label>
                 <Input
@@ -934,11 +934,11 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   type="password"
                   value={formData.newPassword}
                   onChange={handleChange}
-                  className="bg-gray-900 border-gray-700 py-6"
+                  className="bg-zinc-900 border-zinc-700 py-6"
                 />
               </div>
               <div>
-                <Label className="text-sm text-gray-300 mb-2 block">
+                <Label className="text-sm text-zinc-300 mb-2 block">
                   {t("auth.confirmPasswordLabel")}
                 </Label>
                 <Input
@@ -946,7 +946,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   type="password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className="bg-gray-900 border-gray-700 py-6"
+                  className="bg-zinc-900 border-zinc-700 py-6"
                 />
               </div>
               <div className="min-h-[20px]">
@@ -957,7 +957,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 bg-violet-500 hover:bg-violet-600 text-black font-bold rounded-full shrink-0"
+                className="w-full h-12 bg-primary hover:bg-violet-600 text-white font-bold rounded-full shrink-0"
               >
                 {t("auth.saveNewPassword")}
               </Button>

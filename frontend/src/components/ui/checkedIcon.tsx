@@ -12,7 +12,7 @@ const CheckedIcon = (props: React.SVGProps<SVGSVGElement>) => (
     className="lucide lucide-circle-check-icon lucide-circle-check"
     {...props}
   >
-    <circle cx={12} cy={12} r={10} fill="#805ad5" stroke="#805ad5" />
+    <circle cx={12} cy={12} r={10} fill="#8b5cf6" stroke="#8b5cf6" />
     <path d="m8 12 3 3 6-6" />
   </svg>
 );

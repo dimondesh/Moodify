@@ -51,14 +51,14 @@ export function RightPanel({
       className="flex h-full flex-col bg-[#0f0f0f] text-white"
     >
       <div className="flex h-[57px] shrink-0 items-center gap-3 border-b border-[#2a2a2a] pl-4 pr-2">
-        <Icon className="size-4 shrink-0 text-gray-300" />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-300">
+        <Icon className="size-4 shrink-0 text-zinc-300" />
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-300">
           {t(title)}
         </h2>
         <Button
           size="icon"
           variant="ghost"
-          className="size-7 text-gray-400 hover:bg-transparent! hover:text-white"
+          className="size-7 text-zinc-400 hover:bg-transparent! hover:text-white"
           onClick={() => onViewChange(null)}
           title={t("player.close")}
           aria-label={t("player.close")}

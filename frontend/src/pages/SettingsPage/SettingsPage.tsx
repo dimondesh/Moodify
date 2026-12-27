@@ -321,7 +321,7 @@ const SettingsPage: React.FC = () => {
                 id="anonymous-mode-toggle"
                 checked={isAnonymous}
                 onCheckedChange={handleAnonymousToggle}
-                className="data-[state=checked]:bg-violet-600"
+               
               />
             </SettingsRow>
 
@@ -332,7 +332,7 @@ const SettingsPage: React.FC = () => {
                 id="reduceMotion-enabled"
                 checked={isReduceMotionEnabled}
                 onCheckedChange={setIsReduceMotionEnabled}
-                className="data-[state=checked]:bg-violet-600"
+               
               />
             </SettingsRow>
 
@@ -346,7 +346,7 @@ const SettingsPage: React.FC = () => {
                 id="recently-listened-artists-toggle"
                 checked={showRecentlyListenedArtists}
                 onCheckedChange={handleRecentlyListenedArtistsToggle}
-                className="data-[state=checked]:bg-violet-600"
+               
               />
             </SettingsRow>
 
@@ -387,7 +387,7 @@ const SettingsPage: React.FC = () => {
                 {t("settings.deleteAccount")}
               </Button>
               {isAdmin && (
-                <p className="text-gray-500 text-sm mt-2">
+                <p className="text-zinc-500 text-sm mt-2">
                   {t("settings.deleteAccountDialog.adminForbidden")}
                 </p>
               )}
@@ -398,7 +398,7 @@ const SettingsPage: React.FC = () => {
             open={deleteAccountOpen}
             onOpenChange={handleDeleteAccountDialogChange}
           >
-            <AlertDialogContent className="bg-zinc-900 text-white border-zinc-700">
+            <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle className="text-white">
                   {t("settings.deleteAccountDialog.title")}
@@ -412,7 +412,7 @@ const SettingsPage: React.FC = () => {
                   <>
                     <Label
                       htmlFor="delete-account-password"
-                      className="text-gray-300"
+                      className="text-zinc-300"
                     >
                       {t("settings.deleteAccountDialog.passwordLabel")}
                     </Label>
@@ -430,7 +430,7 @@ const SettingsPage: React.FC = () => {
                   <>
                     <Label
                       htmlFor="delete-account-email"
-                      className="text-gray-300"
+                      className="text-zinc-300"
                     >
                       {t("settings.deleteAccountDialog.confirmEmailLabel")}
                     </Label>
@@ -476,7 +476,7 @@ const SettingsPage: React.FC = () => {
                       id="equalizer-mode"
                       checked={equalizerEnabled}
                       onCheckedChange={setEqualizerEnabled}
-                      className="data-[state=checked]:bg-violet-600"
+                     
                     />
                   </SettingsRow>
 
@@ -511,7 +511,7 @@ const SettingsPage: React.FC = () => {
                         >
                           <Label
                             htmlFor={`slider-${freq}`}
-                            className="text-gray-400 text-[0.65rem] sm:text-xs whitespace-nowrap"
+                            className="text-zinc-400 text-[0.65rem] sm:text-xs whitespace-nowrap"
                           >
                             {freq} Hz
                           </Label>
@@ -540,7 +540,7 @@ const SettingsPage: React.FC = () => {
                       id="reverb-enabled"
                       checked={reverbEnabled}
                       onCheckedChange={setReverbEnabled}
-                      className="data-[state=checked]:bg-violet-600"
+                     
                     />
                   </SettingsRow>
 
@@ -584,7 +584,7 @@ const SettingsPage: React.FC = () => {
                   id="playback-rate-enabled"
                   checked={playbackRateEnabled}
                   onCheckedChange={setPlaybackRateEnabled}
-                  className="data-[state=checked]:bg-violet-600"
+                 
                 />
               </SettingsRow>
 
@@ -669,7 +669,7 @@ const SettingsPage: React.FC = () => {
                   id="wave-analyzer-toggle"
                   checked={waveAnalyzerEnabled}
                   onCheckedChange={setWaveAnalyzerEnabled}
-                  className="data-[state=checked]:bg-violet-600"
+                 
                 />
               </SettingsRow>
             )}
@@ -683,7 +683,7 @@ const SettingsPage: React.FC = () => {
                 >
                   {t("settings.resetAudio")}
                 </Button>
-                <p className="text-gray-400 text-sm mt-2 text-center">
+                <p className="text-zinc-400 text-sm mt-2 text-center">
                   {t("settings.resetAudioDesc")}
                 </p>
               </div>
@@ -700,7 +700,7 @@ const SettingsPage: React.FC = () => {
                 id="autoplay-enabled"
                 checked={autoplayEnabled}
                 onCheckedChange={setAutoplayEnabled}
-                className="data-[state=checked]:bg-violet-600"
+               
               />
             </SettingsRow>
             <SettingsRow
@@ -737,7 +737,7 @@ const SettingsPage: React.FC = () => {
                 id="download-instrumentals"
                 checked={downloadInstrumentals}
                 onCheckedChange={setDownloadInstrumentals}
-                className="data-[state=checked]:bg-violet-600"
+               
               />
             </SettingsRow>
             <SettingsRow label={t("settings.storage")}>
@@ -746,7 +746,7 @@ const SettingsPage: React.FC = () => {
                 size="sm"
                 onClick={handleRefreshStorage}
                 disabled={isCalculatingStorage}
-                className="text-gray-400 hover:text-white"
+                className="text-zinc-400 hover:text-white"
               >
                 <RefreshCw
                   className={`size-4 ${
@@ -759,12 +759,12 @@ const SettingsPage: React.FC = () => {
             <div className="py-4">
               <div className="bg-zinc-800/50 p-4 rounded-md">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-gray-400">
+                  <span className="text-zinc-400">
                     {t("settings.downloadedContent")}
                   </span>
                   <span className="font-semibold">
                     {isCalculatingStorage ? (
-                      <span className="text-gray-400">
+                      <span className="text-zinc-400">
                         {t("settings.calculating")}
                       </span>
                     ) : (
@@ -774,7 +774,7 @@ const SettingsPage: React.FC = () => {
                 </div>
                 <div className="w-full bg-[#1a1a1a] rounded-full h-2.5 mt-2 border border-[#3a3a3a]">
                   <div
-                    className="bg-violet-600 h-2.5 rounded-full"
+                    className="bg-primary h-2.5 rounded-full"
                     style={{
                       width: `${
                         storageUsage.quota > 0
@@ -798,7 +798,7 @@ const SettingsPage: React.FC = () => {
                 >
                   {t("settings.clearAllDownloads")}
                 </Button>
-                <p className="text-gray-400 text-sm mt-2 text-center">
+                <p className="text-zinc-400 text-sm mt-2 text-center">
                   {t("settings.clearLabel")}
                 </p>
               </div>
@@ -811,7 +811,7 @@ const SettingsPage: React.FC = () => {
                 >
                   {t("settings.clearAppCache", "Очистить кэш приложения")}
                 </Button>
-                <p className="text-gray-400 text-sm mt-2 text-center">
+                <p className="text-zinc-400 text-sm mt-2 text-center">
                   {t(
                     "settings.clearAppCacheDesc",
                     "Удаляет кэш (включая SW) и применяет обновления без hard reload.",

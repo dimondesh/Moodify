@@ -19,13 +19,13 @@ export function UnauthorizedPage() {
       <Button
         onClick={() => navigate(-1)}
         variant="outline"
-        className="w-full border-neutral-700 bg-neutral-800 text-white hover:bg-neutral-700 sm:w-auto"
+        className="w-full border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700 sm:w-auto"
       >
         {t("pages.notFound.goBack")}
       </Button>
       <Button
         onClick={() => navigate("/login")}
-        className="w-full bg-violet-500 text-white hover:bg-violet-600 sm:w-auto"
+        className="w-full bg-primary text-white hover:bg-violet-600 sm:w-auto"
       >
         <LogIn className="mr-2 h-4 w-4" />
         {t("auth.signIn")}

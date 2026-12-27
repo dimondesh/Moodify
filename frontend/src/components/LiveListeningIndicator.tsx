@@ -10,7 +10,7 @@ export function LiveListeningIndicator({
 }: LiveListeningIndicatorProps) {
   return (
     <Music
-      className={cn("shrink-0 text-violet-500", className)}
+      className={cn("shrink-0 text-primary", className)}
       aria-hidden
     />
   );

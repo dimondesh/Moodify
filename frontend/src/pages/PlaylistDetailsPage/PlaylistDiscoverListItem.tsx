@@ -126,7 +126,7 @@ export function PlaylistDiscoverListItem({
             )}
             <span
               className={`font-medium truncate ${
-                isCurrentlyPlaying ? "text-violet-400" : "text-white"
+                isCurrentlyPlaying ? "text-primary" : "text-white"
               }`}
             >
               {title}
@@ -189,7 +189,7 @@ export function PlaylistDiscoverListItem({
               e.stopPropagation();
               onAdd?.();
             }}
-            className="bg-violet-500 hover:bg-violet-400 text-white disabled:opacity-60"
+            className="bg-primary hover:bg-violet-400 text-white disabled:opacity-60"
           >
             {isAdded
               ? t("pages.playlist.discover.added")

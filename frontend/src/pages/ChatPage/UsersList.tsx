@@ -56,7 +56,7 @@ const UsersList = ({
       <ScrollArea className="flex-1 min-h-0">
         <div className="px-3 pt-3 pb-4 sm:px-5 sm:pt-4 space-y-1.5">
           {filteredUsers.length === 0 ? (
-            <p className="text-gray-400 text-sm p-4 text-center">
+            <p className="text-zinc-400 text-sm p-4 text-center">
               {t("pages.chat.noUsers")}
             </p>
           ) : (
@@ -97,7 +97,7 @@ const UsersList = ({
                     </Avatar>
                     <div
                       className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-[#0f0f0f] ${
-                        isOnline ? "bg-green-500" : "bg-gray-500"
+                        isOnline ? "bg-green-500" : "bg-zinc-500"
                       }`}
                       aria-hidden="true"
                     />
@@ -131,7 +131,7 @@ const UsersList = ({
                     )}
                   </div>
                   {unreadCount > 0 && (
-                    <div className="ml-auto shrink-0 bg-violet-600 text-white text-xs rounded-full h-6 min-w-6 px-1.5 flex items-center justify-center font-semibold">
+                    <div className="ml-auto shrink-0 bg-primary text-white text-xs rounded-full h-6 min-w-6 px-1.5 flex items-center justify-center font-semibold">
                       {unreadCount}
                     </div>
                   )}

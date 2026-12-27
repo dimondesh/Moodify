@@ -20,18 +20,18 @@ export const ErrorFallbackUI: React.FC = () => {
     <div className="h-screen w-full bg-[#0f0f0f] flex items-center justify-center">
       <Card className="w-[90%] max-w-md bg-[#1a1a1a] border-[#2a2a2a]">
         <CardContent className="flex flex-col items-center gap-4 pt-6">
-          <h2 className="text-gray-400 text-xl font-bold">
+          <h2 className="text-zinc-400 text-xl font-bold">
             {t("errors.somethingWentWrong")}
           </h2>
           <div className="flex items-center gap-4">
             <button
-              className="px-4 py-2 bg-gray-600 text-white rounded-full hover:bg-gray-700 transition-colors"
+              className="px-4 py-2 bg-zinc-600 text-white rounded-full hover:bg-zinc-700 transition-colors"
               onClick={handleGoBack}
             >
               {t("errors.goBack", "Вернуться назад")}
             </button>
             <button
-              className="px-4 py-2 bg-violet-600 text-white rounded-full hover:bg-violet-700 transition-colors"
+              className="px-4 py-2 bg-primary text-white rounded-full hover:bg-violet-600 transition-colors"
               onClick={() => window.location.reload()}
             >
               {t("errors.reloadPage")}

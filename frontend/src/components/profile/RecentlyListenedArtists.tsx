@@ -1,5 +1,6 @@
 // frontend/src/components/RecentlyListenedArtists.tsx
 
+import SectionHeader from "@/components/SectionHeader";
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import CardStrip from "./CardStrip";
@@ -62,7 +63,7 @@ const RecentlyListenedArtists: React.FC<RecentlyListenedArtistsProps> = ({
 
   const noticeSlot =
     isMyProfile && showRecentlyListenedArtists === false ? (
-      <p className="text-xs text-gray-400 mb-4">
+      <p className="text-xs text-zinc-400 mb-4">
         {t("pages.profile.visibleOnlyToYou")}
       </p>
     ) : undefined;
@@ -70,9 +71,7 @@ const RecentlyListenedArtists: React.FC<RecentlyListenedArtistsProps> = ({
   return (
     <div>
       <div className="sm:hidden mt-12">
-        <h2 className="text-xl sm:text-2xl font-bold mb-4 text-white">
-          {t("pages.profile.recentlyListenedArtists")}
-        </h2>
+        <SectionHeader title={t("pages.profile.recentlyListenedArtists")} />
         {noticeSlot}
         <CardStrip items={displayItems} />
       </div>
