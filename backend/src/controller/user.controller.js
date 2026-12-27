@@ -521,7 +521,7 @@ export const getRecentSearches = async (req, res, next) => {
           break;
         case "Song":
           query = Song.findById(search.item)
-            .select("title images artist albumId")
+            .select("title images coverAccentHex duration explicit artist albumId")
             .populate("artist", "name");
           break;
         default:

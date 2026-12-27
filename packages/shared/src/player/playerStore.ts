@@ -417,6 +417,12 @@ export function createPlayerSlice(platform: PlayerPlatform) {
 
           const completeSong = {
             ...song,
+            // Some lists send songs without these: the backdrop needs the
+            // accent, the player the cover and duration.
+            images: song.images?.length ? song.images : fullData.images,
+            coverAccentHex: song.coverAccentHex ?? fullData.coverAccentHex,
+            duration: song.duration || fullData.duration,
+            explicit: song.explicit ?? fullData.explicit,
             albumTitle: song.albumTitle || fullData.albumTitle,
             canvasUrl: fullData.canvasUrl,
             lyrics: fullData.lyrics ?? "",

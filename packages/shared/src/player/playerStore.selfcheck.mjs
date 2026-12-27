@@ -48,6 +48,7 @@ function makeStore({ offline = false, autoplay = [], instrumentals = {}, gate = 
       return song(id, {
         audioUrl: `https://cdn/${id}.m4a`,
         lyrics: "",
+        coverAccentHex: "#112233",
         instrumentalAudioUrl: instrumentals[id] ?? null,
       });
     },
@@ -111,6 +112,22 @@ const cur = (store) => store.get().currentSong?._id;
   await s().playNext(); // past the end, repeat off, autoplay off
   assert.equal(cur(store), "a", "queue end parks on the entity's first track");
   assert.equal(s().isPlaying, false);
+}
+
+// A song from a list without the cover accent (recent searches) gets it from the
+// server, or the player has no backdrop; the list's own accent stays.
+for (const switchBeforeData of [false, true]) {
+  const store = makeStore({ switchBeforeData });
+  await store.get().playAlbum(
+    [song("a", { duration: undefined }), song("b", { coverAccentHex: "#abcdef" })],
+    0,
+  );
+  await new Promise((r) => setTimeout(r));
+  assert.equal(store.get().currentSong.coverAccentHex, "#112233");
+  assert.equal(store.get().currentSong.duration, 200);
+  await store.get().playNext();
+  await new Promise((r) => setTimeout(r));
+  assert.equal(store.get().currentSong.coverAccentHex, "#abcdef");
 }
 
 // Repeat all wraps around; previous after 3 s restarts the track instead.
