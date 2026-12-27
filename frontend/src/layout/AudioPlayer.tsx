@@ -135,6 +135,7 @@ const AudioPlayer = () => {
     null,
   );
   const masterGainNodeRef = useRef<GainNode | null>(null);
+  const graphInputRef = useRef<GainNode | null>(null);
 
   const loadGenRef = useRef(0);
   const listenTrackerRef = useRef(createListenTracker());
@@ -287,11 +288,15 @@ const AudioPlayer = () => {
     if (!audioContextRef.current) {
       const context = new AudioContextClass();
       audioContextRef.current = context;
+      // The volume comes after the effects, as in the desktop app: the wave
+      // analyzer and normalization get the track at full level.
+      graphInputRef.current = context.createGain();
       masterGainNodeRef.current = context.createGain();
+      masterGainNodeRef.current.connect(context.destination);
       webAudioService.init(
         context,
+        graphInputRef.current,
         masterGainNodeRef.current,
-        context.destination,
       );
       webAudioService.applySettingsToGraph();
     }
@@ -300,8 +305,8 @@ const AudioPlayer = () => {
     if (audioEl && audioContextRef.current && !mediaElementSourceRef.current) {
       mediaElementSourceRef.current =
         audioContextRef.current.createMediaElementSource(audioEl);
-      if (masterGainNodeRef.current) {
-        mediaElementSourceRef.current.connect(masterGainNodeRef.current);
+      if (graphInputRef.current) {
+        mediaElementSourceRef.current.connect(graphInputRef.current);
       }
     }
 
