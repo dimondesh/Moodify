@@ -24,6 +24,10 @@ import {
   SortableQueuePanelItem,
 } from "@/components/queue/QueuePanelItem";
 
+// dnd-kit's default (20% edge zone, ~2000px/s) makes the list fly past on a
+// phone, where the drawer's bottom edge is the screen edge.
+const DRAWER_AUTO_SCROLL = { acceleration: 2, threshold: { x: 0, y: 0.12 } };
+
 interface QueueListProps {
   sections: QueueSections;
   upcomingLabel: string;
@@ -102,6 +106,7 @@ export function QueueList({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={onDragEnd}
+      autoScroll={inPanel ? undefined : DRAWER_AUTO_SCROLL}
     >
       {current && (
         <>
