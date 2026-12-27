@@ -136,7 +136,6 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
 
       <div className="flex items-center gap-2">
         <UpdateButton />
-        {authUser && <DownloadAppLink iconOnly />}
         {authUser ? (
           <Drawer
             direction="right"

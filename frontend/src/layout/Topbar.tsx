@@ -319,7 +319,6 @@ const Topbar = () => {
           }`}
         >
           <UpdateButton />
-          {authUser && <DownloadAppLink iconOnly />}
           {authUser && (
             <Button
               size="icon"
