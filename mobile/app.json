@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#18181b",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -85,7 +85,7 @@
             "ios": "./assets/images/app-icons/mono.png",
             "android": {
               "foregroundImage": "./assets/images/app-icons/mono-foreground.png",
-              "backgroundColor": "#0f0f0f"
+              "backgroundColor": "#000000"
             }
           },
           {
@@ -93,7 +93,7 @@
             "ios": "./assets/images/app-icons/mono-inverted.png",
             "android": {
               "foregroundImage": "./assets/images/app-icons/mono-inverted-foreground.png",
-              "backgroundColor": "#ffffff"
+              "backgroundColor": "#000000"
             }
           },
           {
@@ -101,7 +101,7 @@
             "ios": "./assets/images/app-icons/studio.png",
             "android": {
               "foregroundImage": "./assets/images/app-icons/studio-foreground.png",
-              "backgroundColor": "#7b39ec"
+              "backgroundColor": "#000000"
             }
           }
         ]
