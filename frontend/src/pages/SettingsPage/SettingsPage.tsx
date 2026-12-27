@@ -729,80 +729,89 @@ const SettingsPage: React.FC = () => {
             </SettingsRow>
           </SettingsSection>
 
-          <SettingsSection title={t("settings.downloads")}>
-            <SettingsRow
-              label={t("settings.downloadInstrumentals")}
-              description={t("settings.downloadInstrumentalsDesc")}
-            >
-              <Switch
-                id="download-instrumentals"
-                checked={downloadInstrumentals}
-                onCheckedChange={setDownloadInstrumentals}
-               
-              />
-            </SettingsRow>
-            <SettingsRow label={t("settings.storage")}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleRefreshStorage}
-                disabled={isCalculatingStorage}
-                className="text-zinc-400 hover:text-white"
+          {/* Downloads belong to an account; the cache is of the device. */}
+          <SettingsSection title={user ? t("settings.downloads") : undefined}>
+            {user && (
+              <SettingsRow
+                label={t("settings.downloadInstrumentals")}
+                description={t("settings.downloadInstrumentalsDesc")}
               >
-                <RefreshCw
-                  className={`size-4 ${
-                    isCalculatingStorage ? "animate-spin" : ""
-                  }`}
+                <Switch
+                  id="download-instrumentals"
+                  checked={downloadInstrumentals}
+                  onCheckedChange={setDownloadInstrumentals}
+
                 />
-              </Button>
-            </SettingsRow>
+              </SettingsRow>
+            )}
+            {user && (
+              <SettingsRow label={t("settings.storage")}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRefreshStorage}
+                  disabled={isCalculatingStorage}
+                  className="text-zinc-400 hover:text-white"
+                >
+                  <RefreshCw
+                    className={`size-4 ${
+                      isCalculatingStorage ? "animate-spin" : ""
+                    }`}
+                  />
+                </Button>
+              </SettingsRow>
+            )}
 
             <div className="py-4">
-              <div className="bg-zinc-800/50 p-4 rounded-md">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-zinc-400">
-                    {t("settings.downloadedContent")}
-                  </span>
-                  <span className="font-semibold">
-                    {isCalculatingStorage ? (
-                      <span className="text-zinc-400">
-                        {t("settings.calculating")}
-                      </span>
-                    ) : (
-                      formatBytes(storageUsage.usage)
-                    )}
-                  </span>
+              {user && (
+                <div className="bg-zinc-800/50 p-4 rounded-md">
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-zinc-400">
+                      {t("settings.downloadedContent")}
+                    </span>
+                    <span className="font-semibold">
+                      {isCalculatingStorage ? (
+                        <span className="text-zinc-400">
+                          {t("settings.calculating")}
+                        </span>
+                      ) : (
+                        formatBytes(storageUsage.usage)
+                      )}
+                    </span>
+                  </div>
+                  <div className="w-full bg-[#1a1a1a] rounded-full h-2.5 mt-2 border border-[#3a3a3a]">
+                    <div
+                      className="bg-primary h-2.5 rounded-full"
+                      style={{
+                        width: `${
+                          storageUsage.quota > 0
+                            ? (storageUsage.usage / storageUsage.quota) * 100
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-zinc-500 mt-2 text-right">
+                    {t("settings.totalAvailable")}{" "}
+                    {formatBytes(storageUsage.quota)}
+                  </p>
                 </div>
-                <div className="w-full bg-[#1a1a1a] rounded-full h-2.5 mt-2 border border-[#3a3a3a]">
-                  <div
-                    className="bg-primary h-2.5 rounded-full"
-                    style={{
-                      width: `${
-                        storageUsage.quota > 0
-                          ? (storageUsage.usage / storageUsage.quota) * 100
-                          : 0
-                      }%`,
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-zinc-500 mt-2 text-right">
-                  {t("settings.totalAvailable")}{" "}
-                  {formatBytes(storageUsage.quota)}
-                </p>
-              </div>
+              )}
 
-              <div className="mt-6">
-                <Button
-                  onClick={clearAllDownloads}
-                  variant="destructive"
-                  className="w-full"
-                >
-                  {t("settings.clearAllDownloads")}
-                </Button>
-                <p className="text-zinc-400 text-sm mt-2 text-center">
-                  {t("settings.clearLabel")}
-                </p>
-              </div>
+              {user && (
+                <div className="mt-6">
+                  <Button
+                    onClick={clearAllDownloads}
+                    variant="destructive"
+                    className="w-full"
+                  >
+                    {t("settings.clearAllDownloads")}
+                  </Button>
+                  <p className="text-zinc-400 text-sm mt-2 text-center">
+                    {t("settings.clearLabel")}
+                  </p>
+                </div>
+              )}
 
               <div className="mt-3">
                 <Button
