@@ -2,7 +2,7 @@
   "expo": {
     "name": "Moodify",
     "slug": "moodify",
-    "version": "1.9.6",
+    "version": "1.9.7",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "moodify",

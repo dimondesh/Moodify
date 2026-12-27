@@ -20,11 +20,11 @@
       },
       "versions": [
         {
-          "version": "1.9.6",
-          "buildVersion": "10906",
-          "date": "2026-12-27T21:09:19.130Z",
-          "downloadURL": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.6/Moodify-1.9.6.ipa",
-          "size": 25293663,
+          "version": "1.9.7",
+          "buildVersion": "10907",
+          "date": "2026-12-27T21:26:27.187Z",
+          "downloadURL": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.7/Moodify-1.9.7.ipa",
+          "size": 25201693,
           "minOSVersion": "16.4"
         }
       ]

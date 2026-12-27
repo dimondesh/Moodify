@@ -1,23 +1,23 @@
 {
   "mac": {
-    "version": "1.3.1",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.1/Moodify-1.3.1-arm64.dmg",
-    "size": 120632273,
+    "version": "1.3.2",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.2/Moodify-1.3.2-arm64.dmg",
+    "size": 121257045,
     "zip": {
-      "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.1/Moodify-1.3.1-arm64-mac.zip",
-      "size": 117141196,
-      "sha512": "fHM+xORQFRFd4Ie89pTc37f4Q9gx8Vf5YIYI1EQmvCRin0Si/vd9nXQgcZ+ZxJe5CT4l9z7mdCQXznjl8QZCMw=="
+      "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.2/Moodify-1.3.2-arm64-mac.zip",
+      "size": 117781274,
+      "sha512": "JcpZrPsXe+S4VuF0CUPUhuOnDqu6EkhjAoCyMyBQVnn2u/m3Jp3ql0zD3iook2QGl09cFt51J5Nr0WvTjoCTDA=="
     }
   },
   "android": {
-    "version": "1.9.6",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.9.6/Moodify-1.9.6.apk",
-    "size": 59916084
+    "version": "1.9.7",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.9.7/Moodify-1.9.7.apk",
+    "size": 59769700
   },
   "ios": {
-    "version": "1.9.6",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.6/Moodify-1.9.6.ipa",
-    "size": 25293663
+    "version": "1.9.7",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.7/Moodify-1.9.7.ipa",
+    "size": 25201693
   },
   "windows": {
     "version": "1.3.1",
