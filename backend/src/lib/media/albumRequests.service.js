@@ -9,8 +9,12 @@ import { createQueuedAlbumStubFromSpotify } from "./albumStub.service.js";
 import { parseSpotifyAlbumId } from "./spotifyAlbumLink.js";
 import { takeRateLimitSlot } from "../core/rateLimit.js";
 
-const MAX_PROCESSING = 5;
-const MAX_PER_DAY = 20;
+const MAX_PROCESSING = 3;
+const MAX_PER_DAY = 10;
+/** All users of one address together, so a second account adds little. */
+const MAX_PER_DAY_PER_IP = 15;
+/** The queue downloads one album at a time: requests stop while it is this long. */
+const MAX_QUEUED = 30;
 /** Every attempt counts, failed ones too: each one calls Spotify, and a 429
  * from Spotify pauses the ingest queue for everyone. */
 const ATTEMPTS = { limit: 5, windowMs: 10 * 60 * 1000 };
@@ -120,7 +124,23 @@ const assertWithinLimits = async (userId) => {
   if (today > MAX_PER_DAY) throw requestError(429, "dailyLimit");
 };
 
-export const createAlbumRequest = async (user, link) => {
+const assertQueueHasRoom = async () => {
+  const queued = await Album.countDocuments({ status: "queued" }).setOptions({
+    includeQueued: true,
+  });
+  if (queued >= MAX_QUEUED) throw requestError(429, "busy");
+};
+
+const takeIpDaySlot = async (ip) => {
+  const slot = await takeRateLimitSlot(`ratelimit:album-request-ip:${ip}`, {
+    limit: MAX_PER_DAY_PER_IP,
+    windowMs: DAY_MS,
+  });
+  if (!slot.allowed) throw requestError(429, "dailyLimit");
+  return slot;
+};
+
+export const createAlbumRequest = async (user, link, ip) => {
   const spotifyAlbumId = parseSpotifyAlbumId(link);
   if (!spotifyAlbumId) throw requestError(400, "invalidLink");
   if (!(await getAlbumRequestsGate()).open) throw requestError(503, "disabled");
@@ -150,8 +170,13 @@ export const createAlbumRequest = async (user, link) => {
 
   // Saved before the limits are counted, so parallel calls cannot pass them.
   const request = await AlbumRequest.create({ user: user.id, spotifyAlbumId });
+  let ipSlot;
   try {
-    if (!user.isAdmin) await assertWithinLimits(user.id);
+    if (!user.isAdmin) {
+      await assertWithinLimits(user.id);
+      await assertQueueHasRoom();
+      ipSlot = await takeIpDaySlot(ip);
+    }
 
     const { album, coverUrl } = await queueAlbumOnce(
       spotifyAlbumId,
@@ -160,6 +185,7 @@ export const createAlbumRequest = async (user, link) => {
     if (album.status !== "queued") {
       // Nothing to add, so nothing to list. `status` is for older clients.
       await AlbumRequest.deleteOne({ _id: request._id });
+      await ipSlot?.release();
       return {
         status: "success",
         existing: { albumId: album._id, title: album.title },
@@ -175,6 +201,7 @@ export const createAlbumRequest = async (user, link) => {
     await request.save();
   } catch (error) {
     await AlbumRequest.deleteOne({ _id: request._id }).catch(() => {});
+    await ipSlot?.release().catch(() => {});
     if (error.isSpotifyRateLimit) throw requestError(429, "busy");
     if (error.isSpotifyAlbumMissing) throw requestError(404, "notFound");
     throw error;

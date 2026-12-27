@@ -28,6 +28,7 @@ import {
   verifyGoogleIdToken,
 } from "../lib/integrations/googleAuth.service.js";
 import { takeAuthAttemptSlot } from "../lib/users/authRateLimit.js";
+import { clientIp } from "../lib/core/clientIp.js";
 
 const BCRYPT_ROUNDS = 12;
 const CODE_EXPIRY_MS = 15 * 60 * 1000;
@@ -52,11 +53,6 @@ function isStrongPassword(password) {
 
 function generateSixDigitCode() {
   return String(randomInt(1_000_000)).padStart(6, "0");
-}
-
-/** Behind Cloudflare and nginx `req.ip` is the proxy, not the visitor. */
-function clientIp(req) {
-  return req.headers["cf-connecting-ip"] || req.ip;
 }
 
 export async function buildAuthPayload(user, requiresOnboardingOverride) {

@@ -1,5 +1,6 @@
 import { User } from "../models/user.model.js";
 import mongoose from "mongoose";
+import { clientIp } from "../lib/core/clientIp.js";
 import {
   createAlbumRequest,
   hideAlbumRequests,
@@ -13,7 +14,7 @@ import {
 
 export const createRequest = async (req, res, next) => {
   try {
-    res.status(201).json(await createAlbumRequest(req.user, req.body?.link));
+    res.status(201).json(await createAlbumRequest(req.user, req.body?.link, clientIp(req)));
   } catch (error) {
     if (error.statusCode && error.code) {
       const { code, retryAfterSeconds } = error;
