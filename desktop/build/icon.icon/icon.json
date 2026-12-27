@@ -1,6 +1,6 @@
 {
   "fill": {
-    "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
+    "solid": "srgb:0.09412,0.09412,0.10588,1.00000"
   },
   "groups": [
     {
@@ -8,11 +8,6 @@
         {
           "image-name": "wave.svg",
           "name": "wave",
-          "glass": false
-        },
-        {
-          "image-name": "circle.svg",
-          "name": "circle",
           "glass": false
         }
       ],
