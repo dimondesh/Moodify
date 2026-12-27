@@ -2,6 +2,7 @@ import { User } from "../../models/user.model.js";
 import { Playlist } from "../../models/playlist.model.js";
 import { SavedPlaylist } from "../../models/savedPlaylist.model.js";
 import { SavedAlbum } from "../../models/savedAlbum.model.js";
+import { Album } from "../../models/album.model.js";
 import { AlbumRequest } from "../../models/albumRequest.model.js";
 import { LikedSong } from "../../models/likedSong.model.js";
 import { FollowedArtist } from "../../models/followedArtist.model.js";
@@ -65,6 +66,12 @@ export async function deleteUserAccount(userId) {
     { "tracks.addedBy": userId },
     { $set: { "tracks.$[mine].addedBy": null } },
     { arrayFilters: [{ "mine.addedBy": user._id }] },
+  );
+  // So do the albums they added to the catalog.
+  await Album.updateMany(
+    { addedBy: userId },
+    { $set: { addedBy: null } },
+    { timestamps: false },
   );
 
   await Promise.all([

@@ -75,7 +75,10 @@ const resolveOrCreateArtists = async (spotifyArtists) => {
 /**
  * Create a queued album stub from Spotify metadata (visible in admin table immediately).
  */
-export const createQueuedAlbumStubFromSpotify = async (spotifyAlbumUrl) => {
+export const createQueuedAlbumStubFromSpotify = async (
+  spotifyAlbumUrl,
+  addedBy,
+) => {
   const spotifyAlbumData = await getAlbumDataFromSpotify(spotifyAlbumUrl);
   if (!spotifyAlbumData) {
     const err = new Error("Could not get album data from Spotify.");
@@ -150,6 +153,7 @@ export const createQueuedAlbumStubFromSpotify = async (spotifyAlbumUrl) => {
       type: albumTypeFromTrackCount(tracksTotal),
       coverAccentHex: albumCoverAccentHex,
       status: "queued",
+      addedBy,
       spotifyAlbumUrl,
       upload: {
         phase: "queued",

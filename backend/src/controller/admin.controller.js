@@ -46,7 +46,7 @@ import "../lib/integrations/modalAuth.js";
 const ADMIN_SONG_LIST_SELECT =
   "_id title artist albumId images coverAccentHex duration playCount explicit genres moods audioUrl trackNumber discNumber canvasUrl createdAt updatedAt audioFeatures.bpm audioFeatures.camelot";
 const ADMIN_ALBUM_LIST_SELECT =
-  "_id title artist images coverAccentHex releaseYear type status ingestJobId spotifyAlbumUrl upload createdAt updatedAt";
+  "_id title artist images coverAccentHex releaseYear type status ingestJobId spotifyAlbumUrl upload addedBy createdAt updatedAt";
 const ADMIN_ARTIST_LIST_SELECT =
   "_id name images bio createdAt updatedAt";
 
@@ -102,6 +102,7 @@ export const createSong = async (req, res, next) => {
         releaseYear: releaseYear || new Date().getFullYear(),
         type: "Single",
         coverAccentHex,
+        addedBy: req.user.id,
       });
       await newAlbum.save();
       finalAlbumId = newAlbum._id;
@@ -362,6 +363,7 @@ export const createAlbum = async (req, res, next) => {
       releaseYear,
       type,
       coverAccentHex,
+      addedBy: req.user.id,
     });
     await album.save();
 
@@ -673,7 +675,10 @@ export const uploadFullAlbumAuto = async (req, res, next) => {
 
   let album = null;
   try {
-    const stub = await createQueuedAlbumStubFromSpotify(spotifyAlbumUrl);
+    const stub = await createQueuedAlbumStubFromSpotify(
+      spotifyAlbumUrl,
+      req.user.id,
+    );
     album = stub.album;
 
     const ingestDir = path.join(
@@ -756,7 +761,10 @@ export const uploadAlbumFromSpotifyUrl = async (req, res, next) => {
         .json({ success: false, message: "Spotify URL is required." });
     }
 
-    const stub = await createQueuedAlbumStubFromSpotify(spotifyAlbumUrl);
+    const stub = await createQueuedAlbumStubFromSpotify(
+      spotifyAlbumUrl,
+      req.user.id,
+    );
     album = stub.album;
 
     const jobId = await enqueueAlbumIngest({
@@ -927,6 +935,7 @@ export const getPaginatedAlbums = async (req, res, next) => {
         .setOptions({ includeQueued: true })
         .select(ADMIN_ALBUM_LIST_SELECT)
         .populate("artist", "name images")
+        .populate("addedBy", "fullName email")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)

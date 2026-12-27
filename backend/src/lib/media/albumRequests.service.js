@@ -68,13 +68,13 @@ const settleRequests = async (userId) => {
   );
 };
 
-const queueAlbum = async (spotifyAlbumId) => {
+const queueAlbum = async (spotifyAlbumId, userId) => {
   const spotifyAlbumUrl = `https://open.spotify.com/album/${spotifyAlbumId}`;
   let album;
   let spotifyAlbumData;
   try {
     ({ album, spotifyAlbumData } =
-      await createQueuedAlbumStubFromSpotify(spotifyAlbumUrl));
+      await createQueuedAlbumStubFromSpotify(spotifyAlbumUrl, userId));
   } catch (error) {
     // Already in the catalog, or on its way there.
     if (error.existingAlbum) return { album: error.existingAlbum };
@@ -96,10 +96,10 @@ const queueAlbum = async (spotifyAlbumId) => {
  * album at the same moment do not create it twice. */
 const inFlight = new Map();
 
-const queueAlbumOnce = (spotifyAlbumId) => {
+const queueAlbumOnce = (spotifyAlbumId, userId) => {
   let promise = inFlight.get(spotifyAlbumId);
   if (!promise) {
-    promise = queueAlbum(spotifyAlbumId).finally(() =>
+    promise = queueAlbum(spotifyAlbumId, userId).finally(() =>
       inFlight.delete(spotifyAlbumId),
     );
     inFlight.set(spotifyAlbumId, promise);
@@ -153,7 +153,10 @@ export const createAlbumRequest = async (user, link) => {
   try {
     if (!user.isAdmin) await assertWithinLimits(user.id);
 
-    const { album, coverUrl } = await queueAlbumOnce(spotifyAlbumId);
+    const { album, coverUrl } = await queueAlbumOnce(
+      spotifyAlbumId,
+      user.id,
+    );
     if (album.status !== "queued") {
       // Nothing to add, so nothing to list. `status` is for older clients.
       await AlbumRequest.deleteOne({ _id: request._id });

@@ -62,6 +62,13 @@ const albumSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    /** Who added it. Only the admin panel shows it, so other reads leave it out. */
+    addedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      select: false,
+    },
     spotifyAlbumUrl: {
       type: String,
       default: null,
