@@ -9,6 +9,7 @@ import { useAuthStore } from "../../stores/useAuthStore";
 import { useUIStore } from "../../stores/useUIStore";
 import { useQuickCreatePlaylist } from "@/hooks/useQuickCreatePlaylist";
 import { useLibraryData } from "@/hooks/useLibraryData";
+import { isGridView } from "@/lib/libraryItems";
 import { getLibraryItemDisplay } from "@/lib/libraryDisplay";
 import EntityTypeFilter from "@/layout/EntityTypeFilter";
 import MoodifyLoader from "@/components/ui/MoodifyLoader";
@@ -31,6 +32,7 @@ const LibraryPage = () => {
     entityTypeFilter,
     setEntityTypeFilter,
   } = useUIStore();
+  const isGrid = isGridView(libraryViewMode);
 
   const {
     filteredLibraryItems,
@@ -115,12 +117,12 @@ const LibraryPage = () => {
                   size="sm"
                   onClick={() =>
                     setLibraryViewMode(
-                      libraryViewMode === "grid" ? "list" : "grid",
+                      isGrid ? "list" : "grid",
                     )
                   }
                   className="text-zinc-400 hover:text-white hover:bg-zinc-800/50 h-12 w-12 p-0 flex-shrink-0"
                 >
-                  {libraryViewMode === "grid" ? (
+                  {isGrid ? (
                     <List className="w-5 h-5" />
                   ) : (
                     <Grid3X3 className="w-5 h-5" />
@@ -138,7 +140,7 @@ const LibraryPage = () => {
                     ? t("sidebar.noSearchResults")
                     : t("sidebar.emptyLibrary")}
                 </p>
-              ) : libraryViewMode === "grid" ? (
+              ) : isGrid ? (
                 <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5">
                   {filteredLibraryItems.map((item) => (
                     <LibraryItemCard

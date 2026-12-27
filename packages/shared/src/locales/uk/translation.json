@@ -91,6 +91,23 @@
     "emptyLibrary": "У вашій медіатеці поки що нічого немає.",
     "searchLibrary": "Пошук в медіатеці",
     "noSearchResults": "Нічого не знайдено",
+    "collapseLibrary": "Згорнути медіатеку",
+    "openLibrary": "Відкрити медіатеку",
+    "maximizeLibrary": "Розгорнути медіатеку",
+    "restoreLibrary": "Зменшити медіатеку",
+    "sortBy": "Сортування",
+    "viewAs": "Вигляд",
+    "sort": {
+      "recent": "Нещодавні",
+      "alphabetical": "За абеткою",
+      "creator": "За автором"
+    },
+    "view": {
+      "compact": "Компактний список",
+      "list": "Список",
+      "gridCompact": "Компактна сітка",
+      "grid": "Сітка"
+    },
     "create": "Створити",
     "subtitle": {
       "Album": "Альбом",

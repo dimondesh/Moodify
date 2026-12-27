@@ -20,10 +20,15 @@ function TooltipProvider(
 function Tooltip({
   content,
   className,
+  side,
+  triggerClassName,
   children,
 }: {
   content: ReactNode;
   className?: string;
+  side?: "top" | "right" | "bottom" | "left";
+  /** For the span around the children. */
+  triggerClassName?: string;
   children: ReactNode;
 }) {
   return (
@@ -36,10 +41,11 @@ function Tooltip({
         }}
       >
         {/* Disabled buttons get no pointer events, the span around them does. */}
-        <span className="inline-flex shrink-0">{children}</span>
+        <span className={cn("inline-flex shrink-0", triggerClassName)}>{children}</span>
       </TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
+          side={side}
           sideOffset={4}
           collisionPadding={8}
           className={cn(

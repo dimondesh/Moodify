@@ -7,6 +7,7 @@ import {
   ResizablePanelGroup,
 } from "../components/ui/resizable";
 import LeftSidebar from "./LeftSidebar";
+import { MaximizedLibrary } from "./MaximizedLibrary";
 import { RightPanel } from "./RightPanel";
 import AudioPlayer from "./AudioPlayer";
 import DesktopPlayer from "./DesktopPlayer";
@@ -16,6 +17,7 @@ import Topbar from "@/layout/Topbar";
 import MobileHeader from "@/layout/MobileHeader";
 import BottomNavigationBar from "./BottomNavigationBar";
 import { useEffect, useState, useRef } from "react";
+import type { ImperativePanelHandle } from "react-resizable-panels";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import LyricsPage from "@/pages/LyricsPage/LyricsPage";
 import DynamicTitleUpdater from "@/components/DynamicTitleUpdater";
@@ -31,9 +33,26 @@ import { PlaylistFormDialog } from "@/components/PlaylistFormDialog";
 import { ShareDialog } from "./ShareDialog";
 import { Drawer } from "vaul";
 
-/** Panel sizes are percents of the window; the queue needs about 280px. */
-const getRightPanelMinSize = () =>
-  Math.max(15, Math.ceil((280 / window.innerWidth) * 100));
+/** The library as a column of covers. */
+const COLLAPSED_SIDEBAR_WIDTH = 72;
+const MIN_SIDEBAR_WIDTH = 240;
+/** The queue needs about 280px. */
+const MIN_RIGHT_PANEL_WIDTH = 280;
+
+/** Panel sizes are percents of the window, the store keeps px. */
+const getSideSizes = (
+  windowWidth: number,
+  minWidth: number,
+  maxPercent: number,
+  width: number | null,
+) => {
+  const toPercent = (px: number) => (px / windowWidth) * 100;
+  const min = Math.min(50, Math.max(15, toPercent(minWidth)));
+  const max = Math.max(maxPercent, min);
+  const size =
+    width === null ? min : Math.min(max, Math.max(min, toPercent(width)));
+  return { min, max, size };
+};
 
 const MainLayout = () => {
   const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY);
@@ -66,7 +85,10 @@ const MainLayout = () => {
   };
 
   const [isCompactView, setIsCompactView] = useState(false);
-  const [rightPanelMinSize, setRightPanelMinSize] = useState(getRightPanelMinSize);
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const leftPanelRef = useRef<ImperativePanelHandle>(null);
+  const rightPanelRef = useRef<ImperativePanelHandle>(null);
+  const panelsRef = useRef<HTMLDivElement>(null);
   const {
     currentSong,
     isFullScreenPlayerOpen,
@@ -89,12 +111,51 @@ const MainLayout = () => {
     isUserSheetOpen,
     rightPanel,
     setRightPanel,
+    isLibraryCollapsed,
+    setIsLibraryCollapsed,
+    isLibraryMaximized,
+    setIsLibraryMaximized,
+    leftSidebarWidth,
+    setLeftSidebarWidth,
+    rightPanelWidth,
+    setRightPanelWidth,
   } = useUIStore();
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const signedIn = useAuthStore((s) => Boolean(s.user));
   const needsAccount = rightPanel === "devices" || rightPanel === "albums";
   const shownPanel =
     isDesktop && (signedIn || !needsAccount) ? rightPanel : null;
+  const showMaximizedLibrary =
+    isLibraryMaximized && isDesktop && signedIn && !isDesktopLyricsOpen;
+
+  const left = getSideSizes(
+    windowWidth,
+    MIN_SIDEBAR_WIDTH,
+    30,
+    leftSidebarWidth,
+  );
+  const collapsedSize = (COLLAPSED_SIDEBAR_WIDTH / windowWidth) * 100;
+  const right = getSideSizes(
+    windowWidth,
+    MIN_RIGHT_PANEL_WIDTH,
+    30,
+    rightPanelWidth,
+  );
+
+  const toggleLibraryCollapsed = () => {
+    if (isLibraryCollapsed) leftPanelRef.current?.resize(left.size);
+    else leftPanelRef.current?.collapse();
+  };
+
+  const maximizeLibrary = () => {
+    setIsDesktopLyricsOpen(false);
+    setIsLibraryMaximized(true);
+  };
+
+  // Any navigation, even to the page that is already open, shows that page.
+  useEffect(() => {
+    setIsLibraryMaximized(false);
+  }, [location.key, setIsLibraryMaximized]);
 
   const isAnyDialogOpen =
     !!editingPlaylist ||
@@ -142,7 +203,7 @@ const MainLayout = () => {
     const checkScreenSize = () => {
       const isCompact = window.innerWidth < 1024;
       setIsCompactView(isCompact);
-      setRightPanelMinSize(getRightPanelMinSize());
+      setWindowWidth(window.innerWidth);
     };
 
     checkScreenSize();
@@ -150,26 +211,6 @@ const MainLayout = () => {
     return () => window.removeEventListener("resize", checkScreenSize);
   }, []);
 
-  let contentPaddingBottom = "pb-0";
-  if (isMobile) {
-    if (
-      isChatConversation ||
-      isFullScreenPlayerOpen ||
-      isMobileLyricsFullScreen
-    ) {
-      contentPaddingBottom = "pb-0";
-    } else if (currentSong) {
-      contentPaddingBottom = "pb-[7.5rem]";
-    } else {
-      contentPaddingBottom = "pb-16";
-    }
-  } else {
-    if (currentSong) {
-      contentPaddingBottom = "pb-24";
-    } else {
-      contentPaddingBottom = "pb-0";
-    }
-  }
   useEffect(() => {
     if (isUserSheetOpen && isMobile) {
       document.body.style.overflow = "hidden";
@@ -227,94 +268,132 @@ const MainLayout = () => {
         <MobileHeader title={getMobileHeaderTitle(location.pathname)} />
       )}
       {!isMobile && <Topbar />}
-      <ResizablePanelGroup
-        direction="horizontal"
-        className={`flex-1 flex overflow-hidden ${contentPaddingBottom} ${
-          isMobile ? "p-0" : "p-0"
-        }`}
-        id="main-layout-group"
-      >
-        {!isMobile && (
-          <>
-            <ResizablePanel
-              id="left-sidebar-panel"
-              order={1}
-              defaultSize={15}
-              minSize={15}
-              maxSize={25}
-              className="hidden lg:block"
-            >
-              <LeftSidebar />
-            </ResizablePanel>
-            <ResizableHandle
-              id="left-handle"
-              className="w-1 bg-zinc-800/50 transition-colors hidden lg:block hover:bg-primary"
-            />
-          </>
-        )}
-
-        <ResizablePanel
-          id="main-content-panel"
-          order={2}
-          className="flex-1 bg-[#0f0f0f]"
+      <div ref={panelsRef} className="relative min-h-0 flex-1 overflow-hidden">
+        <ResizablePanelGroup
+          direction="horizontal"
+          className="overflow-hidden"
+          id="main-layout-group"
         >
-          <div
-            ref={scrollContainerRef}
-            className="h-full w-full overflow-y-auto hide-scrollbar "
-          >
-            {isMobile ? (
-              <>
-                <Outlet />
-                <Drawer.Root
-                  dismissible
-                  closeThreshold={0.15}
-                  open={isMobileLyricsFullScreen}
-                  onOpenChange={(open) => {
-                    if (!open) {
-                      setIsMobileLyricsFullScreen(false);
-                      setIsFullScreenPlayerOpen(true);
-                    }
-                  }}
-                >
-                  <Drawer.Portal>
-                    <Drawer.Overlay className="fixed inset-0 bg-black/50 z-[80]" />
-                    <Drawer.Content
-                      aria-describedby={undefined}
-                      className="isolate bg-zinc-950 flex flex-col pt-0! w-full max-w-none h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden fixed bottom-0 left-0 right-0 z-[80] outline-none border-0 pt-[max(env(safe-area-inset-top),0.5rem)]"
-                    >
-                      <LyricsPage variant="mobile-drawer" />
-                    </Drawer.Content>
-                  </Drawer.Portal>
-                </Drawer.Root>
-              </>
-            ) : !isCompactView && isDesktopLyricsOpen ? (
-              <div className="relative h-full w-full min-h-0">
-                <LyricsPage variant="desktop" />
-              </div>
-            ) : (
-              <Outlet />
-            )}
-          </div>
-        </ResizablePanel>
+          {!isMobile && (
+            <>
+              <ResizablePanel
+                ref={leftPanelRef}
+                id="left-sidebar-panel"
+                order={1}
+                collapsible
+                collapsedSize={collapsedSize}
+                defaultSize={isLibraryCollapsed ? collapsedSize : left.size}
+                minSize={left.min}
+                maxSize={left.max}
+                onCollapse={() => setIsLibraryCollapsed(true)}
+                onExpand={() => setIsLibraryCollapsed(false)}
+                className="hidden lg:block"
+                inert={showMaximizedLibrary}
+              >
+                <LeftSidebar
+                  variant={isLibraryCollapsed ? "collapsed" : "sidebar"}
+                  onToggleCollapsed={toggleLibraryCollapsed}
+                  onToggleMaximized={maximizeLibrary}
+                />
+              </ResizablePanel>
+              <ResizableHandle
+                id="left-handle"
+                disabled={showMaximizedLibrary}
+                className="hidden lg:block"
+                onDragging={(isDragging) => {
+                  const panel = leftPanelRef.current;
+                  if (isDragging || !panel || panel.isCollapsed()) return;
+                  setLeftSidebarWidth((panel.getSize() / 100) * windowWidth);
+                }}
+              />
+            </>
+          )}
 
-        {shownPanel && (
-          <>
-            <ResizableHandle
-              id="right-handle"
-              className="w-1 bg-zinc-800/50 transition-colors hover:bg-primary"
-            />
-            <ResizablePanel
-              id="right-panel"
-              order={3}
-              defaultSize={rightPanelMinSize}
-              minSize={rightPanelMinSize}
-              maxSize={Math.max(30, rightPanelMinSize)}
+          <ResizablePanel
+            id="main-content-panel"
+            order={2}
+            className="flex-1 bg-[#0f0f0f]"
+            inert={showMaximizedLibrary}
+          >
+            <div
+              ref={scrollContainerRef}
+              className="h-full w-full overflow-y-auto hide-scrollbar "
             >
-              <RightPanel view={shownPanel} onViewChange={setRightPanel} />
-            </ResizablePanel>
-          </>
-        )}
-      </ResizablePanelGroup>
+              {isMobile ? (
+                <>
+                  <Outlet />
+                  <Drawer.Root
+                    dismissible
+                    closeThreshold={0.15}
+                    open={isMobileLyricsFullScreen}
+                    onOpenChange={(open) => {
+                      if (!open) {
+                        setIsMobileLyricsFullScreen(false);
+                        setIsFullScreenPlayerOpen(true);
+                      }
+                    }}
+                  >
+                    <Drawer.Portal>
+                      <Drawer.Overlay className="fixed inset-0 bg-black/50 z-[80]" />
+                      <Drawer.Content
+                        aria-describedby={undefined}
+                        className="isolate bg-zinc-950 flex flex-col pt-0! w-full max-w-none h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden fixed bottom-0 left-0 right-0 z-[80] outline-none border-0 pt-[max(env(safe-area-inset-top),0.5rem)]"
+                      >
+                        <LyricsPage variant="mobile-drawer" />
+                      </Drawer.Content>
+                    </Drawer.Portal>
+                  </Drawer.Root>
+                </>
+              ) : !isCompactView && isDesktopLyricsOpen ? (
+                <div className="relative h-full w-full min-h-0">
+                  <LyricsPage variant="desktop" />
+                </div>
+              ) : (
+                <Outlet />
+              )}
+            </div>
+          </ResizablePanel>
+
+          {shownPanel && (
+            <>
+              <ResizableHandle
+                id="right-handle"
+                onDragging={(isDragging) => {
+                  const panel = rightPanelRef.current;
+                  if (isDragging || !panel) return;
+                  setRightPanelWidth((panel.getSize() / 100) * windowWidth);
+                }}
+              />
+              <ResizablePanel
+                ref={rightPanelRef}
+                id="right-panel"
+                order={3}
+                defaultSize={right.size}
+                minSize={right.min}
+                maxSize={right.max}
+                onResize={(size) =>
+                  panelsRef.current?.style.setProperty(
+                    "--right-panel-share",
+                    String(size / 100),
+                  )
+                }
+              >
+                <RightPanel view={shownPanel} onViewChange={setRightPanel} />
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
+        <MaximizedLibrary
+          isOpen={showMaximizedLibrary}
+          sidebarWidth={
+            isLibraryCollapsed
+              ? COLLAPSED_SIDEBAR_WIDTH
+              : (left.size / 100) * windowWidth
+          }
+          hasRightPanel={!!shownPanel}
+          onClose={() => setIsLibraryMaximized(false)}
+        />
+      </div>
       <PlaybackControls />
       <JamInvites />
       {isCompactView &&

@@ -297,6 +297,42 @@ body {
   animation: panel-enter 300ms ease-out;
 }
 
+/* The maximized library grows out of the left column and back into it. Only the
+   clip moves, so neither the library nor the page under it is laid out again. */
+.library-maximize {
+  animation: library-open 320ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.library-maximize[data-state="closed"] {
+  animation: library-close 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@keyframes library-open {
+  from {
+    clip-path: inset(0 calc(100% - var(--sidebar-width)) 0 0);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes library-close {
+  from {
+    clip-path: inset(0);
+  }
+  65% {
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 calc(100% - var(--sidebar-width)) 0 0);
+    opacity: 0;
+  }
+}
+
 @keyframes mood-drift {
   to {
     transform: translateY(-50%);

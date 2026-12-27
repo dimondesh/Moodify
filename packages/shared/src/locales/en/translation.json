@@ -91,6 +91,23 @@
     "emptyLibrary": "No items in your library.",
     "searchLibrary": "Search in your library",
     "noSearchResults": "No results found",
+    "collapseLibrary": "Collapse Your Library",
+    "openLibrary": "Open Your Library",
+    "maximizeLibrary": "Expand Your Library",
+    "restoreLibrary": "Minimize Your Library",
+    "sortBy": "Sort by",
+    "viewAs": "View as",
+    "sort": {
+      "recent": "Recently added",
+      "alphabetical": "Alphabetical",
+      "creator": "Creator"
+    },
+    "view": {
+      "compact": "Compact list",
+      "list": "List",
+      "gridCompact": "Compact grid",
+      "grid": "Grid"
+    },
     "create": "Create",
     "subtitle": {
       "Album": "Album",

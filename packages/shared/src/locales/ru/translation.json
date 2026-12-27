@@ -91,6 +91,23 @@
     "emptyLibrary": "В вашей медиатеке пока ничего нет.",
     "searchLibrary": "Поиск в медиатеке",
     "noSearchResults": "Ничего не найдено",
+    "collapseLibrary": "Свернуть медиатеку",
+    "openLibrary": "Открыть медиатеку",
+    "maximizeLibrary": "Развернуть медиатеку",
+    "restoreLibrary": "Уменьшить медиатеку",
+    "sortBy": "Сортировка",
+    "viewAs": "Вид",
+    "sort": {
+      "recent": "Недавние",
+      "alphabetical": "По алфавиту",
+      "creator": "По автору"
+    },
+    "view": {
+      "compact": "Компактный список",
+      "list": "Список",
+      "gridCompact": "Компактная сетка",
+      "grid": "Сетка"
+    },
     "create": "Создать",
     "subtitle": {
       "Album": "Альбом",

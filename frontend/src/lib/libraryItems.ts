@@ -36,3 +36,28 @@ export function transformDownloadedItems(
     lang,
   );
 }
+
+export type LibraryViewMode = "compact" | "list" | "gridCompact" | "grid";
+export type LibrarySort = "recent" | "alphabetical" | "creator";
+
+export const isGridView = (mode: LibraryViewMode) =>
+  mode === "grid" || mode === "gridCompact";
+
+/** The items arrive newest first, so "recent" keeps their order. */
+export function sortLibraryItems(
+  items: LibraryItem[],
+  sort: LibrarySort,
+  getCreator: (item: LibraryItem) => string,
+): LibraryItem[] {
+  if (sort === "recent") return items;
+  const byTitle = (a: LibraryItem, b: LibraryItem) =>
+    a.title.localeCompare(b.title);
+  if (sort === "alphabetical") return [...items].sort(byTitle);
+  return items
+    .map((item) => ({ item, creator: getCreator(item) }))
+    .sort(
+      (a, b) =>
+        a.creator.localeCompare(b.creator) || byTitle(a.item, b.item),
+    )
+    .map(({ item }) => item);
+}

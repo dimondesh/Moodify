@@ -79,6 +79,22 @@ export function getLibraryItemDisplay(
   return { linkPath, subtitle, coverDefault, imageClass };
 }
 
+/** Who made it: the artists of an album, the owner of a playlist, the artist. */
+export function getLibraryItemCreator(
+  item: LibraryItem,
+  artists: Artist[],
+  unknownArtist: string,
+): string {
+  switch (item.type) {
+    case "album":
+      return resolveArtistNames(item.artist, artists, unknownArtist);
+    case "playlist":
+      return playlistOwnerLabel(item.owner, unknownArtist);
+    case "artist":
+      return item.title;
+  }
+}
+
 function resolveArtistNames(
   artistsInput: (string | Artist)[] | undefined,
   artists: Artist[],

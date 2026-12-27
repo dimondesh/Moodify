@@ -1,3 +1,4 @@
+import { isGridView } from "@/lib/libraryItems";
 import { useUIStore } from "@/stores/useUIStore";
 
 const LibraryPageGridSkeleton = () => (
@@ -68,7 +69,7 @@ const LibraryPageSkeleton = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            {libraryViewMode === "grid" ? (
+            {isGridView(libraryViewMode) ? (
               <LibraryPageGridSkeleton />
             ) : (
               <LibraryPageListSkeleton />

@@ -10,6 +10,8 @@ interface LibrarySearchBarProps {
   onOpenChange: (open: boolean) => void;
   query: string;
   onQueryChange: (query: string) => void;
+  /** The field instead of a button that opens it. */
+  alwaysOpen?: boolean;
 }
 
 const variantStyles = {
@@ -35,6 +37,7 @@ export function LibrarySearchBar({
   onOpenChange,
   query,
   onQueryChange,
+  alwaysOpen = false,
 }: LibrarySearchBarProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -48,6 +51,24 @@ export function LibrarySearchBar({
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
+
+  if (alwaysOpen) {
+    return (
+      <div className="relative flex-1">
+        <Search className={styles.searchIcon} />
+        <input
+          type="text"
+          placeholder={t("sidebar.searchLibrary")}
+          aria-label={t("sidebar.searchLibrary")}
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          className={cn(styles.input, "cursor-text")}
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1">

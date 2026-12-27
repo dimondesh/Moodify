@@ -13,6 +13,8 @@ interface LibraryItemCardProps {
   isDownloaded: boolean;
   variant: "sidebar" | "page";
   showPlayButton?: boolean;
+  /** As on the cards of the pages; the narrow sidebar has a smaller one. */
+  largePlayButton?: boolean;
 }
 
 export function LibraryItemCard({
@@ -21,6 +23,7 @@ export function LibraryItemCard({
   isDownloaded: downloaded,
   variant,
   showPlayButton = false,
+  largePlayButton = false,
 }: LibraryItemCardProps) {
   const isSidebar = variant === "sidebar";
 
@@ -63,7 +66,10 @@ export function LibraryItemCard({
             <UniversalPlayButton
               entity={item}
               entityType={item.type as "album" | "playlist" | "artist"}
-              className="absolute bottom-2 right-2 w-10 h-10 shadow-lg shadow-black/40"
+              className={cn(
+                "absolute bottom-2 right-2 shadow-lg shadow-black/40",
+                !largePlayButton && "w-10 h-10",
+              )}
             />
           )}
         </div>

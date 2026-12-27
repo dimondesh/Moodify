@@ -21,7 +21,8 @@ interface SongRemovalInfo {
 
 type LibraryFilter = "all" | "downloaded";
 import type { EntityTypeFilter } from "@/lib/libraryItems";
-type LibraryViewMode = "list" | "grid";
+import type { LibrarySort, LibraryViewMode } from "@/lib/libraryItems";
+type AlbumRequestsViewMode = "list" | "grid";
 export type RightPanelView = "friends" | "queue" | "devices" | "albums";
 
 interface UIStore {
@@ -44,7 +45,15 @@ interface UIStore {
   isChatConversationOpen: boolean;
   librarySearchQuery: string;
   libraryViewMode: LibraryViewMode;
-  albumRequestsViewMode: LibraryViewMode;
+  librarySort: LibrarySort;
+  /** The library on the left is a narrow column of covers. */
+  isLibraryCollapsed: boolean;
+  /** The library covers the main content (desktop only). */
+  isLibraryMaximized: boolean;
+  /** Widths of the side columns in px, null until the user drags them. */
+  leftSidebarWidth: number | null;
+  rightPanelWidth: number | null;
+  albumRequestsViewMode: AlbumRequestsViewMode;
   isLibrarySearchOpen: boolean;
 
   setIsIosDevice: (isIos: boolean) => void;
@@ -56,7 +65,12 @@ interface UIStore {
   setChatConversationOpen: (isOpen: boolean) => void;
   setLibrarySearchQuery: (query: string) => void;
   setLibraryViewMode: (mode: LibraryViewMode) => void;
-  setAlbumRequestsViewMode: (mode: LibraryViewMode) => void;
+  setLibrarySort: (sort: LibrarySort) => void;
+  setIsLibraryCollapsed: (isCollapsed: boolean) => void;
+  setIsLibraryMaximized: (isMaximized: boolean) => void;
+  setLeftSidebarWidth: (width: number) => void;
+  setRightPanelWidth: (width: number) => void;
+  setAlbumRequestsViewMode: (mode: AlbumRequestsViewMode) => void;
   setIsLibrarySearchOpen: (isOpen: boolean) => void;
 
   openEditPlaylistDialog: (playlist: Playlist, onSuccess?: () => void) => void;
@@ -88,6 +102,11 @@ export const useUIStore = create<UIStore>()(
       isChatConversationOpen: false,
       librarySearchQuery: "",
       libraryViewMode: "grid",
+      librarySort: "recent",
+      isLibraryCollapsed: false,
+      isLibraryMaximized: false,
+      leftSidebarWidth: null,
+      rightPanelWidth: null,
       albumRequestsViewMode: "grid",
       isLibrarySearchOpen: false,
 
@@ -102,6 +121,13 @@ export const useUIStore = create<UIStore>()(
         set({ isChatConversationOpen: isOpen }),
       setLibrarySearchQuery: (query) => set({ librarySearchQuery: query }),
       setLibraryViewMode: (mode) => set({ libraryViewMode: mode }),
+      setLibrarySort: (sort) => set({ librarySort: sort }),
+      setIsLibraryCollapsed: (isCollapsed) =>
+        set({ isLibraryCollapsed: isCollapsed }),
+      setIsLibraryMaximized: (isMaximized) =>
+        set({ isLibraryMaximized: isMaximized }),
+      setLeftSidebarWidth: (width) => set({ leftSidebarWidth: width }),
+      setRightPanelWidth: (width) => set({ rightPanelWidth: width }),
       setAlbumRequestsViewMode: (mode) => set({ albumRequestsViewMode: mode }),
       setIsLibrarySearchOpen: (isOpen) => set({ isLibrarySearchOpen: isOpen }),
 
@@ -148,6 +174,10 @@ export const useUIStore = create<UIStore>()(
         isIosDevice: state.isIosDevice,
         isFullScreenLyricsHidden: state.isFullScreenLyricsHidden,
         libraryViewMode: state.libraryViewMode,
+        librarySort: state.librarySort,
+        isLibraryCollapsed: state.isLibraryCollapsed,
+        leftSidebarWidth: state.leftSidebarWidth,
+        rightPanelWidth: state.rightPanelWidth,
         albumRequestsViewMode: state.albumRequestsViewMode,
       }),
     },
