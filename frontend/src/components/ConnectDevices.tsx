@@ -1,14 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Bluetooth,
-  Check,
-  Headphones,
   Laptop,
-  Monitor,
   MonitorSpeaker,
   Smartphone,
-  Speaker,
   Tablet,
   Volume2,
 } from "lucide-react";
@@ -18,11 +13,6 @@ import {
   selectRemoteDevice,
   type ConnectDevice,
 } from "@moodify/shared/player/connect";
-import {
-  chooseAudioOutput,
-  SYSTEM_OUTPUT,
-  useAudioOutputStore,
-} from "@/audio/audioOutput";
 import { JamInDevices } from "@/components/jam/JamSection";
 import { Button } from "@/components/ui/button";
 import Equalizer from "@/components/ui/equalizer";
@@ -32,19 +22,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
-import { isDesktopApp } from "@/lib/desktopApp";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { transferPlayback, useConnectStore } from "@/stores/useConnectStore";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 
 const DEVICE_ICONS = { computer: Laptop, phone: Smartphone, tablet: Tablet };
-const OUTPUT_ICONS = {
-  bluetooth: Bluetooth,
-  headphones: Headphones,
-  monitor: Monitor,
-  speaker: Speaker,
-};
 
 /** Mobile player button: the same devices over the player. */
 export function ConnectDevicesButton({
@@ -160,7 +143,6 @@ export function DeviceList({
           />
         </div>
       )}
-      {isDesktopApp && !remote && <AudioOutputs />}
       {current && (
         <div className="mt-1 border-t border-white/10 pt-2">
           {others.length > 0 ? (
@@ -190,62 +172,6 @@ export function DeviceList({
       )}
       <JamInDevices onOpenQueue={onOpenQueue} />
     </>
-  );
-}
-
-/** The desktop app: speakers and headphones of this computer. */
-function AudioOutputs() {
-  const { t } = useTranslation();
-  const { outputs, systemOutput, activeId } = useAudioOutputStore();
-  if (outputs.length === 0) return null;
-  const rows = [
-    {
-      id: SYSTEM_OUTPUT,
-      name: t("connect.systemOutput"),
-      detail: systemOutput?.name,
-      Icon: Laptop,
-    },
-    ...outputs.map(({ id, name, kind }) => ({
-      id,
-      name,
-      detail: undefined,
-      Icon: OUTPUT_ICONS[kind],
-    })),
-  ];
-  return (
-    <div className="mt-1 border-t border-white/10 pt-2">
-      <h3 className="px-2 pb-1 text-sm font-semibold text-white">
-        {t("connect.outputs")}
-      </h3>
-      {rows.map(({ id, name, detail, Icon }) => {
-        const selected = id === activeId;
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => chooseAudioOutput(id)}
-            className={cn(
-              "flex w-full items-center gap-3 rounded-md p-2 text-left text-sm hover:bg-white/10 focus-visible:bg-white/10 focus:outline-none",
-              selected ? "text-primary" : "text-white",
-            )}
-          >
-            <Icon
-              className={cn("size-6 shrink-0", !selected && "text-zinc-400")}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{name}</span>
-              {detail && (
-                <span className="block truncate text-xs text-zinc-400">
-                  {detail}
-                </span>
-              )}
-            </span>
-            {selected && <Check className="size-4 shrink-0" />}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

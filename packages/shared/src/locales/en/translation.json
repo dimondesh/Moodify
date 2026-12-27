@@ -72,7 +72,6 @@
     "unreachable": "The device is not responding",
     "volume": "Volume",
     "outputs": "Headphones and speakers",
-    "systemOutput": "System output",
     "bluetoothAirplay": "Bluetooth & AirPlay"
   },
   "duration": {

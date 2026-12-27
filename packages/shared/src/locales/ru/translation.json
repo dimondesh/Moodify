@@ -72,7 +72,6 @@
     "unreachable": "Устройство не отвечает",
     "volume": "Громкость",
     "outputs": "Наушники и колонки",
-    "systemOutput": "Как в системе",
     "bluetoothAirplay": "Bluetooth и AirPlay"
   },
   "duration": {
