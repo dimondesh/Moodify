@@ -37,7 +37,6 @@ export function DiscordRow() {
       // Without a code they pressed Cancel.
       if (!code || !state) return;
       queryClient.setQueryData(queryKeys.discord, await finishDiscordConnect(code, state));
-      toast.show(t('settings.discord.connected'));
     } catch {
       toast.error(t('settings.discord.connectFailed'));
     } finally {
@@ -50,7 +49,6 @@ export function DiscordRow() {
     try {
       await disconnectDiscord();
       await queryClient.invalidateQueries({ queryKey: queryKeys.discord });
-      toast.show(t('settings.discord.disconnected'));
     } catch {
       toast.error(t('settings.discord.disconnectFailed'));
     } finally {

@@ -17,7 +17,6 @@ function SignInOAuthInner() {
     onToken: async (accessToken) => {
       try {
         await completeGoogleAccessToken(accessToken);
-        toast.success(t("auth.loginSuccess"));
         navigate(getPostAuthPath(useAuthStore.getState().user), {
           replace: true,
         });

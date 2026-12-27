@@ -22,7 +22,7 @@ export default function SongOptionsSheet() {
   const mixId = useSongSheetStore((s) => s.mixId);
   const fromPlayer = useSongSheetStore((s) => s.fromPlayer);
   const jamMembers = useJamStore((s) => s.session?.members.length);
-  const { isLiked, toggle } = useSongLike(song?._id);
+  const { isLiked, toggle } = useSongLike(song?._id, { notify: true });
   const [pickArtist, setPickArtist] = useState(false);
 
   useEffect(() => {

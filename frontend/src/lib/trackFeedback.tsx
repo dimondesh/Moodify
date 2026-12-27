@@ -22,7 +22,7 @@ async function downloadedWith(songId: string, feedback: TrackFeedback) {
 
 async function updateDownloads(playlistIds: string[]) {
   const { updateDownloadedPlaylist } = useOfflineStore.getState().actions;
-  for (const id of playlistIds) await updateDownloadedPlaylist(id, { silent: true });
+  for (const id of playlistIds) await updateDownloadedPlaylist(id);
 }
 
 /** "Not interested" / "hide from this mix", with undo in the toast. */

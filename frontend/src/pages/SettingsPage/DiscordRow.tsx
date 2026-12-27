@@ -26,7 +26,6 @@ export const DiscordRow: React.FC = () => {
 
   const handleDisconnect = () =>
     disconnect.mutate(undefined, {
-      onSuccess: () => toast.success(t("settings.discord.disconnected")),
       onError: () => toast.error(t("settings.discord.disconnectFailed")),
     });
 

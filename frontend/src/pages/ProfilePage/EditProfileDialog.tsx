@@ -68,7 +68,6 @@ export const EditProfileDialog: React.FC<EditProfileDialogProps> = ({
     }
     try {
       await updateUserProfile({ fullName: fullName, imageUrl: imageFile });
-      toast.success("Profile updated successfully!");
       onSuccess();
       onClose();
     } catch (error) {

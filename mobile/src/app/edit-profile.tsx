@@ -60,7 +60,6 @@ export default function EditProfileScreen() {
         coverAccentHex: updated.coverAccentHex,
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.profile.data(current.id) });
-      toast.show(t('mobile.profileUpdated'));
       router.back();
     } catch {
       setSaving(false);

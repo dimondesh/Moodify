@@ -136,7 +136,6 @@ const PlaylistDetailsPage = () => {
   const [libraryArmed, setLibraryArmed] = useState(false);
   const {
     playAlbum,
-    setCurrentSong,
     togglePlay,
     isPlaying,
     currentSong,
@@ -219,16 +218,8 @@ const PlaylistDetailsPage = () => {
 
   const handlePlaySong = (song: Song, index: number) => {
     if (!currentPlaylist) return;
-    const isThisPlaylistInPlayer =
-      queue.length > 0 &&
-      currentPlaylist.songs.some((s) => s._id === queue[0]?._id);
-    if (isThisPlaylistInPlayer) {
-      if (currentSong?._id === song._id) {
-        togglePlay();
-      } else {
-        setCurrentSong(song);
-        playAlbum(currentPlaylist.songs, index, playlistPlaybackContext!);
-      }
+    if (currentSong?._id === song._id) {
+      togglePlay();
     } else {
       playAlbum(currentPlaylist.songs, index, playlistPlaybackContext!);
     }
@@ -254,7 +245,6 @@ const PlaylistDetailsPage = () => {
     }
     try {
       await deletePlaylist(playlistToDelete._id);
-      toast.success("Playlist successfully deleted!");
       navigate("/library");
     } catch (e) {
       toast.error("Failed to delete playlist.");
@@ -270,7 +260,6 @@ const PlaylistDetailsPage = () => {
         songToRemoveFromPlaylist.playlistId,
         songToRemoveFromPlaylist.songId,
       );
-      toast.success("Song successfully removed from playlist!");
     } catch (e) {
       console.error("Component caught error from removeSongFromPlaylist:", e);
     } finally {
@@ -282,7 +271,6 @@ const PlaylistDetailsPage = () => {
     if (!currentPlaylist) return;
     try {
       await addSongToPlaylist(currentPlaylist._id, songId);
-      toast.success("Song added to playlist!");
     } catch (e) {
       toast.error("Failed to add song.");
     }
@@ -294,11 +282,6 @@ const PlaylistDetailsPage = () => {
     setIsTogglingLibrary(true);
     try {
       await togglePlaylist(currentPlaylist._id);
-      toast.success(
-        isInLibrary
-          ? "Playlist removed from library!"
-          : "Playlist added to library!",
-      );
     } catch (e) {
       toast.error("Failed to change playlist status in library.");
     } finally {

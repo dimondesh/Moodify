@@ -178,7 +178,7 @@ export default function LoginScreen() {
     setBusy(true);
     clearError();
     try {
-      if (await useAuthStore.getState().loginWithGoogle()) toast.show(t('auth.loginSuccess'));
+      await useAuthStore.getState().loginWithGoogle();
     } catch (e) {
       const code = responseOf(e)?.data?.code;
       toast.error(
@@ -200,7 +200,6 @@ export default function LoginScreen() {
     void run(
       async () => {
         await useAuthStore.getState().loginWithPassword(email.trim(), form.password);
-        toast.show(t('auth.loginSuccess'));
       },
       (response) => {
         if (response.data?.code === 'EMAIL_NOT_VERIFIED') {
@@ -233,7 +232,6 @@ export default function LoginScreen() {
     if (!form.fullName.trim()) return setError(t('auth.nameRequired'));
     void run(async () => {
       await registerAccount(email.trim(), form.password, form.fullName);
-      toast.show(t('auth.verificationCodeSent'));
       go('verify_code');
     }, mailError('auth.errorAuthFailed'));
   };
@@ -243,7 +241,6 @@ export default function LoginScreen() {
     void run(
       async () => {
         await useAuthStore.getState().verifyEmailCode(email.trim(), form.code);
-        toast.show(t('auth.loginSuccess'));
       },
       (response) => attemptError(response),
     );

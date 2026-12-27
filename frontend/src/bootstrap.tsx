@@ -12,6 +12,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { registerPwaAutoUpdate } from "./lib/register-pwa";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { queryClient } from "./lib/queryClient";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || "";
 
@@ -20,7 +21,9 @@ const appTree = (
     <HelmetProvider>
       <AuthProvider>
         <BrowserRouter>
-          <App />
+          <TooltipProvider>
+            <App />
+          </TooltipProvider>
         </BrowserRouter>
       </AuthProvider>
     </HelmetProvider>

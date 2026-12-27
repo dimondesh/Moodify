@@ -51,8 +51,11 @@ export function useMyPlaylists() {
   });
 }
 
-/** Liked state from "my playlists" + toggle (web: useIsSongLiked + toggleSongLike). */
-export function useSongLike(songId: string | undefined) {
+/**
+ * Liked state from "my playlists" + toggle (web: useIsSongLiked + toggleSongLike).
+ * `notify`: a toast says what happened, for a sheet that closes on the tap.
+ */
+export function useSongLike(songId: string | undefined, { notify = false } = {}) {
   const { data: playlists = [] } = useMyPlaylists();
   const liked = findLikedPlaylist(playlists);
   const isLiked = Boolean(songId && liked && isSongInPlaylist(liked, songId));
@@ -60,7 +63,7 @@ export function useSongLike(songId: string | undefined) {
     mutationFn: ({ id }: { id: string; next: boolean }) => toggleSongLikeApi(id),
     onSuccess: async (res, { next }) => {
       tap();
-      toast.show(i18n.t(next ? 'player.addedToLiked' : 'player.removedFromLiked'));
+      if (notify) toast.show(i18n.t(next ? 'player.addedToLiked' : 'player.removedFromLiked'));
       await queryClient.invalidateQueries({ queryKey: queryKeys.playlists.my });
       if (res.playlistId) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.playlists.detail(res.playlistId) });

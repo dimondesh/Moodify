@@ -149,7 +149,6 @@ export const DownloadButton = memo(
     );
 
     const isOffline = useOfflineStore((s) => s.isOffline);
-    const activeToastIdRef = useRef<string | null>(null);
     const { downloadItem, deleteItem, cancelDownload } = useOfflineStore(
       (s) => s.actions,
     );
@@ -194,32 +193,12 @@ export const DownloadButton = memo(
           toast(t("offline.needsNetwork"));
           return;
         }
-        // Unique per run: a cancelled run settling late must not close the
-        // toast of a retry.
-        const toastId = `download-${itemId}-${Date.now()}`;
-        activeToastIdRef.current = toastId;
-        toast.loading(t("toasts.downloading", { itemTitle }), { id: toastId });
-        downloadItem(itemId, itemType)
-          .then((ok) => {
-            if (ok) {
-              toast.success(t("toasts.downloadSuccess", { itemTitle }), {
-                id: toastId,
-              });
-            } else {
-              toast.dismiss(toastId);
-            }
-          })
-          .catch((err: unknown) => {
-            const message = err instanceof Error ? err.message : String(err);
-            toast.error(t("toasts.downloadError", { error: message }), {
-              id: toastId,
-            });
-          });
+        downloadItem(itemId, itemType).catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          toast.error(t("toasts.downloadError", { error: message }));
+        });
       } else if (status === "downloading") {
         cancelDownload(itemId);
-        if (activeToastIdRef.current) toast.dismiss(activeToastIdRef.current);
-        activeToastIdRef.current = null;
-        toast.success(t("toasts.downloadCancelled", { itemTitle }));
       } else if (status === "downloaded") {
         deleteItem(itemId, itemType, itemTitle);
       }

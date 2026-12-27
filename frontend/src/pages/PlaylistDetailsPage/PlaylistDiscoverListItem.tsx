@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import Equalizer from "@/components/ui/equalizer";
+import TrackPlayIndicator from "@/components/TrackPlayIndicator";
 import EqualizerTitle from "@/components/ui/equalizer-title";
 import {
   CDN_DEFAULT_ALBUM_COVER,
@@ -7,7 +7,7 @@ import {
 } from "@/lib/cdn";
 import { getImageUrl, type ImageEntity } from "@/lib/imageUrl";
 import type { Artist } from "@moodify/shared/types";
-import { ChevronRight, Play } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export type DiscoverListVariant = "song" | "album" | "artist";
@@ -96,12 +96,9 @@ export function PlaylistDiscoverListItem({
     >
       {isPlayableSong && playIndex != null && (
         <div className="hidden sm:flex items-center justify-center text-xs text-zinc-500">
-          {isCurrentlyPlaying && isPlayerPlaying ? (
-            <Equalizer />
-          ) : (
-            <span className="group-hover:hidden tabular-nums">{playIndex + 1}</span>
-          )}
-          <Play className="h-3.5 w-3.5 hidden group-hover:block fill-current text-zinc-400" />
+          <TrackPlayIndicator playing={isCurrentlyPlaying && isPlayerPlaying}>
+            <span className="tabular-nums">{playIndex + 1}</span>
+          </TrackPlayIndicator>
         </div>
       )}
       <div className="flex items-center gap-3 min-w-0">

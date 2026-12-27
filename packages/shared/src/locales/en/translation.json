@@ -196,7 +196,6 @@
     "addedToLiked": "Added to Liked Songs",
     "removedFromLiked": "Removed from Liked Songs",
     "addedToPlaylist": "Added to playlist",
-    "removedFromPlaylist": "Removed from playlist",
     "playlistUpdateError": "Could not update playlist.",
     "findPlaylist": "Find a playlist",
     "newPlaylist": "New playlist",
@@ -220,6 +219,8 @@
       "upNext": "Up next",
       "removeFromQueue": "Remove from queue"
     },
+    "mute": "Mute",
+    "unmute": "Unmute",
     "done": "Done"
   },
   "friendsActivity": {
@@ -333,7 +334,6 @@
       "connect": "Connect Discord",
       "disconnect": "Disconnect",
       "connected": "Discord connected",
-      "disconnected": "Discord disconnected",
       "connectFailed": "Could not connect Discord",
       "disconnectFailed": "Could not disconnect Discord",
       "connecting": "Connecting Discord…"
@@ -428,24 +428,14 @@
     }
   },
   "toasts": {
-    "anonymousEnabled": "Anonymous mode enabled",
-    "anonymousDisabled": "Anonymous mode disabled",
     "privacyUpdateFailed": "Failed to update privacy settings",
-    "recentlyListenedArtistsEnabled": "Recently listened artists are now visible to other users",
-    "recentlyListenedArtistsDisabled": "Recently listened artists are hidden from other users",
-    "syncingLibrary": "Syncing your library...",
-    "updatingItem": "Updating \"{{itemTitle}}\"...",
-    "syncSuccess": "Library synced successfully!",
     "syncError": "Could not sync your library.",
     "loginRequiredForDownload": "You must be logged in to download content.",
-    "itemRemovedFromDownloads": "\"{{itemTitle}}\" removed from downloads.",
     "removeItemError": "Could not remove \"{{itemTitle}}\".",
     "loginToClearDownloads": "You need to be logged in to clear downloads.",
     "noDownloadsToClear": "No downloads to clear.",
-    "clearingDownloads": "Clearing all downloads...",
     "downloadsCleared": "Your downloads have been cleared.",
     "clearDownloadsError": "An error occurred while clearing downloads.",
-    "cacheCleared": "App cache cleared",
     "cacheClearFailed": "Failed to clear cache",
     "savedToLibrary": "Saved to Your Library",
     "removedFromLibrary": "Removed from Your Library",
@@ -456,11 +446,7 @@
     "selectPlaylist": "Please select a playlist.",
     "songAddedToPlaylist": "\"{{songTitle}}\" added to playlist!",
     "addSongToPlaylistError": "Failed to add song to playlist.",
-    "downloading": "Downloading \"{{itemTitle}}\"...",
-    "downloadSuccess": "\"{{itemTitle}}\" is now available offline.",
     "downloadError": "Failed to download: {{error}}",
-    "downloadCancelled": "Download of \"{{itemTitle}}\" cancelled",
-    "personalMixUpdated": "Personal mix updated successfully",
     "updateError": "Failed to update item"
   },
   "errors": {
@@ -794,8 +780,7 @@
         "fieldPrivate": "Private",
         "fieldPublic": "Public",
         "fieldCover": "Cover",
-        "save": "Save Changes",
-        "saveSuccess": "Playlist updated."
+        "save": "Save Changes"
       },
       "form": {
         "titleRequired": "Playlist title cannot be empty.",
@@ -923,7 +908,6 @@
     "passwordMinLength": "Password must be at least 6 characters.",
     "passwordMaxLength": "Password must be 20 characters or less.",
     "googleSignInFailed": "Google sign-in failed. Please try again.",
-    "loginSuccess": "Logged in successfully!",
     "loginRequired": "Login required",
     "signupSuccess": "Account created! Please check your email to verify.",
     "accountRestricted": "Access to this account has been restricted.",
@@ -1135,7 +1119,6 @@
     "account": "Account",
     "connecting": "Connecting…",
     "messageNotSent": "Message not sent",
-    "profileUpdated": "Profile updated",
     "profileUpdateFailed": "Could not update the profile",
     "decrease": "Decrease",
     "increase": "Increase",

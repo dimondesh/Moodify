@@ -7,6 +7,8 @@ import {
   memo,
   useCallback,
   useRef,
+  type ComponentProps,
+  type ReactNode,
 } from "react";
 import { Drawer } from "vaul";
 import { useDominantColor } from "@/hooks/useDominantColor";
@@ -52,6 +54,7 @@ import {
   MonitorSpeaker,
 } from "lucide-react";
 import { Slider } from "../components/ui/slider";
+import { Tooltip, TOOLTIP_SURFACE } from "../components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,6 +68,7 @@ import {
   ConnectDevicesButton,
   RemoteDeviceBar,
 } from "@/components/ConnectDevices";
+import { peekNextSong } from "@moodify/shared/player/peekNextSong";
 import { isInJam } from "@moodify/shared/player/jam";
 import { useJamStore } from "@/stores/useJamStore";
 
@@ -120,6 +124,42 @@ const MiniPlayerSeekIndicator = memo(function MiniPlayerSeekIndicator() {
     </div>
   );
 });
+
+/** An icon button of the desktop bar: `label` is its name and its tooltip. */
+const BarButton = ({
+  label,
+  tooltip,
+  ...props
+}: ComponentProps<typeof Button> & { label: string; tooltip?: ReactNode }) => (
+  <Tooltip content={tooltip ?? label}>
+    <Button size="icon" variant="ghost" aria-label={label} {...props} />
+  </Tooltip>
+);
+
+/** Tooltip of the next button: the song it switches to, when that is known. */
+const NextSongPreview = () => {
+  const { t } = useTranslation();
+  const next = usePlayerStore((s) =>
+    // As in playNext: a skip turns repeat one into repeat all.
+    peekNextSong(s.repeatMode === "one" ? { ...s, repeatMode: "all" } : s),
+  );
+  if (!next) return t("mobile.next");
+  return (
+    <div className="flex items-center gap-2 py-0.5">
+      <CoverImage
+        entity={next}
+        size="thumb"
+        defaultUrl={CDN_DEFAULT_ALBUM_COVER}
+        alt=""
+        className="size-9 shrink-0 rounded object-cover"
+      />
+      <div className="min-w-0">
+        <p className="truncate font-medium">{next.title}</p>
+        <p className="truncate text-zinc-400">{getArtistNames(next.artist)}</p>
+      </div>
+    </div>
+  );
+};
 
 const SeekSlider = memo(function SeekSlider({
   variant = "desktop",
@@ -183,12 +223,6 @@ const SeekSlider = memo(function SeekSlider({
     [seekToTime],
   );
 
-  const clampedTooltipLeft = () => {
-    const width =
-      sliderWrapRef.current?.getBoundingClientRect().width ?? tooltipX;
-    return Math.max(16, Math.min(tooltipX, width - 16));
-  };
-
   const sliderNode = (
     <div
       ref={sliderWrapRef}
@@ -217,10 +251,11 @@ const SeekSlider = memo(function SeekSlider({
     >
       {showTooltip && previewTime !== null && (
         <div
-          className="absolute bottom-full mb-2 z-20 pointer-events-none -translate-x-1/2 rounded px-1.5 py-0.5 bg-[#242424] text-[11px] font-mono tabular-nums text-white shadow-md border border-white/10"
-          style={{ left: clampedTooltipLeft() }}
+          className={`absolute bottom-full mb-2 z-20 pointer-events-none -translate-x-1/2 px-1.5 py-0.5 text-[11px] font-mono tabular-nums ${TOOLTIP_SURFACE}`}
+          style={{ left: tooltipX }}
         >
           {formatTime(previewTime)}
+          <span className="absolute left-1/2 top-full -translate-x-1/2 border-x-5 border-t-5 border-x-transparent border-t-zinc-800" />
         </div>
       )}
       <Slider
@@ -1243,9 +1278,7 @@ const PlaybackControls = () => {
             </div>
             <div className="flex flex-col items-center gap-2 flex-1 max-w-full sm:max-w-[45%]">
               <div className="flex items-center gap-2 sm:gap-4">
-                <Button
-                  size="icon"
-                  variant="ghost"
+                <BarButton
                   className={`hover:text-white hover:bg-transparent! h-8 w-8 ${
                     effectiveShuffleMode !== "off"
                       ? "text-primary"
@@ -1253,7 +1286,7 @@ const PlaybackControls = () => {
                   }`}
                   onClick={toggleShuffle}
                   disabled={isAutoplayActive}
-                  title={shuffleTitle}
+                  label={shuffleTitle}
                 >
                   <div className="relative flex flex-col items-center justify-center">
                     <Shuffle className="size-4.5" />
@@ -1261,10 +1294,9 @@ const PlaybackControls = () => {
                       <div className="absolute -bottom-1 right-2 w-1 h-1 rounded-full bg-primary " />
                     )}
                   </div>
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
+                </BarButton>
+                <BarButton
+                  label={t("mobile.previous")}
                   className="hover:text-white hover:bg-transparent! text-zinc-400 h-8 w-8"
                   onClick={() => {
                     const { currentTime, seekToTime, playPrevious } =
@@ -1278,9 +1310,10 @@ const PlaybackControls = () => {
                   disabled={isPrevDisabled}
                 >
                   <SkipBack className="size-5 fill-current" />
-                </Button>
-                <Button
-                  size="icon"
+                </BarButton>
+                <BarButton
+                  variant="default"
+                  label={isPlaying ? t("mobile.pause") : t("mobile.play")}
                   className="bg-white hover:bg-white/90 text-black rounded-full h-10 w-10"
                   onClick={togglePlay}
                   disabled={!currentSong}
@@ -1290,19 +1323,17 @@ const PlaybackControls = () => {
                   ) : (
                     <Play className="h-5 w-5 fill-current ml-0.5" />
                   )}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
+                </BarButton>
+                <BarButton
+                  label={t("mobile.next")}
+                  tooltip={<NextSongPreview />}
                   className="hover:text-white hover:bg-transparent! text-zinc-400 h-8 w-8"
                   onClick={playNext}
                   disabled={isNextDisabled}
                 >
                   <SkipForward className="size-5 fill-current" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
+                </BarButton>
+                <BarButton
                   className={`hover:text-white hover:bg-transparent! h-8 w-8 ${
                     effectiveRepeatMode !== "off"
                       ? "text-primary"
@@ -1310,22 +1341,20 @@ const PlaybackControls = () => {
                   }`}
                   onClick={toggleRepeatMode}
                   disabled={isAutoplayActive}
-                  title={t("player.toggleRepeat")}
+                  label={t("player.toggleRepeat")}
                 >
                   {effectiveRepeatMode === "one" ? (
                     <Repeat1 className="size-5" />
                   ) : (
                     <Repeat className="size-5" />
                   )}
-                </Button>
+                </BarButton>
               </div>
               <DesktopSeekRow />
             </div>
             <div className="flex items-center gap-4 min-w-[180px] w-[30%] justify-end">
               {(!isIosDevice || isDesktopFullScreenOpen) && (
-                <Button
-                  size="icon"
-                  variant="ghost"
+                <BarButton
                   disabled={
                     !isDesktopFullScreenOpen && currentSong?.lyrics === ""
                   }
@@ -1345,22 +1374,20 @@ const PlaybackControls = () => {
                       setIsDesktopLyricsOpen(!isDesktopLyricsOpen);
                     }
                   }}
-                  title={t("player.lyrics")}
+                  label={t("player.lyrics")}
                 >
                   <Mic2 className="size-4.5" />
-                </Button>
+                </BarButton>
               )}
 
-              <Button
-                size="icon"
-                variant="ghost"
+              <BarButton
                 className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
                   instrumentalMode && !stemBlocked ? "text-primary" : "text-zinc-400"
                 } ${!user || stemBlocked ? "opacity-50 cursor-not-allowed" : ""}`}
                 disabled={
                   !currentSong || !user || isInstrumentalLoading || stemBlocked
                 }
-                title={
+                label={
                   stemBlocked
                     ? t("offline.unavailable")
                     : !user
@@ -1376,24 +1403,26 @@ const PlaybackControls = () => {
                 ) : (
                   <AudioLines className="size-4.5" />
                 )}
-              </Button>
+              </BarButton>
 
               {reverbSupported && (
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className={`hover:text-white hover:bg-transparent! h-5 w-5 text-zinc-400`}
-                      title={t("player.reverb")}
-                      disabled={!currentSong || !reverbEnabled}
-                      onClick={() => {
-                        if (!reverbEnabled) setReverbEnabled(true);
-                      }}
-                    >
-                      <Waves className="size-4.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
+                  <Tooltip content={t("player.reverb")}>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className={`hover:text-white hover:bg-transparent! h-5 w-5 text-zinc-400`}
+                        aria-label={t("player.reverb")}
+                        disabled={!currentSong || !reverbEnabled}
+                        onClick={() => {
+                          if (!reverbEnabled) setReverbEnabled(true);
+                        }}
+                      >
+                        <Waves className="size-4.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Tooltip>
                   <DropdownMenuContent
                     side="top"
                     align="end"
@@ -1422,9 +1451,7 @@ const PlaybackControls = () => {
 
               <div className="flex items-center gap-3">
                 {user && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
+                  <BarButton
                     className={`hover:text-white hover:bg-transparent! h-5 w-5 ${
                       shownPanel === "devices" || isRemote
                         ? "text-primary"
@@ -1432,22 +1459,21 @@ const PlaybackControls = () => {
                     }`}
                     onClick={() => togglePanel("devices")}
                     aria-pressed={shownPanel === "devices"}
-                    title={t("connect.title")}
+                    label={t("connect.title")}
                   >
                     <MonitorSpeaker className="size-4.5" />
-                  </Button>
+                  </BarButton>
                 )}
                 {!isIosDevice && (
                   <>
-                    <Button
-                      size="icon"
-                      variant="ghost"
+                    <BarButton
+                      label={masterVolume === 0 ? t("player.unmute") : t("player.mute")}
                       className="hover:text-white hover:bg-transparent! text-zinc-400 h-4 w-4"
                       onClick={toggleMute}
                       disabled={isVolumeFixed}
                     >
                       {renderVolumeIcon()}
-                    </Button>
+                    </BarButton>
                     <Slider
                       value={[masterVolume]}
                       disabled={isVolumeFixed}
@@ -1462,29 +1488,25 @@ const PlaybackControls = () => {
                     />
                   </>
                 )}
-                <Button
-                  size="icon"
-                  variant="ghost"
+                <BarButton
                   className={`relative hover:text-white hover:bg-transparent! h-5 w-5 ${
                     shownPanel === "queue" ? "text-primary" : "text-zinc-400"
                   }`}
                   onClick={() => togglePanel("queue")}
                   aria-pressed={shownPanel === "queue"}
-                  title={t("player.queue.title")}
+                  label={t("player.queue.title")}
                 >
                   <List className="size-4.5" />
                   <JamCount />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
+                </BarButton>
+                <BarButton
                   className="hover:text-white hover:bg-transparent! text-zinc-400 h-5 w-5"
                   onClick={() =>
                     isDesktopFullScreenOpen
                       ? closeDesktopFullScreen()
                       : void openDesktopFullScreen()
                   }
-                  title={
+                  label={
                     isDesktopFullScreenOpen
                       ? t("player.exitFullScreen")
                       : t("player.fullScreen")
@@ -1495,7 +1517,7 @@ const PlaybackControls = () => {
                   ) : (
                     <Maximize className="size-4.5" />
                   )}
-                </Button>
+                </BarButton>
               </div>
             </div>
           </div>

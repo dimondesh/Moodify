@@ -1,12 +1,11 @@
 import SectionHeader from "@/components/SectionHeader";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Play } from "lucide-react";
 import type { SearchResults } from "@moodify/shared/api/search";
 import type { Song } from "@moodify/shared/types";
 import { CoverImage } from "@/components/CoverImage";
 import HeroCard from "@/components/HeroCard";
-import Equalizer from "@/components/ui/equalizer";
+import TrackPlayIndicator from "@/components/TrackPlayIndicator";
 import { useAddRecentSearch } from "@/hooks/queries/useSearch";
 import { CDN_DEFAULT_ALBUM_COVER, CDN_DEFAULT_ARTIST_IMAGE } from "@/lib/cdn";
 import { cn, formatDuration } from "@/lib/utils";
@@ -134,14 +133,14 @@ const TopResult = ({
                     <span
                       className={cn(
                         "absolute inset-0 flex items-center justify-center rounded-md bg-black/50",
-                        !isCurrent && "opacity-0 group-hover:opacity-100",
+                        !(isCurrent && isPlaying) &&
+                          "opacity-0 group-hover:opacity-100",
                       )}
                     >
-                      {isCurrent && isPlaying ? (
-                        <Equalizer />
-                      ) : (
-                        <Play className="size-4 fill-current text-white" />
-                      )}
+                      <TrackPlayIndicator
+                        playing={isCurrent && isPlaying}
+                        iconClassName="text-white"
+                      />
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">

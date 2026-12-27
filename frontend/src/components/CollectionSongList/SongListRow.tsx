@@ -1,6 +1,5 @@
-import { Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import Equalizer from "@/components/ui/equalizer";
+import TrackPlayIndicator from "@/components/TrackPlayIndicator";
 import EqualizerTitle from "@/components/ui/equalizer-title";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
@@ -149,14 +148,9 @@ export function SongListRow({
       className={`${desktopSongListGridClass} ${desktopSongListPaddingClass} py-2 text-sm text-zinc-400 hover:bg-zinc-800/50 group cursor-pointer`}
     >
       <div className="flex items-center justify-center">
-        {isCurrentSong && isPlaying ? (
-          <div className="z-10">
-            <Equalizer />
-          </div>
-        ) : (
-          <span className="group-hover:hidden">{numberLabel}</span>
-        )}
-        <Play className="h-4 w-4 hidden group-hover:block fill-current text-zinc-400" />
+        <TrackPlayIndicator playing={isCurrentSong && isPlaying}>
+          {numberLabel}
+        </TrackPlayIndicator>
       </div>
       <div className="flex items-center gap-3 min-w-0">
         {context !== "album" && (

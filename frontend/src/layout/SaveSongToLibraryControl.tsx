@@ -12,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
 import CheckedIcon from "@/components/ui/checkedIcon";
 import { LibraryToggleIcon } from "@/components/ui/LibraryToggleIcon";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -381,12 +382,17 @@ function SaveSongToLibraryControlInner({
     if (inLibrary) return;
     setLibraryArmed(true);
     await toggleSongLike(song._id);
-    toast.success(t("player.addedToLiked"));
   };
 
   const onMenuOpenChange = (open: boolean) => {
     if (inLibrary) setMenuOpen(open);
   };
+
+  const label = disabled
+    ? t("auth.loginRequired")
+    : inLibrary
+      ? t("player.addToPlaylist")
+      : t("player.saveToLibrary");
 
   const trigger = (
     <Button
@@ -400,13 +406,7 @@ function SaveSongToLibraryControlInner({
       )}
       onClick={disabled ? undefined : addToLikedFirst}
       disabled={disabled}
-      title={
-        disabled
-          ? t("auth.loginRequired")
-          : inLibrary
-            ? t("player.addToPlaylist")
-            : t("player.saveToLibrary")
-      }
+      aria-label={label}
     >
       <LibraryToggleIcon
         checked={inLibrary}
@@ -487,7 +487,9 @@ function SaveSongToLibraryControlInner({
 
   return (
     <Popover open={inLibrary && menuOpen} onOpenChange={onMenuOpenChange}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <Tooltip content={label}>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         side="top"
         align="end"

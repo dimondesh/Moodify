@@ -2,10 +2,9 @@
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Play } from "lucide-react";
 import { usePlayerStore } from "../../stores/usePlayerStore";
 import { fetchAllTopTracksThisMonth } from "@moodify/shared/api/profile";
-import Equalizer from "../../components/ui/equalizer";
+import TrackPlayIndicator from "@/components/TrackPlayIndicator";
 import { CoverImage } from "@/components/CoverImage";
 import { CDN_DEFAULT_ALBUM_COVER } from "@/lib/cdn";
 import { Helmet } from "react-helmet-async";
@@ -52,7 +51,7 @@ const TopTracksPage = () => {
   }, [userId]);
 
   const handlePlaySpecificSong = (song: TopTrack, index: number) => {
-    if (currentSong?._id === song._id && isPlaying) {
+    if (currentSong?._id === song._id) {
       togglePlay();
     } else {
       playAlbum(tracks, index);
@@ -131,16 +130,9 @@ const TopTracksPage = () => {
                 onClick={() => handlePlaySpecificSong(track, index)}
               >
                 <div className="flex items-center justify-center w-4 text-zinc-400 flex-shrink-0">
-                  {isCurrentSong && isPlaying ? (
-                    <Equalizer />
-                  ) : (
-                    <span className="group-hover:hidden text-sm sm:text-base">
-                      {index + 1}
-                    </span>
-                  )}
-                  {!isCurrentSong && (
-                    <Play className="h-3 w-3 sm:h-4 sm:w-4 hidden group-hover:block fill-current text-zinc-400" />
-                  )}
+                  <TrackPlayIndicator playing={isCurrentSong && isPlaying}>
+                    <span className="text-sm sm:text-base">{index + 1}</span>
+                  </TrackPlayIndicator>
                 </div>
                 <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0">
                   <CoverImage

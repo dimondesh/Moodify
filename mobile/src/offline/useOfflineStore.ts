@@ -265,7 +265,6 @@ async function pump() {
   const mine = { userId, id, controller: new AbortController() };
   current = mine;
   setJob(id, { active: true });
-  const refresh = get().downloadedItemIds.has(id);
   let paused = false;
   try {
     await run(userId, id, job.type, mine.controller.signal);
@@ -274,7 +273,6 @@ async function pump() {
     db.removeFromQueue(userId, id);
     setJob(id, null);
     readDownloaded(userId);
-    if (!refresh) toast.show(i18n.t('toasts.downloadSuccess', { itemTitle: job.title }));
   } catch (error) {
     if (current !== mine) return;
     const failure = error as { request?: unknown; response?: unknown };

@@ -145,6 +145,10 @@ const AlbumPage = () => {
   };
 
   const handlePlaySong = (index: number) => {
+    if (currentSong?._id === currentAlbum.songs[index]?._id) {
+      togglePlay();
+      return;
+    }
     playAlbum(currentAlbum.songs, index, albumPlaybackContext(currentAlbum));
   };
 

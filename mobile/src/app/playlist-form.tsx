@@ -72,7 +72,6 @@ function Form({ playlist }: { playlist: Playlist }) {
       );
       queryClient.setQueryData(queryKeys.playlists.detail(playlist._id), updated);
       void refreshPlaylistLists();
-      toast.show(t('pages.playlist.editDialog.saveSuccess'));
       router.back();
     } catch {
       setSaving(false);

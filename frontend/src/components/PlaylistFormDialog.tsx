@@ -123,7 +123,6 @@ export const PlaylistFormDialog: React.FC<PlaylistFormDialogProps> = ({
         removeCoverOnSubmit && !imageFile,
       );
       if (updated) {
-        toast.success(t("pages.playlist.editDialog.saveSuccess"));
         editSuccessCallback?.();
         onClose();
       } else {

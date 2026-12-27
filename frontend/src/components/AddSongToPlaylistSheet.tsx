@@ -25,18 +25,12 @@ interface AddSongToPlaylistSheetProps {
   song: Song;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Success toasts when adding/removing the track from a user playlist row. */
-  notifyPlaylistMembershipChanges?: boolean;
-  /** Success toasts when toggling liked songs from this sheet. */
-  notifyLibraryChanges?: boolean;
 }
 
 const AddSongToPlaylistSheet: React.FC<AddSongToPlaylistSheetProps> = ({
   song,
   isOpen,
   onOpenChange,
-  notifyPlaylistMembershipChanges = false,
-  notifyLibraryChanges = false,
 }) => {
   const { t, i18n } = useTranslation();
   const { data: ownedPlaylists = [] } = useOwnedPlaylists();
@@ -77,14 +71,8 @@ const AddSongToPlaylistSheet: React.FC<AddSongToPlaylistSheetProps> = ({
     try {
       if (wasInPlaylist) {
         await removeSongFromPlaylist(playlistId, song._id);
-        if (notifyPlaylistMembershipChanges) {
-          toast.success(t("player.removedFromPlaylist"));
-        }
       } else {
         await addSongToPlaylist(playlistId, song._id);
-        if (notifyPlaylistMembershipChanges) {
-          toast.success(t("player.addedToPlaylist"));
-        }
       }
     } catch (e) {
       toast.error(t("player.playlistUpdateError"));
@@ -102,13 +90,6 @@ const AddSongToPlaylistSheet: React.FC<AddSongToPlaylistSheetProps> = ({
     setLocalIsLiked(!originallyLiked);
     try {
       await toggleSongLike(song._id);
-      if (notifyLibraryChanges) {
-        toast.success(
-          !originallyLiked
-            ? t("player.addedToLiked")
-            : t("player.removedFromLiked"),
-        );
-      }
     } catch (e) {
       toast.error("Failed to update liked songs.");
       setLocalIsLiked(originallyLiked);

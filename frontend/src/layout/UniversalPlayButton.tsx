@@ -1,7 +1,7 @@
 // frontend/src/components/ui/UniversalPlayButton.tsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import Equalizer from "@/components/ui/equalizer";
+import TrackPlayIndicator from "@/components/TrackPlayIndicator";
 import { Play, Pause } from "lucide-react";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 import { useOfflineStore } from "@/stores/useOfflineStore";
@@ -242,7 +242,9 @@ const UniversalPlayButton = ({
       return;
     }
 
-    if (isCurrentlyPlayingFromThisEntity) {
+    const isCurrentTrack =
+      entityType === "song" && currentSong?._id === entity._id;
+    if (isCurrentlyPlayingFromThisEntity || isCurrentTrack) {
       togglePlay();
     } else {
       // Для треков находим индекс конкретного трека в массиве
@@ -288,10 +290,11 @@ const UniversalPlayButton = ({
 
   const getIconStyles = () => {
     if (variant === "plain") {
-      return isCurrentlyPlayingFromThisEntity ? (
-        <Equalizer />
-      ) : (
-        <Play className="size-6 fill-current text-white opacity-0 group-hover:opacity-100" />
+      return (
+        <TrackPlayIndicator
+          playing={isCurrentlyPlayingFromThisEntity}
+          iconClassName="size-6 text-white"
+        />
       );
     }
 

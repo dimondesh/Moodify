@@ -52,7 +52,6 @@ function AuthGoogleOAuthButton({
       try {
         await completeGoogleAccessToken(accessToken);
         setTempEmail("");
-        toast.success(t("auth.loginSuccess"));
         navigate(getPostAuthPath(useAuthStore.getState().user), {
           replace: true,
         });
@@ -274,7 +273,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
     setIsLoading(true);
     try {
       await loginWithPassword(formData.email, formData.password);
-      toast.success(t("auth.loginSuccess", "Успешный вход"));
       setTempEmail("");
       navigate(getPostAuthPath(useAuthStore.getState().user), { replace: true });
     } catch (error: any) {
@@ -339,7 +337,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
       );
       setTempEmail("");
       setSearchParams({ step: "verify_code" });
-      toast.success(t("auth.verificationCodeSent"));
     } catch (error: unknown) {
       const err = error as {
         response?: { status?: number; data?: { retryAfterSeconds?: number } };
@@ -365,7 +362,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
     setIsLoading(true);
     try {
       await verifyEmailCode(formData.email, formData.verifyCode);
-      toast.success(t("auth.loginSuccess"));
       setTempEmail("");
       navigate(getPostAuthPath(useAuthStore.getState().user), { replace: true });
     } catch (error: unknown) {

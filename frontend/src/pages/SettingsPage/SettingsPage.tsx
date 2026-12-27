@@ -132,9 +132,6 @@ const SettingsPage: React.FC = () => {
   const handleAnonymousToggle = async (checked: boolean) => {
     try {
       await updateUserPrivacy(checked);
-      toast.success(
-        checked ? t("toasts.anonymousEnabled") : t("toasts.anonymousDisabled"),
-      );
     } catch {
       toast.error(t("toasts.privacyUpdateFailed"));
     }
@@ -143,11 +140,6 @@ const SettingsPage: React.FC = () => {
   const handleRecentlyListenedArtistsToggle = async (checked: boolean) => {
     try {
       await updateRecentlyListenedArtistsPrivacy(checked);
-      toast.success(
-        checked
-          ? t("toasts.recentlyListenedArtistsEnabled")
-          : t("toasts.recentlyListenedArtistsDisabled"),
-      );
     } catch {
       toast.error(t("toasts.privacyUpdateFailed"));
     }

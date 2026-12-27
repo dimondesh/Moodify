@@ -89,7 +89,6 @@ export async function addSongToPlaylist(playlistId: string, songId: string) {
     await addSongToPlaylistApi(playlistId, songId);
     await queryClient.invalidateQueries({ queryKey: queryKeys.playlists.detail(playlistId) });
     void refreshPlaylistLists();
-    toast.show(i18n.t('player.addedToPlaylist'));
   } catch {
     toast.error(i18n.t('player.playlistUpdateError'));
   }
@@ -102,7 +101,6 @@ export async function removeSongFromPlaylist(playlistId: string, songId: string)
       cached ? { ...cached, songs: cached.songs.filter((s) => s._id !== songId) } : cached,
     );
     void refreshPlaylistLists();
-    toast.show(i18n.t('player.removedFromPlaylist'));
   } catch {
     toast.error(i18n.t('player.playlistUpdateError'));
   }

@@ -172,16 +172,11 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
         console.log(
           `Playlist ${playlistId} is downloaded. Re-downloading to sync new song...`,
         );
-        toast.loading("Updating your downloaded playlist...", {
-          id: "playlist-sync",
-        });
         // The song is added either way: a failed download is not a failed add.
         try {
           await downloadItem(playlistId, "playlists");
-          toast.success("Downloaded playlist updated!", { id: "playlist-sync" });
         } catch (error) {
           console.warn("Playlist download:", error);
-          toast.dismiss("playlist-sync");
         }
       }
 
@@ -203,7 +198,6 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
       set({ isLoading: false });
     } catch (err: any) {
       console.error("Failed to add song to playlist:", err);
-      toast.dismiss("playlist-sync");
       set({
         error: err.response?.data?.message || "Failed to add song to playlist",
         isLoading: false,
@@ -240,16 +234,7 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
 
   togglePlaylistInUserLibrary: async (playlistId: string) => {
     try {
-      const response = await togglePlaylistInUserLibraryApi(playlistId);
-      const { isAdded, message } = response;
-
-      toast.success(
-        message ||
-          (isAdded
-            ? "Playlist added to library!"
-            : "Playlist removed from library!"),
-      );
-
+      await togglePlaylistInUserLibraryApi(playlistId);
       await invalidatePlaylistLists();
     } catch (err: any) {
       console.error("Failed to toggle playlist in library:", err);
@@ -264,7 +249,6 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
   addPlaylistLike: async (playlistId: string) => {
     try {
       await addPlaylistLikeApi(playlistId);
-      toast.success("Playlist liked!");
       await invalidatePlaylistDetail(playlistId);
       await queryClient.invalidateQueries({
         queryKey: queryKeys.playlists.public,
@@ -279,7 +263,6 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
   removePlaylistLike: async (playlistId: string) => {
     try {
       await removePlaylistLikeApi(playlistId);
-      toast.success("Playlist unliked!");
       await invalidatePlaylistDetail(playlistId);
       await queryClient.invalidateQueries({
         queryKey: queryKeys.playlists.public,

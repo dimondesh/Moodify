@@ -195,7 +195,6 @@
     "addedToLiked": "Додано до Улюблених Треків",
     "removedFromLiked": "Видалено з Улюблених Треків",
     "addedToPlaylist": "Додано до плейлиста",
-    "removedFromPlaylist": "Видалено з плейлиста",
     "playlistUpdateError": "Не вдалося оновити плейлист.",
     "findPlaylist": "Знайти плейлист",
     "newPlaylist": "Новий плейлист",
@@ -219,6 +218,8 @@
       "upNext": "Наступні",
       "removeFromQueue": "Прибрати з черги"
     },
+    "mute": "Вимкнути звук",
+    "unmute": "Увімкнути звук",
     "done": "Готово"
   },
   "friendsActivity": {
@@ -332,7 +333,6 @@
       "connect": "Підключити Discord",
       "disconnect": "Відключити",
       "connected": "Discord підключено",
-      "disconnected": "Discord відключено",
       "connectFailed": "Не вдалося підключити Discord",
       "disconnectFailed": "Не вдалося відключити Discord",
       "connecting": "Підключаємо Discord…"
@@ -427,24 +427,14 @@
     }
   },
   "toasts": {
-    "anonymousEnabled": "Анонімний режим увімкнено",
-    "anonymousDisabled": "Анонімний режим вимкнено",
     "privacyUpdateFailed": "Не вдалося оновити налаштування приватності",
-    "recentlyListenedArtistsEnabled": "Нещодавно прослушані виконавці тепер видимі іншим користувачам",
-    "recentlyListenedArtistsDisabled": "Нещодавно прослушані виконавці приховані від інших користувачів",
-    "syncingLibrary": "Синхронізація медіатеки...",
-    "updatingItem": "Оновлення \"{{itemTitle}}\"...",
-    "syncSuccess": "Медіатеку успішно синхронізовано!",
     "syncError": "Не вдалося синхронізувати медіатеку.",
     "loginRequiredForDownload": "Ви повинні увійти до акаунту, щоб завантажувати контент.",
-    "itemRemovedFromDownloads": "\"{{itemTitle}}\" видалено із завантажень.",
     "removeItemError": "Не вдалося видалити \"{{itemTitle}}\".",
     "loginToClearDownloads": "Ви повинні увійти, щоб очистити завантаження.",
     "noDownloadsToClear": "Немає завантажень для видалення.",
-    "clearingDownloads": "Очищення всіх завантажень...",
     "downloadsCleared": "Ваші завантаження було очищено.",
     "clearDownloadsError": "Сталася помилка під час очищення завантажень.",
-    "cacheCleared": "Кеш застосунку очищено",
     "cacheClearFailed": "Не вдалося очистити кеш",
     "savedToLibrary": "Збережено до Вашої медіатеки",
     "removedFromLibrary": "Видалено з Вашої медіатеки",
@@ -455,11 +445,7 @@
     "selectPlaylist": "Будь ласка, виберіть плейлист.",
     "songAddedToPlaylist": "\"{{songTitle}}\" додано до плейлиста!",
     "addSongToPlaylistError": "Не вдалося додати трек до плейлиста.",
-    "downloading": "Завантаження \"{{itemTitle}}\"...",
-    "downloadSuccess": "\"{{itemTitle}}\" тепер доступно офлайн.",
     "downloadError": "Помилка завантаження: {{error}}",
-    "downloadCancelled": "Завантаження \"{{itemTitle}}\" скасовано",
-    "personalMixUpdated": "Персональний мікс успішно оновлено",
     "updateError": "Не вдалося оновити елемент"
   },
   "errors": {
@@ -787,8 +773,7 @@
         "fieldPrivate": "Приватний",
         "fieldPublic": "Публічний",
         "fieldCover": "Обкладинка",
-        "save": "Зберегти зміни",
-        "saveSuccess": "Плейлист оновлено."
+        "save": "Зберегти зміни"
       },
       "form": {
         "titleRequired": "Назва плейлиста не може бути порожньою.",
@@ -916,7 +901,6 @@
     "passwordMinLength": "Пароль повинен містити щонайменше 6 символів.",
     "passwordMaxLength": "Пароль має бути не довшим за 20 символів.",
     "googleSignInFailed": "Помилка входу через Google. Будь ласка, спробуйте ще раз.",
-    "loginSuccess": "Ви успішно увійшли!",
     "loginRequired": "Потрібен вхід в систему",
     "signupSuccess": "Обліковий запис створено! Будь ласка, перевірте свою пошту для верифікації.",
     "accountRestricted": "Доступ до цього облікового запису обмежено.",
@@ -1147,7 +1131,6 @@
     "account": "Обліковий запис",
     "connecting": "Підключення…",
     "messageNotSent": "Повідомлення не надіслано",
-    "profileUpdated": "Профіль оновлено",
     "profileUpdateFailed": "Не вдалося оновити профіль",
     "decrease": "Зменшити",
     "increase": "Збільшити",

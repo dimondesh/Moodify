@@ -20,7 +20,6 @@ import { useAuthStore } from "./useAuthStore";
 import { invalidateArtists } from "@/lib/invalidateQueries";
 import i18n from "@/lib/i18n";
 import { getLargeCoverUrl } from "@/lib/imageUrl";
-import { getPlaylistDisplayTitle } from "@/lib/entitySection";
 import {
   OFFLINE_MEDIA_CACHE,
   LEGACY_HLS_CACHE,
@@ -284,7 +283,7 @@ interface OfflineState {
     clearAllDownloads: () => Promise<void>;
     clearAppCache: () => Promise<void>;
     fetchAllDownloaded: () => Promise<(Album | Playlist)[]>;
-    updateDownloadedPlaylist: (playlistId: string, options?: { silent?: boolean }) => Promise<void>;
+    updateDownloadedPlaylist: (playlistId: string) => Promise<void>;
   };
 }
 
@@ -441,8 +440,6 @@ export const useOfflineStore = create<OfflineState>()(
           const userId = useAuthStore.getState().user?.id;
           if (isOffline || !userId) return;
 
-          toast.loading(i18n.t("toasts.syncingLibrary"), { id: "sync-toast" });
-
           try {
             const [localPlaylists, legacyPlaylistRows] = await Promise.all([
               getAllUserPlaylists(userId),
@@ -459,23 +456,10 @@ export const useOfflineStore = create<OfflineState>()(
                 const localDate = localPlaylist.updatedAt;
 
                 if (new Date(serverDate) > new Date(localDate)) {
-                  toast.loading(
-                    i18n.t("toasts.updatingItem", {
-                      itemTitle: getPlaylistDisplayTitle(
-                        localPlaylist,
-                        i18n.language,
-                        i18n.t,
-                      ),
-                    }),
-                    {
-                      id: `sync-${localPlaylist._id}`,
-                    },
-                  );
                   await get().actions.downloadItem(
                     localPlaylist._id,
                     "playlists",
                   );
-                  toast.dismiss(`sync-${localPlaylist._id}`);
                 }
               } catch (e) {
                 console.error(
@@ -495,30 +479,15 @@ export const useOfflineStore = create<OfflineState>()(
                   row.updatedAt || row.lastGeneratedAt || 0,
                 );
                 if (new Date(serverPl.updatedAt) > localUpdated) {
-                  toast.loading(
-                    i18n.t("toasts.updatingItem", {
-                      itemTitle: getPlaylistDisplayTitle(
-                        row,
-                        i18n.language,
-                        i18n.t,
-                      ),
-                    }),
-                    {
-                      id: `sync-${row._id}`,
-                    },
-                  );
                   await get().actions.downloadItem(row._id, "playlists");
-                  toast.dismiss(`sync-${row._id}`);
                 }
               } catch (e) {
                 console.error(`Failed to sync offline playlist ${row._id}`, e);
               }
             }
-
-            toast.success(i18n.t("toasts.syncSuccess"), { id: "sync-toast" });
           } catch (error) {
             console.error("Library sync failed:", error);
-            toast.error(i18n.t("toasts.syncError"), { id: "sync-toast" });
+            toast.error(i18n.t("toasts.syncError"));
           }
         },
 
@@ -533,7 +502,7 @@ export const useOfflineStore = create<OfflineState>()(
           return [...albums, ...playlists, ...legacyRows];
         },
 
-        updateDownloadedPlaylist: async (playlistId, options) => {
+        updateDownloadedPlaylist: async (playlistId) => {
           const userId = useAuthStore.getState().user?.id;
           if (!userId) return;
 
@@ -565,7 +534,6 @@ export const useOfflineStore = create<OfflineState>()(
             console.log(
               `[Offline] Playlist ${playlistId} updated successfully`,
             );
-            if (!options?.silent) toast.success(i18n.t("toasts.personalMixUpdated"));
           } catch (error) {
             console.error(
               `[Offline] Failed to update playlist ${playlistId}:`,
@@ -892,10 +860,6 @@ export const useOfflineStore = create<OfflineState>()(
                 ),
               };
             });
-
-            toast.success(
-              i18n.t("toasts.itemRemovedFromDownloads", { itemTitle })
-            );
           } catch (error) {
             console.error(`Failed to delete ${itemType} ${itemId}:`, error);
             toast.error(i18n.t("toasts.removeItemError", { itemTitle }));
@@ -966,7 +930,6 @@ export const useOfflineStore = create<OfflineState>()(
             return;
           }
 
-          toast.loading(i18n.t("toasts.clearingDownloads"));
           try {
             const db = await getDb();
             await Promise.all([
@@ -990,11 +953,9 @@ export const useOfflineStore = create<OfflineState>()(
               downloadProgress: new Map(),
             });
 
-            toast.dismiss();
             toast.success(i18n.t("toasts.downloadsCleared"));
           } catch (error) {
             console.error("Failed to clear all downloads:", error);
-            toast.dismiss();
             toast.error(i18n.t("toasts.clearDownloadsError"));
           }
         },
@@ -1038,8 +999,6 @@ export const useOfflineStore = create<OfflineState>()(
               downloadingItemIds: new Set(),
               downloadProgress: new Map(),
             });
-
-            toast.success(i18n.t("toasts.cacheCleared", "Кэш приложения очищен"));
 
             // 6) reload so newest SW/assets apply without hard reload
             window.location.reload();

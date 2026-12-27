@@ -195,7 +195,6 @@
     "addedToLiked": "Добавлено в Любимые Треки",
     "removedFromLiked": "Удалено из Любимых Треков",
     "addedToPlaylist": "Добавлено в плейлист",
-    "removedFromPlaylist": "Удалено из плейлиста",
     "playlistUpdateError": "Не удалось обновить плейлист.",
     "findPlaylist": "Найти плейлист",
     "newPlaylist": "Новый плейлист",
@@ -219,6 +218,8 @@
       "upNext": "Следующие",
       "removeFromQueue": "Убрать из очереди"
     },
+    "mute": "Выключить звук",
+    "unmute": "Включить звук",
     "done": "Готово"
   },
   "friendsActivity": {
@@ -332,7 +333,6 @@
       "connect": "Подключить Discord",
       "disconnect": "Отключить",
       "connected": "Discord подключён",
-      "disconnected": "Discord отключён",
       "connectFailed": "Не удалось подключить Discord",
       "disconnectFailed": "Не удалось отключить Discord",
       "connecting": "Подключаем Discord…"
@@ -427,24 +427,14 @@
     }
   },
   "toasts": {
-    "anonymousEnabled": "Анонимный режим включен",
-    "anonymousDisabled": "Анонимный режим выключен",
-    "recentlyListenedArtistsEnabled": "Недавно прослушанные исполнители теперь видны другим пользователям",
-    "recentlyListenedArtistsDisabled": "Недавно прослушанные исполнители скрыты от других пользователей",
     "privacyUpdateFailed": "Не удалось обновить настройки приватности",
-    "syncingLibrary": "Синхронизация медиатеки...",
-    "updatingItem": "Обновление \"{{itemTitle}}\"...",
-    "syncSuccess": "Медиатека успешно синхронизирована!",
     "syncError": "Не удалось синхронизировать медиатеку.",
     "loginRequiredForDownload": "Вы должны войти в аккаунт, чтобы скачивать контент.",
-    "itemRemovedFromDownloads": "\"{{itemTitle}}\" удалено из загрузок.",
     "removeItemError": "Не удалось удалить \"{{itemTitle}}\".",
     "loginToClearDownloads": "Вы должны войти, чтобы очистить загрузки.",
     "noDownloadsToClear": "Нет загрузок для удаления.",
-    "clearingDownloads": "Очистка всех загрузок...",
     "downloadsCleared": "Ваши загрузки были очищены.",
     "clearDownloadsError": "Произошла ошибка при очистке загрузок.",
-    "cacheCleared": "Кэш приложения очищен",
     "cacheClearFailed": "Не удалось очистить кэш",
     "savedToLibrary": "Сохранено в Вашу медиатеку",
     "removedFromLibrary": "Удалено из Вашей медиатеки",
@@ -455,11 +445,7 @@
     "selectPlaylist": "Пожалуйста, выберите плейлист.",
     "songAddedToPlaylist": "\"{{songTitle}}\" добавлен в плейлист!",
     "addSongToPlaylistError": "Не удалось добавить трек в плейлист.",
-    "downloading": "Загрузка \"{{itemTitle}}\"...",
-    "downloadSuccess": "\"{{itemTitle}}\" теперь доступно оффлайн.",
     "downloadError": "Ошибка загрузки: {{error}}",
-    "downloadCancelled": "Загрузка \"{{itemTitle}}\" отменена",
-    "personalMixUpdated": "Персональный микс успешно обновлен",
     "updateError": "Не удалось обновить элемент"
   },
   "errors": {
@@ -791,8 +777,7 @@
         "fieldPrivate": "Приватный",
         "fieldPublic": "Публичный",
         "fieldCover": "Обложка",
-        "save": "Сохранить изменения",
-        "saveSuccess": "Плейлист обновлён."
+        "save": "Сохранить изменения"
       },
       "form": {
         "titleRequired": "Название плейлиста не может быть пустым.",
@@ -920,7 +905,6 @@
     "passwordMinLength": "Пароль должен содержать не менее 6 символов.",
     "passwordMaxLength": "Пароль должен быть не длиннее 20 символов.",
     "googleSignInFailed": "Ошибка входа через Google. Пожалуйста, попробуйте еще раз.",
-    "loginSuccess": "Вы успешно вошли!",
     "loginRequired": "Требуется вход в систему",
     "signupSuccess": "Аккаунт создан! Пожалуйста, проверьте свою почту для верификации.",
     "accountRestricted": "Доступ к этой учётной записи ограничен.",
@@ -1132,7 +1116,6 @@
     "account": "Аккаунт",
     "connecting": "Подключение…",
     "messageNotSent": "Сообщение не отправлено",
-    "profileUpdated": "Профиль обновлён",
     "profileUpdateFailed": "Не удалось обновить профиль",
     "decrease": "Уменьшить",
     "increase": "Увеличить",

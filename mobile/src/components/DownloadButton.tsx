@@ -7,7 +7,6 @@ import {
   removeDownload,
   useOfflineStore,
 } from '@/offline/useOfflineStore';
-import { toast } from '@/stores/useToastStore';
 import { colors } from '@/theme';
 import { Icon, icons } from './Icon';
 import { ProgressRing } from './ProgressRing';
@@ -38,17 +37,13 @@ export function DownloadButton({
   const press = () => {
     if (job) {
       cancelDownload(itemId);
-      toast.show(t('toasts.downloadCancelled', itemTitle));
     } else if (downloaded) {
       Alert.alert(t('tooltips.removeFromDownloads', itemTitle), undefined, [
         { text: t('mobile.cancel'), style: 'cancel' },
         {
           text: t('mobile.remove'),
           style: 'destructive',
-          onPress: () => {
-            removeDownload(itemId);
-            toast.show(t('toasts.itemRemovedFromDownloads', itemTitle));
-          },
+          onPress: () => removeDownload(itemId),
         },
       ]);
     } else {

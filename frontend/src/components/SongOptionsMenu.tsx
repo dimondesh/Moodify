@@ -71,7 +71,6 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
     </Button>
   );
 
-  const isPlaylist = context === "playlist";
 
   const actions = useSongOptionsActions(
     song,
@@ -133,8 +132,6 @@ const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
       <AddSongToPlaylistSheet
         song={song}
         isOpen={actions.isAddToPlaylistOpen}
-        notifyPlaylistMembershipChanges={isPlaylist}
-        notifyLibraryChanges={isPlaylist}
         onOpenChange={actions.setIsAddToPlaylistOpen}
       />
     </>

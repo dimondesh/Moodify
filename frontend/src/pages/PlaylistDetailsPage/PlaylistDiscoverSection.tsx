@@ -113,11 +113,9 @@ export function PlaylistDiscoverSection({
 
   const {
     playAlbum,
-    setCurrentSong,
     togglePlay,
     isPlaying,
     currentSong,
-    queue,
   } = usePlayerStore();
 
   const hasSearchResults =
@@ -195,14 +193,6 @@ export function PlaylistDiscoverSection({
     [pushView],
   );
 
-  const isQueueForSongs = useCallback(
-    (songs: Song[]) => {
-      if (!songs.length || queue.length === 0) return false;
-      return songs.some((s) => s._id === queue[0]?._id);
-    },
-    [queue],
-  );
-
   const playDiscoverSongs = useCallback(
     (
       songs: Song[],
@@ -212,18 +202,13 @@ export function PlaylistDiscoverSection({
       if (!songs.length || index < 0 || index >= songs.length) return;
       const song = songs[index];
       const playbackContext = { type: "playlist" as const, ...context };
-      if (isQueueForSongs(songs)) {
-        if (currentSong?._id === song._id) {
-          togglePlay();
-        } else {
-          setCurrentSong(song);
-          playAlbum(songs, index, playbackContext);
-        }
+      if (currentSong?._id === song._id) {
+        togglePlay();
       } else {
         playAlbum(songs, index, playbackContext);
       }
     },
-    [isQueueForSongs, currentSong?._id, togglePlay, setCurrentSong, playAlbum],
+    [currentSong?._id, togglePlay, playAlbum],
   );
 
   const topResultSongs = useMemo(

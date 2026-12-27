@@ -27,7 +27,6 @@ export async function setAnonymous(isAnonymous: boolean) {
     await updateUserPrivacy(isAnonymous);
     // Only now: the server decides from the saved setting what friends see.
     emitActivity(true);
-    toast.show(i18n.t(isAnonymous ? 'toasts.anonymousEnabled' : 'toasts.anonymousDisabled'));
   } catch {
     auth().patchUser({ isAnonymous: !isAnonymous });
     toast.error(i18n.t('toasts.privacyUpdateFailed'));
@@ -38,13 +37,6 @@ export async function setShowRecentArtists(show: boolean) {
   auth().patchUser({ showRecentlyListenedArtists: show });
   try {
     await updateRecentlyListenedArtistsPrivacy(show);
-    toast.show(
-      i18n.t(
-        show
-          ? 'toasts.recentlyListenedArtistsEnabled'
-          : 'toasts.recentlyListenedArtistsDisabled',
-      ),
-    );
   } catch {
     auth().patchUser({ showRecentlyListenedArtists: !show });
     toast.error(i18n.t('toasts.privacyUpdateFailed'));

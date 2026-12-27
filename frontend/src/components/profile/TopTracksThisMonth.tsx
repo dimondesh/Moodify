@@ -2,9 +2,8 @@ import SectionHeader from "@/components/SectionHeader";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Play } from "lucide-react";
 import { usePlayerStore } from "@/stores/usePlayerStore";
-import Equalizer from "@/components/ui/equalizer";
+import TrackPlayIndicator from "@/components/TrackPlayIndicator";
 import { CoverImage } from "@/components/CoverImage";
 import HeroCard from "@/components/HeroCard";
 import UniversalPlayButton from "@/layout/UniversalPlayButton";
@@ -38,7 +37,7 @@ const TopTracksThisMonth: React.FC<TopTracksThisMonthProps> = ({
   const user = useAuthStore((s) => s.user);
 
   const handlePlaySpecificSong = (song: TopTrack, index: number) => {
-    if (currentSong?._id === song._id && isPlaying) {
+    if (currentSong?._id === song._id) {
       togglePlay();
     } else {
       playAlbum(tracks, index);
@@ -111,14 +110,9 @@ const TopTracksThisMonth: React.FC<TopTracksThisMonthProps> = ({
               onClick={() => handlePlaySpecificSong(track, index)}
             >
               <div className="flex items-center justify-center w-4 text-zinc-400">
-                {isCurrentSong && isPlaying ? (
-                  <Equalizer />
-                ) : (
-                  <span className="group-hover:hidden">{index + 1}</span>
-                )}
-                {!isCurrentSong && (
-                  <Play className="h-4 w-4 hidden group-hover:block fill-current text-zinc-400  " />
-                )}
+                <TrackPlayIndicator playing={isCurrentSong && isPlaying}>
+                  {index + 1}
+                </TrackPlayIndicator>
               </div>
               <div className="w-12 h-12 flex-shrink-0">
                 <CoverImage
