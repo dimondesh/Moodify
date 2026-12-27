@@ -1171,7 +1171,13 @@
     "background": {
       "accent": "Cover color",
       "gradient": "Gradient",
-      "dark": "Dark"
+      "dark": "Dark",
+      "violet": "Violet",
+      "blue": "Blue",
+      "green": "Green",
+      "yellow": "Yellow",
+      "coral": "Coral",
+      "pink": "Pink"
     }
   }
 }

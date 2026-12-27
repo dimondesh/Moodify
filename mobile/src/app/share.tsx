@@ -10,14 +10,19 @@ import {
   shareWithFriends,
   sortByRecentShares,
 } from '@moodify/shared/lib/share';
-import { cardColors, defaultLineRange, type CardBackground } from '@moodify/shared/lib/shareCard';
+import {
+  cardColors,
+  defaultLineRange,
+  type CardBackground,
+  type CardKind,
+} from '@moodify/shared/lib/shareCard';
 import type { Song } from '@moodify/shared/types';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { Icon, icons } from '@/components/Icon';
 import { CardPicker } from '@/components/share/CardPicker';
 import { ShareActions } from '@/components/share/ShareActions';
-import { ShareCard, type CardKind, type ShareCardProps } from '@/components/share/ShareCard';
+import { ShareCard, type ShareCardProps } from '@/components/share/ShareCard';
 import { useCardPicture } from '@/components/share/useCardPicture';
 import { Sheet, SheetHeader } from '@/components/Sheet';
 import { LoadingState, MessageState } from '@/components/States';
@@ -47,7 +52,10 @@ function useSongCard(
   const current = usePlayerStore((s) => (s.currentSong?._id === id ? s.currentSong : null));
   const [openedAt] = useState(() => (current ? usePlayerStore.getState().currentTime : 0));
   const [chosenKind, setKind] = useState(startKind);
-  const [background, setBackground] = useState<CardBackground>('accent');
+  const [backgrounds, setBackgrounds] = useState<Record<CardKind, CardBackground>>({
+    song: 'accent',
+    lyrics: 'accent',
+  });
   const picked = useShareLinesStore((s) => (s.picked ? s.range : null));
   useEffect(() => () => useShareLinesStore.setState({ picked: false }), []);
 
@@ -60,7 +68,7 @@ function useSongCard(
 
   const card: ShareCardProps | null = song && {
     kind,
-    background,
+    background: backgrounds[kind],
     title: song.title,
     artist: artistNames(song),
     cover: pickImageUrl(song.images, IMAGE_SIZES.large),
@@ -70,10 +78,12 @@ function useSongCard(
       : undefined,
   };
   const chooseLines = () => {
-    useShareLinesStore.setState({ lines, range, color: cardColors('lyrics', accent, 'accent').card });
+    useShareLinesStore.setState({ lines, range, color: cardColors('lyrics', accent, backgrounds.lyrics).card });
     router.push('/share-lyrics');
   };
-  return { card, setKind, setBackground, chooseLines };
+  const setBackground = (background: CardBackground) =>
+    setBackgrounds((chosen) => ({ ...chosen, [kind]: background }));
+  return { card, backgrounds, setKind, setBackground, chooseLines };
 }
 
 /** Android's sheet stays shifted down if it grows while the keyboard is sliding away. */
@@ -186,7 +196,7 @@ export default function ShareSheet() {
   const { users, usersLoading, usersError, fetchUsers } = useChatStore();
   const userId = useAuthStore((s) => s.user?.id ?? '');
   const { entity, title, subtitle } = useSharedEntity(type, id);
-  const { card, setKind, setBackground, chooseLines } = useSongCard(
+  const { card, backgrounds, setKind, setBackground, chooseLines } = useSongCard(
     type,
     id,
     entity as Song | undefined,
@@ -246,6 +256,7 @@ export default function ShareSheet() {
       {card && !keyboardOpen ? (
         <CardPicker
           card={card}
+          backgrounds={backgrounds}
           onKind={setKind}
           onBackground={setBackground}
           onChooseLines={chooseLines}

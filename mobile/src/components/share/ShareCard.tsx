@@ -4,10 +4,9 @@ import {
   CARD_TEXT_ROWS,
   cardColors,
   type CardBackground,
+  type CardKind,
 } from '@moodify/shared/lib/shareCard';
 import { Icon, icons } from '@/components/Icon';
-
-export type CardKind = 'song' | 'lyrics';
 
 /** Always drawn at this width: the preview scales it down, the file has more pixels. */
 export const CARD_WIDTH = 360;

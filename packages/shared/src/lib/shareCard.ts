@@ -1,8 +1,29 @@
 /** The picture of a song or its lyrics to share: colours, and which lines fit on it. */
 import type { LyricLine } from "./lyrics";
 
-export const CARD_BACKGROUNDS = ["accent", "gradient", "dark"] as const;
-export type CardBackground = (typeof CARD_BACKGROUNDS)[number];
+/** Behind the song's card, which itself stays the colour of the cover. */
+const SONG_BACKGROUNDS = ["accent", "gradient", "dark"] as const;
+
+/** The lyrics card is all one colour: the cover's or one of these. */
+const LYRICS_COLORS = {
+  violet: "#8b5cf6",
+  blue: "#3b82f6",
+  green: "#22c55e",
+  yellow: "#eab308",
+  coral: "#f97350",
+  pink: "#ec4899",
+} as const;
+
+export type CardKind = "song" | "lyrics";
+export type CardBackground =
+  | (typeof SONG_BACKGROUNDS)[number]
+  | keyof typeof LYRICS_COLORS;
+
+/** What can be chosen for each card, the cover's colour first. */
+export const CARD_BACKGROUNDS: Record<CardKind, readonly CardBackground[]> = {
+  song: SONG_BACKGROUNDS,
+  lyrics: ["accent", ...(Object.keys(LYRICS_COLORS) as (keyof typeof LYRICS_COLORS)[])],
+};
 
 export interface CardColors {
   /** Around the card, from top to bottom. */
@@ -49,19 +70,24 @@ function withLuminance(rgb: Rgb, min: number, max: number): Rgb {
 
 /** A dark card with white text for a song, a light one with black text for lyrics. */
 export function cardColors(
-  kind: "song" | "lyrics",
+  kind: CardKind,
   accentHex: string | null | undefined,
   background: CardBackground,
 ): CardColors {
-  const accent = parseHex(accentHex);
+  const accent = parseHex(
+    background in LYRICS_COLORS
+      ? LYRICS_COLORS[background as keyof typeof LYRICS_COLORS]
+      : accentHex,
+  );
+  const lyricsCard = withLuminance(accent, 0.24, 0.55);
   const around = toHex(
     kind === "song"
       ? withLuminance(accent, 0.05, 0.2)
-      : withLuminance(accent, 0.16, 0.4),
+      : mix(lyricsCard, 0, 0.2),
   );
   return {
     top: background === "dark" ? DARK : around,
-    bottom: background === "accent" ? around : DARK,
+    bottom: background === "gradient" || background === "dark" ? DARK : around,
     ...(kind === "song"
       ? {
           card: toHex(mix(withLuminance(accent, 0, 0.2), 0, 0.72)),
@@ -69,7 +95,7 @@ export function cardColors(
           mutedText: "#ffffffb3",
         }
       : {
-          card: toHex(withLuminance(accent, 0.24, 0.55)),
+          card: toHex(lyricsCard),
           text: "#000000",
           mutedText: "#000000cc",
         }),

@@ -23,10 +23,10 @@ const contrast = (a, b) => {
   return (high + 0.05) / (low + 0.05);
 };
 
-const accents = ["#000000", "#ffffff", "#0000ff", "#ffff00", "#7a3630", "#808080", null, "oops"];
+const accents = ["#000000", "#ffffff", "#0000ff", "#ffff00", "#7a3630", "#808080", "#f97350", null, "oops"];
 for (const accent of accents) {
   for (const kind of ["song", "lyrics"]) {
-    for (const background of CARD_BACKGROUNDS) {
+    for (const background of CARD_BACKGROUNDS[kind]) {
       const c = cardColors(kind, accent, background);
       for (const key of ["top", "bottom", "card"]) assert.match(c[key], /^#[0-9a-f]{6}$/);
       assert.ok(contrast(c.card, c.text) >= 4.5, `${kind} ${accent}`);
@@ -35,6 +35,10 @@ for (const accent of accents) {
     }
   }
 }
+
+// Each colour offered for the lyrics gives a card of its own.
+const cards = CARD_BACKGROUNDS.lyrics.map((b) => cardColors("lyrics", "#808080", b).card);
+assert.equal(new Set(cards).size, cards.length);
 
 const short = ["one", "two", "three", "four"].map((text, time) => ({ text, time }));
 assert.deepEqual(defaultLineRange(short, -1), { start: 0, end: 1 });

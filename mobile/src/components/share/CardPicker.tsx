@@ -1,22 +1,30 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { CARD_BACKGROUNDS, cardColors, type CardBackground } from '@moodify/shared/lib/shareCard';
+import {
+  CARD_BACKGROUNDS,
+  cardColors,
+  type CardBackground,
+  type CardKind,
+} from '@moodify/shared/lib/shareCard';
 import { Icon, icons } from '@/components/Icon';
 import { colors, radius, spacing, typography } from '@/theme';
-import { CARD_RATIO, CARD_WIDTH, ShareCard, type CardKind, type ShareCardProps } from './ShareCard';
+import { CARD_RATIO, CARD_WIDTH, ShareCard, type ShareCardProps } from './ShareCard';
 
 const GAP = spacing.lg;
 
 /** The cards of a song side by side, the background, and the way to the lyric lines. */
 export function CardPicker({
   card,
+  backgrounds,
   onKind,
   onBackground,
   onChooseLines,
 }: {
   /** `lines` is missing when the song has no lyrics: there is only its own card then. */
   card: ShareCardProps;
+  /** Each card has its own. */
+  backgrounds: Record<CardKind, CardBackground>;
   onKind: (kind: CardKind) => void;
   onBackground: (background: CardBackground) => void;
   onChooseLines: () => void;
@@ -71,7 +79,7 @@ export function CardPicker({
                   differently than in the picture. */}
               <View style={[styles.preview, { width, height: width * CARD_RATIO }]}>
                 <View style={[styles.scaled, { transform: [{ scale: width / CARD_WIDTH }] }]}>
-                  <ShareCard {...card} kind={kind} />
+                  <ShareCard {...card} kind={kind} background={backgrounds[kind]} />
                 </View>
               </View>
             </Pressable>
@@ -80,29 +88,46 @@ export function CardPicker({
       </View>
 
       {kinds.length > 1 ? (
-        <View style={styles.tabs}>
-          {kinds.map((kind) => {
-            const selected = kind === card.kind;
-            return (
-              <Pressable
-                key={kind}
-                testID={`share-tab-${kind}`}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                onPress={() => pick(kind)}
-                style={[styles.tab, selected && styles.tabSelected]}>
-                <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
-                  {t(kind === 'song' ? 'share.song' : 'player.lyrics')}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View style={styles.bar}>
+          <View style={styles.tabs}>
+            {kinds.map((kind) => {
+              const selected = kind === card.kind;
+              return (
+                <Pressable
+                  key={kind}
+                  testID={`share-tab-${kind}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  onPress={() => pick(kind)}
+                  style={[styles.tab, selected && styles.tabSelected]}>
+                  <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
+                    {t(kind === 'song' ? 'share.song' : 'player.lyrics')}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {/* Always here, so that the tabs don't move from one card to the other. */}
+          <Pressable
+            testID="share-choose-lines"
+            accessibilityRole="button"
+            onPress={() => {
+              pick('lyrics');
+              onChooseLines();
+            }}
+            style={({ pressed }) => [styles.choose, pressed && styles.pressed]}>
+            <Icon name={icons.edit} size={16} />
+            <Text style={styles.tabText}>{t('share.chooseLines')}</Text>
+          </Pressable>
         </View>
       ) : null}
 
       <View style={styles.options}>
-        {CARD_BACKGROUNDS.map((background) => {
-          const { top, bottom } = cardColors(card.kind, card.accent, background);
+        {CARD_BACKGROUNDS[card.kind].map((background) => {
+          const look = cardColors(card.kind, card.accent, background);
+          // The lyrics card is told apart by its own colour, the song's by what is around it.
+          const [top, bottom] =
+            card.kind === 'song' ? [look.top, look.bottom] : [look.card, look.card];
           const selected = background === card.background;
           return (
             <Pressable
@@ -124,16 +149,6 @@ export function CardPicker({
             </Pressable>
           );
         })}
-        {card.kind === 'lyrics' ? (
-          <Pressable
-            testID="share-choose-lines"
-            accessibilityRole="button"
-            onPress={onChooseLines}
-            style={({ pressed }) => [styles.choose, pressed && styles.pressed]}>
-            <Icon name={icons.edit} size={16} />
-            <Text style={styles.tabText}>{t('share.chooseLines')}</Text>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );
@@ -143,9 +158,14 @@ const styles = StyleSheet.create({
   picker: { gap: spacing.md, paddingBottom: spacing.md },
   preview: { borderRadius: radius.xl, overflow: 'hidden' },
   scaled: { width: CARD_WIDTH, transformOrigin: 'top left' },
+  bar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.md,
+  },
   tabs: {
     flexDirection: 'row',
-    alignSelf: 'center',
     borderRadius: radius.full,
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
