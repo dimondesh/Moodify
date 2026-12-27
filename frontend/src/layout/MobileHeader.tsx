@@ -1,6 +1,8 @@
 // src/components/ui/MobileHeader.tsx
 
 import UpdateButton from "@/components/UpdateButton";
+import DownloadAppLink from "@/components/DownloadAppLink";
+import { downloadAppUrl } from "@/lib/downloadApp";
 import { useLocation } from "react-router-dom";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUIStore } from "@/stores/useUIStore";
@@ -16,7 +18,7 @@ import {
   DrawerTrigger,
   DrawerClose,
 } from "@/components/ui/drawer";
-import { ListPlus, LogOut, Settings, UserIcon, MessageCircle } from "lucide-react";
+import { ListPlus, Download, LogOut, Settings, UserIcon, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useChatStore } from "@/stores/useChatStore";
 
@@ -25,7 +27,8 @@ interface MobileHeaderProps {
 }
 
 const MobileHeader = ({ title }: MobileHeaderProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const downloadUrl = downloadAppUrl(i18n.resolvedLanguage);
   const { user: authUser, logout } = useAuthStore();
   const { isUserSheetOpen, setUserSheetOpen } = useUIStore();
   const location = useLocation();
@@ -83,6 +86,20 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
         </Link>
       </DrawerClose>
 
+      {downloadUrl && (
+        <DrawerClose asChild>
+          <a
+            href={downloadUrl}
+            target="_blank"
+            rel="noopener"
+            className="flex items-center p-2 cursor-pointer hover:bg-zinc-800/50 rounded-md"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            {t("topbar.downloadApp")}
+          </a>
+        </DrawerClose>
+      )}
+
       <div className="w-full h-px bg-zinc-800/50 my-1" />
       <DrawerClose asChild>
         <div
@@ -119,6 +136,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
 
       <div className="flex items-center gap-2">
         <UpdateButton />
+        {authUser && <DownloadAppLink iconOnly />}
         {authUser ? (
           <Drawer
             direction="right"
@@ -172,12 +190,13 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
             </DrawerContent>
           </Drawer>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            <DownloadAppLink iconOnly />
             <Button
               asChild
               variant="ghost"
               size="sm"
-              className="text-zinc-300 hover:text-white hover:bg-zinc-800/50"
+              className="px-2 text-zinc-300 hover:text-white hover:bg-zinc-800/50"
             >
               <Link to="/register" state={{ mode: "signup" }}>
                 {t("auth.registerTitle")}

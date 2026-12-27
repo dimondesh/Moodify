@@ -116,6 +116,7 @@
     "error": "Couldn't download the update"
   },
   "topbar": {
+    "downloadApp": "Install app",
     "searchPlaceholder": "Artists, songs, or playlists",
     "cancel": "Cancel",
     "admin": "Admin",

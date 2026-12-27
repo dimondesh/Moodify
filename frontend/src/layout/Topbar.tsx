@@ -6,6 +6,7 @@ import {
   Search,
   LogOut,
   ListPlus,
+  Download,
   Settings,
   UserIcon,
   Users,
@@ -43,6 +44,8 @@ import WaveAnalyzer from "@/layout/WaveAnalyzer";
 import SearchBox from "@/components/search/SearchBox";
 import { useTranslation } from "react-i18next";
 import UpdateButton from "@/components/UpdateButton";
+import DownloadAppLink from "@/components/DownloadAppLink";
+import { downloadAppUrl } from "@/lib/downloadApp";
 import MoodifyLogo from "@/components/MoodifyLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getUserAvatarUrl } from "@/lib/cdn";
@@ -53,7 +56,8 @@ import { useConnectStore } from "@/stores/useConnectStore";
 import { usePlayerStore } from "@/stores/usePlayerStore";
 
 const Topbar = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const downloadUrl = downloadAppUrl(i18n.resolvedLanguage);
   const navigate = useNavigate();
   const location = useLocation();
   const [isSearchVisible, setIsSearchVisible] = useState(false);
@@ -152,6 +156,20 @@ const Topbar = () => {
           {t("topbar.settings")}
         </Link>
       </DrawerClose>
+
+      {downloadUrl && (
+        <DrawerClose asChild>
+          <a
+            href={downloadUrl}
+            target="_blank"
+            rel="noopener"
+            className="flex items-center p-2 cursor-pointer hover:bg-zinc-700 rounded-md"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            {t("topbar.downloadApp")}
+          </a>
+        </DrawerClose>
+      )}
 
       <div className="w-full h-px bg-zinc-700 my-1" />
       <DrawerClose asChild>
@@ -301,6 +319,7 @@ const Topbar = () => {
           }`}
         >
           <UpdateButton />
+          {authUser && <DownloadAppLink iconOnly />}
           {authUser && (
             <Button
               size="icon"
@@ -461,6 +480,19 @@ const Topbar = () => {
                       {t("topbar.settings")}
                     </Link>
                   </DropdownMenuItem>
+                  {downloadUrl && (
+                    <DropdownMenuItem asChild className="p-0">
+                      <a
+                        href={downloadUrl}
+                        target="_blank"
+                        rel="noopener"
+                        className="flex items-center w-full p-2 cursor-pointer hover:bg-zinc-800/50 rounded-sm"
+                      >
+                        <Download className="w-4 h-4 mr-2" />
+                        {t("topbar.downloadApp")}
+                      </a>
+                    </DropdownMenuItem>
+                  )}
 
                   <DropdownMenuItem
                     onClick={handleLogout}
@@ -474,6 +506,11 @@ const Topbar = () => {
             )
           ) : (
             <div className="flex items-center gap-2">
+              <DownloadAppLink />
+              {/* Keeps the app apart from the two buttons of an account. */}
+              {downloadUrl && (
+                <div className="hidden lg:block h-5 w-px bg-zinc-700" />
+              )}
               <Button
                 asChild
                 variant="ghost"
