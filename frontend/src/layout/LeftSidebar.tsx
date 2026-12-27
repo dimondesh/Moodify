@@ -9,6 +9,7 @@ import {
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/button";
@@ -112,13 +113,12 @@ const LeftSidebar = ({
           <Button
             variant="ghost"
             size="icon"
-            className={cn(ICON_BUTTON, "group/toggle")}
+            className={cn(ICON_BUTTON, "group/library")}
             onClick={onToggleCollapsed}
             title={t("sidebar.openLibrary")}
             aria-label={t("sidebar.openLibrary")}
           >
-            <Library className="size-4 group-hover/toggle:hidden" />
-            <PanelLeftOpen className="hidden size-4 group-hover/toggle:block" />
+            <ToggleIcon Icon={PanelLeftOpen} />
           </Button>
           {createButton}
         </div>
@@ -251,7 +251,7 @@ const LeftSidebar = ({
   return (
     <div className="h-full min-h-0 flex flex-col bg-[#0f0f0f]">
       {user && (
-        <div className="group/header flex h-[57px] shrink-0 items-center gap-2 border-b border-[#2a2a2a] px-4">
+        <div className="group/library flex h-[57px] shrink-0 items-center gap-2 border-b border-[#2a2a2a] px-4">
           {isMaximized ? (
             <Library className="mr-1 size-4 shrink-0 text-zinc-300" />
           ) : (
@@ -263,8 +263,7 @@ const LeftSidebar = ({
               title={t("sidebar.collapseLibrary")}
               aria-label={t("sidebar.collapseLibrary")}
             >
-              <Library className="size-4 group-hover/header:hidden" />
-              <PanelLeftClose className="hidden size-4 group-hover/header:block" />
+              <ToggleIcon Icon={PanelLeftClose} />
             </Button>
           )}
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-300">
@@ -375,4 +374,12 @@ const GridSkeleton = ({ className }: { className: string }) => (
       </div>
     ))}
   </div>
+);
+
+/** The library's icon; on hover the action slides in from the left over it. */
+const ToggleIcon = ({ Icon }: { Icon: LucideIcon }) => (
+  <span className="relative size-4 *:absolute *:inset-0 *:size-4 *:transition-[opacity,translate] *:duration-200 *:ease-out motion-reduce:*:transition-none">
+    <Library className="group-hover/library:opacity-0 group-has-focus-visible/library:opacity-0" />
+    <Icon className="-translate-x-2 opacity-0 group-hover/library:translate-x-0 group-hover/library:opacity-100 group-has-focus-visible/library:translate-x-0 group-has-focus-visible/library:opacity-100" />
+  </span>
 );
