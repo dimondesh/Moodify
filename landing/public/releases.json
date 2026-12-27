@@ -20,9 +20,9 @@
     "size": 25487495
   },
   "windows": {
-    "version": "1.3.0",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/windows-v1.3.0/Moodify-1.3.0-x64.exe",
-    "size": 110877722,
-    "sha512": "Fj5CXhAzRCy9XYUHDLO9HcP5PvKBoxSV+rp7WpyJIv09DrgjlzD70u6gXyu3y4VZe0zGzzkbIuy8HQRUAaOWmQ=="
+    "version": "1.3.1",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/windows-v1.3.1/Moodify-1.3.1-x64.exe",
+    "size": 110902123,
+    "sha512": "lyc3ZaC0WVe2/K7iBEy8WSzC/i06cehi88WkjTXDSIEibBIB5qTp9ZWzdrQSz8iIjbFY1RA6JWOf7SdWIJy9LQ=="
   }
 }
