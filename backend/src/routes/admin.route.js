@@ -33,7 +33,9 @@ import { protectRoute } from "../middleware/auth.middleware.js";
 import {
   checkRequestsGate,
   getRequestsGate,
+  getServiceAlerts,
   updateRequestsGate,
+  updateServiceAlerts,
 } from "../controller/albumRequest.controller.js";
 import { requireAdmin } from "../middleware/requireAdmin.middleware.js";
 
@@ -59,6 +61,8 @@ router.get("/albums/upload-jobs/:jobId", getAlbumUploadJobStatus);
 router.get("/album-requests", getRequestsGate);
 router.put("/album-requests", updateRequestsGate);
 router.post("/album-requests/check", checkRequestsGate);
+router.get("/service-alerts", getServiceAlerts);
+router.put("/service-alerts", updateServiceAlerts);
 
 router.post("/artists", createArtist);
 router.put("/artists/:id", updateArtist);

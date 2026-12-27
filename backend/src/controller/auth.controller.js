@@ -1,6 +1,7 @@
 import { randomInt } from "crypto";
 import bcrypt from "bcrypt";
-import { Resend } from "resend";
+import { renderEmail } from "../lib/core/emailTemplate.js";
+import { isEmailConfigured, sendTransactionalEmail } from "../lib/core/mail.service.js";
 import { User } from "../models/user.model.js";
 import {
   signAccessToken,
@@ -42,10 +43,6 @@ function resendCooldownSecondsRemaining(lastSentAt) {
   return null;
 }
 
-const resendClient = process.env.RESEND_API_KEY
-  ? new Resend(process.env.RESEND_API_KEY)
-  : null;
-
 function isStrongPassword(password) {
   if (!password || password.length < 8) return false;
   if (!/[A-ZА-ЯЁІЇЄ]/.test(password)) return false;
@@ -60,19 +57,6 @@ function generateSixDigitCode() {
 /** Behind Cloudflare and nginx `req.ip` is the proxy, not the visitor. */
 function clientIp(req) {
   return req.headers["cf-connecting-ip"] || req.ip;
-}
-
-async function sendTransactionalEmail({ to, subject, html }) {
-  const from = process.env.EMAIL_FROM;
-  if (!from) {
-    console.warn("EMAIL_FROM is not set; skipping email send.");
-    return;
-  }
-  if (!resendClient) {
-    console.warn("RESEND_API_KEY is not set; email not sent (dev?).");
-    return;
-  }
-  await resendClient.emails.send({ from, to, subject, html });
 }
 
 export async function buildAuthPayload(user, requiresOnboardingOverride) {
@@ -115,20 +99,21 @@ async function applyCoverAccentHexFromProfilePhoto(userDoc) {
 }
 
 async function sendVerificationEmailToUser(user, normalizedEmail, code) {
-  const html = `
-      <p>Your Moodify Music verification code:</p>
-      <p style="font-size:24px;font-weight:bold;letter-spacing:4px">${code}</p>
-      <p>This code expires in 15 minutes.</p>
-    `;
+  const html = renderEmail({
+    title: "Confirm your email",
+    text: `Your verification code is ${code}. Enter it to finish signing up.`,
+    code,
+    note: "The code expires in 15 minutes. If you did not ask for it, ignore this email.",
+  });
   await sendTransactionalEmail({
     to: normalizedEmail,
-    subject: "Your Moodify Music verification code",
+    subject: `${code} is your Moodify Music verification code`,
     html,
   });
   user.emailVerificationLastSentAt = new Date();
   await user.save();
 
-  if (!resendClient || !process.env.EMAIL_FROM) {
+  if (!isEmailConfigured()) {
     console.log(`[dev] Verification code for ${normalizedEmail}: ${code}`);
   }
 }
@@ -467,15 +452,16 @@ export const forgotPassword = async (req, res) => {
     user.passwordResetLastSentAt = new Date();
     await user.save();
 
-    const html = `
-      <p>Your Moodify Music password reset code:</p>
-      <p style="font-size:24px;font-weight:bold;letter-spacing:4px">${code}</p>
-      <p>This code expires in 1 hour.</p>
-    `;
+    const html = renderEmail({
+      title: "Reset your password",
+      text: `Your password reset code is ${code}. Enter it to set a new password.`,
+      code,
+      note: "The code expires in 1 hour. If you did not ask for it, ignore this email: your password stays the same.",
+    });
     try {
       await sendTransactionalEmail({
         to: normalized,
-        subject: "Your Moodify Music password reset code",
+        subject: `${code} is your Moodify Music password reset code`,
         html,
       });
     } catch (mailErr) {
@@ -483,7 +469,7 @@ export const forgotPassword = async (req, res) => {
       return res.status(502).json({ error: "Could not send email" });
     }
 
-    if (!resendClient || !process.env.EMAIL_FROM) {
+    if (!isEmailConfigured()) {
       console.log(`[dev] Password reset code for ${normalized}: ${code}`);
     }
 

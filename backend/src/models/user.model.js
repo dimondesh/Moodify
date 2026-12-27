@@ -15,6 +15,8 @@ const userSchema = new mongoose.Schema(
     },
     // Set by an admin: no sign-in and no API access until cleared.
     blockedAt: { type: Date, default: null },
+    // Admins only: email me when Deezer or Gemini stops working.
+    serviceAlerts: { type: Boolean, default: false },
     passwordHash: { type: String, default: null },
     googleId: { type: String, sparse: true, unique: true },
     emailVerified: { type: Boolean, default: false },

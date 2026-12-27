@@ -1,4 +1,5 @@
 import redisClient from "../core/redis.js";
+import { alertAdmins } from "./serviceAlerts.service.js";
 
 /**
  * Whether the paid services that ingest depends on accept our keys. Kept in Redis, not Mongo:
@@ -46,6 +47,7 @@ export const reportService = async (name, reason) => {
     if (previous.ok !== ok) {
       console.warn(`[ServiceHealth] ${name} is ${ok ? "back" : `down: ${reason}`}`);
     }
+    await alertAdmins(name, reason);
   } catch (err) {
     console.error("[ServiceHealth] Report failed:", err?.message || err);
   }

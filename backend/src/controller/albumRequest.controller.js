@@ -1,3 +1,4 @@
+import { User } from "../models/user.model.js";
 import mongoose from "mongoose";
 import {
   createAlbumRequest,
@@ -79,6 +80,29 @@ export const checkRequestsGate = async (req, res, next) => {
   try {
     await checkIngestServices();
     res.json(await getAlbumRequestsGate());
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** The signed-in admin's own "email me about outages" switch. */
+export const getServiceAlerts = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id).select("serviceAlerts").lean();
+    res.json({ enabled: Boolean(user?.serviceAlerts) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateServiceAlerts = async (req, res, next) => {
+  try {
+    const { enabled } = req.body;
+    if (typeof enabled !== "boolean") {
+      return res.status(400).json({ message: "enabled must be a boolean" });
+    }
+    await User.updateOne({ _id: req.user.id }, { $set: { serviceAlerts: enabled } });
+    res.json({ enabled });
   } catch (error) {
     next(error);
   }
