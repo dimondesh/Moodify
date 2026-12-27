@@ -19,11 +19,14 @@ export async function registerAccount(
   email: string,
   password: string,
   fullName: string,
+  /** What the app is shown in now: a new account keeps it. */
+  language?: string,
 ) {
   await http().post("/auth/register", {
     email: email.trim().toLowerCase(),
     password,
     fullName: fullName.trim(),
+    language,
   });
 }
 
@@ -41,14 +44,17 @@ export async function resendVerificationEmail(email: string) {
   });
 }
 
-export async function completeGoogleAccessToken(accessToken: string) {
-  const response = await http().post("/auth/google", { accessToken });
+export async function completeGoogleAccessToken(
+  accessToken: string,
+  language?: string,
+) {
+  const response = await http().post("/auth/google", { accessToken, language });
   return response.data;
 }
 
 /** Native apps (the web has an access token instead). */
-export async function completeGoogleIdToken(idToken: string) {
-  const response = await http().post("/auth/google", { idToken });
+export async function completeGoogleIdToken(idToken: string, language?: string) {
+  const response = await http().post("/auth/google", { idToken, language });
   return response.data;
 }
 

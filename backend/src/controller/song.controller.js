@@ -10,6 +10,7 @@ import {
 } from "../models/listenHistory.model.js";
 import { User } from "../models/user.model.js";
 import { PlayEvent, buildPlayEvent } from "../models/playEvent.model.js";
+import { getTrendingSongs as findTrendingSongs } from "../lib/home/trending.service.js";
 import { getVibeMatchTracks } from "../lib/recommendations/recommendation.service.js";
 import {
   getRecentActivityEntities,
@@ -44,78 +45,18 @@ export const getAllSongs = async (req, res, next) => {
   }
 };
 
-export const getQuickPicks = async (
-  req,
-  res,
-  next,
-  returnInternal = false,
-  limit = 8,
-) => {
+export const getQuickPicks = async (req, res, next) => {
   try {
-    const finalPicks = await getTrendingSongs(req, res, next, true, limit);
-
-    if (returnInternal) return finalPicks;
-    return res.json(finalPicks);
+    res.json(await findTrendingSongs(8));
   } catch (error) {
-    const trendingFallback = await getTrendingSongs(
-      req,
-      res,
-      next,
-      true,
-      limit,
-    );
-    if (returnInternal) return trendingFallback;
-    return res.json(trendingFallback);
+    next(error);
   }
 };
 
-export const getTrendingSongs = async (
-  req,
-  res,
-  next,
-  returnInternal = false,
-  limit = 12,
-) => {
+export const getTrendingSongs = async (req, res, next) => {
   try {
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-    const trendingSongIdsResult = await ListenHistory.aggregate([
-      { $match: { listenedAt: { $gte: sevenDaysAgo } } },
-      { $group: { _id: "$song", listenCount: { $sum: 1 } } },
-      { $sort: { listenCount: -1 } },
-      { $limit: limit * 2 },
-      { $project: { _id: 1 } },
-    ]);
-
-    const orderedSongIds = trendingSongIdsResult
-      .map((item) => item._id)
-      .filter((id) => id);
-    let finalSongs;
-
-    if (orderedSongIds.length === 0) {
-      finalSongs = await Song.find()
-        .sort({ playCount: -1 })
-        .limit(limit)
-        .select(SONG_MINIMAL_SELECT)
-        .populate("artist", "name images");
-    } else {
-      const unorderedSongs = await Song.find({ _id: { $in: orderedSongIds } })
-        .select(SONG_MINIMAL_SELECT)
-        .populate("artist", "name images");
-
-      const songMap = new Map(
-        unorderedSongs.map((song) => [song._id.toString(), song]),
-      );
-      finalSongs = orderedSongIds
-        .map((id) => songMap.get(id.toString()))
-        .filter(Boolean)
-        .slice(0, limit);
-    }
-
-    if (returnInternal) return finalSongs;
-    return res.json(finalSongs);
+    res.json(await findTrendingSongs());
   } catch (error) {
-    if (returnInternal) return [];
     next(error);
   }
 };

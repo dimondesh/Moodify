@@ -180,7 +180,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
               className="text-zinc-300 hover:text-white hover:bg-zinc-800/50"
             >
               <Link to="/register" state={{ mode: "signup" }}>
-                Sign Up
+                {t("auth.registerTitle")}
               </Link>
             </Button>
             <Button
@@ -188,7 +188,7 @@ const MobileHeader = ({ title }: MobileHeaderProps) => {
               size="sm"
               className="bg-primary text-white hover:bg-primary"
             >
-              <Link to="/login">Log In</Link>
+              <Link to="/login">{t("auth.signIn")}</Link>
             </Button>
           </div>
         )}

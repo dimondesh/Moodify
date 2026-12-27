@@ -10,6 +10,8 @@ export type HomeSectionId =
   | "artistsYouMightLike"
   | "yourPlaylists"
   | "trendingSongs"
+  | "moodMixes"
+  | "mixes"
   | "trendingArtists"
   | "trendingAlbums";
 

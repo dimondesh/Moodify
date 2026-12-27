@@ -10,7 +10,7 @@ import { submitTasteOnboarding } from '@moodify/shared/api/onboarding';
 import { mapBackendUser, type AuthResponse, type AuthUser } from '@moodify/shared/lib/authUser';
 import { queryClient } from '@/lib/queryClient';
 import { kvStorage } from '@/lib/storage';
-import { applyUserLanguage } from '@/lib/i18n';
+import i18n, { applyUserLanguage } from '@/lib/i18n';
 import { forgetGoogleAccount, requestGoogleIdToken } from '@/lib/google';
 
 const TOKEN_KEY = 'moodify.accessToken';
@@ -130,7 +130,7 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     loginWithGoogle: async () => {
       const idToken = await requestGoogleIdToken();
       if (!idToken) return false;
-      await applyAuthResponse(await completeGoogleIdToken(idToken));
+      await applyAuthResponse(await completeGoogleIdToken(idToken, i18n.language));
       return true;
     },
 

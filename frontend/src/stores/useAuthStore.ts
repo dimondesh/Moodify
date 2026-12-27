@@ -17,6 +17,7 @@ import {
   changePassword as changePasswordApi,
   deleteAccount as deleteAccountApi,
 } from "@moodify/shared/api/auth";
+import i18n from "@/lib/i18n";
 import {
   mapBackendUser,
   type AuthUser,
@@ -154,7 +155,12 @@ export const useAuthStore = create<AuthStore>()(
       registerAccount: async (email, password, fullName) => {
         set({ isLoading: true, error: null });
         try {
-          await registerAccountApi(email, password, fullName);
+          await registerAccountApi(
+            email,
+            password,
+            fullName,
+            i18n.language,
+          );
           set({ isLoading: false, error: null });
         } catch (error: any) {
           set({
@@ -186,7 +192,10 @@ export const useAuthStore = create<AuthStore>()(
       completeGoogleAccessToken: async (accessToken) => {
         set({ isLoading: true, error: null });
         try {
-          const response = await completeGoogleAccessTokenApi(accessToken);
+          const response = await completeGoogleAccessTokenApi(
+            accessToken,
+            i18n.language,
+          );
           get().applyAuthResponse(response);
         } catch (error: any) {
           set({

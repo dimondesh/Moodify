@@ -52,6 +52,7 @@ import { AppIconRow } from "./AppIconRow";
 import { DiscordRow } from "./DiscordRow";
 import { TransitionRows } from "./TransitionRows";
 import { isDesktopApp } from "@/lib/desktopApp";
+import { saveGuestLanguage } from "@/lib/i18n";
 
 const compactSelectTriggerClass =
   "w-auto min-w-[140px] bg-zinc-800/50 border-[#3a3a3a] text-white";
@@ -211,6 +212,10 @@ const SettingsPage: React.FC = () => {
   const handleLanguageChange = async (lang: string) => {
     if (lang !== i18n.language) {
       await i18n.changeLanguage(lang);
+      if (!user) {
+        saveGuestLanguage(lang);
+        return;
+      }
       try {
         await updateUserLanguage(lang);
       } catch (error) {
@@ -305,17 +310,18 @@ const SettingsPage: React.FC = () => {
               </Select>
             </SettingsRow>
 
-            <SettingsRow
-              label={t("settings.privacy.anonymousMode")}
-              description={t("settings.privacy.anonymousModeDesc")}
-            >
-              <Switch
-                id="anonymous-mode-toggle"
-                checked={isAnonymous}
-                onCheckedChange={handleAnonymousToggle}
-               
-              />
-            </SettingsRow>
+            {user && (
+              <SettingsRow
+                label={t("settings.privacy.anonymousMode")}
+                description={t("settings.privacy.anonymousModeDesc")}
+              >
+                <Switch
+                  id="anonymous-mode-toggle"
+                  checked={isAnonymous}
+                  onCheckedChange={handleAnonymousToggle}
+                />
+              </SettingsRow>
+            )}
 
             <AppIconRow />
 
@@ -328,63 +334,66 @@ const SettingsPage: React.FC = () => {
               />
             </SettingsRow>
 
-            <SettingsRow
-              label={t("settings.privacy.showRecentlyListenedArtists")}
-              description={t(
-                "settings.privacy.showRecentlyListenedArtistsDesc",
-              )}
-            >
-              <Switch
-                id="recently-listened-artists-toggle"
-                checked={showRecentlyListenedArtists}
-                onCheckedChange={handleRecentlyListenedArtistsToggle}
-               
-              />
-            </SettingsRow>
-
-            <DiscordRow />
-          </SettingsSection>
-
-          <SettingsSection title={t("settings.securityTitle")}>
-            {hasPassword ? (
-              <Link to="/settings/change-password" className="block">
-                <SettingsRow
-                  label={t("settings.changePassword")}
-                  description={t("settings.changePasswordDesc")}
-                >
-                  <ChevronRight className="size-5 text-zinc-500" />
-                </SettingsRow>
-              </Link>
-            ) : (
+            {user && (
               <SettingsRow
-                label={t("settings.changePassword")}
-                description={t("settings.changePasswordUnavailable")}
-              />
+                label={t("settings.privacy.showRecentlyListenedArtists")}
+                description={t(
+                  "settings.privacy.showRecentlyListenedArtistsDesc",
+                )}
+              >
+                <Switch
+                  id="recently-listened-artists-toggle"
+                  checked={showRecentlyListenedArtists}
+                  onCheckedChange={handleRecentlyListenedArtistsToggle}
+                />
+              </SettingsRow>
             )}
 
-            <div className="py-4">
-              <h3 className="text-base font-medium text-red-400 mb-1">
-                {t("settings.dangerZone")}
-              </h3>
-              <p className="text-sm text-zinc-400 mb-4">
-                {t("settings.deleteAccountDesc")}
-              </p>
-              <Button
-                type="button"
-                variant="destructive"
-                className="w-full sm:w-auto"
-                disabled={isAdmin}
-                onClick={() => setDeleteAccountOpen(true)}
-              >
-                {t("settings.deleteAccount")}
-              </Button>
-              {isAdmin && (
-                <p className="text-zinc-500 text-sm mt-2">
-                  {t("settings.deleteAccountDialog.adminForbidden")}
-                </p>
-              )}
-            </div>
+            {user && <DiscordRow />}
           </SettingsSection>
+
+          {user && (
+            <SettingsSection title={t("settings.securityTitle")}>
+              {hasPassword ? (
+                <Link to="/settings/change-password" className="block">
+                  <SettingsRow
+                    label={t("settings.changePassword")}
+                    description={t("settings.changePasswordDesc")}
+                  >
+                    <ChevronRight className="size-5 text-zinc-500" />
+                  </SettingsRow>
+                </Link>
+              ) : (
+                <SettingsRow
+                  label={t("settings.changePassword")}
+                  description={t("settings.changePasswordUnavailable")}
+                />
+              )}
+
+              <div className="py-4">
+                <h3 className="text-base font-medium text-red-400 mb-1">
+                  {t("settings.dangerZone")}
+                </h3>
+                <p className="text-sm text-zinc-400 mb-4">
+                  {t("settings.deleteAccountDesc")}
+                </p>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="w-full sm:w-auto"
+                  disabled={isAdmin}
+                  onClick={() => setDeleteAccountOpen(true)}
+                >
+                  {t("settings.deleteAccount")}
+                </Button>
+                {isAdmin && (
+                  <p className="text-zinc-500 text-sm mt-2">
+                    {t("settings.deleteAccountDialog.adminForbidden")}
+                  </p>
+                )}
+              </div>
+            </SettingsSection>
+          )}
 
           <AlertDialog
             open={deleteAccountOpen}

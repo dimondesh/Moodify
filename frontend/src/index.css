@@ -297,6 +297,18 @@ body {
   animation: panel-enter 300ms ease-out;
 }
 
+@keyframes mood-drift {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+@keyframes mood-cover-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes panel-enter {
   from {
     top: 1rem;

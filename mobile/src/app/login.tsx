@@ -56,7 +56,7 @@ function responseOf(error: unknown) {
 
 /** Sign-in and registration with the web's steps (AuthPage), as one screen. */
 export default function LoginScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [mode, setMode] = useState<Mode>('login');
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -231,7 +231,7 @@ export default function LoginScreen() {
   const submitName = () => {
     if (!form.fullName.trim()) return setError(t('auth.nameRequired'));
     void run(async () => {
-      await registerAccount(email.trim(), form.password, form.fullName);
+      await registerAccount(email.trim(), form.password, form.fullName, i18n.language);
       go('verify_code');
     }, mailError('auth.errorAuthFailed'));
   };

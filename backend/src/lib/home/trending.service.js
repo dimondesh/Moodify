@@ -4,8 +4,12 @@ import { ListenHistory } from "../../models/listenHistory.model.js";
 import { Song } from "../../models/song.model.js";
 import { Album } from "../../models/album.model.js";
 import { Artist } from "../../models/artist.model.js";
+import { capPerArtist } from "./capPerArtist.js";
 
 const DEFAULT_LIMIT = 12;
+const MAX_PER_ARTIST = 2;
+/** Songs or albums looked at for each one shown, as the artist cap drops many. */
+const CANDIDATES_PER_ITEM = 10;
 const TREND_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SONG_MINIMAL_SELECT =
@@ -15,9 +19,9 @@ const ALBUM_SONG_SELECT =
   "_id title images coverAccentHex duration playCount albumId createdAt discNumber trackNumber explicit";
 
 export const TRENDING_REDIS_KEYS = {
-  songs: "trending:songs",
-  artists: "trending:artists",
-  albums: "trending:albums",
+  songs: "trending:v2:songs",
+  artists: "trending:v2:artists",
+  albums: "trending:v2:albums",
 };
 
 const getTrendLookbackDate = () => new Date(Date.now() - TREND_LOOKBACK_MS);
@@ -61,69 +65,80 @@ const orderDocumentsByIds = (documents, orderedIds) => {
     .filter(Boolean);
 };
 
-export const aggregateTrendingSongs = async (limit = DEFAULT_LIMIT) => {
-  const sevenDaysAgo = getTrendLookbackDate();
-
-  const trendingSongIdsResult = await ListenHistory.aggregate([
-    { $match: { listenedAt: { $gte: sevenDaysAgo } } },
-    { $group: { _id: "$song", listenCount: { $sum: 1 } } },
-    { $sort: { listenCount: -1 } },
-    { $limit: limit * 2 },
-    { $project: { _id: 1 } },
-  ]);
-
-  const orderedSongIds = trendingSongIdsResult
-    .map((item) => item._id)
-    .filter(Boolean);
-
-  if (orderedSongIds.length === 0) {
-    return Song.find()
-      .sort({ playCount: -1 })
-      .limit(limit)
-      .select(SONG_MINIMAL_SELECT)
-      .populate("artist", "name images")
-      .lean();
-  }
-
-  const songs = await Song.find({ _id: { $in: orderedSongIds } })
-    .select(SONG_MINIMAL_SELECT)
-    .populate("artist", "name images")
-    .lean();
-
-  return orderDocumentsByIds(songs, orderedSongIds).slice(0, limit);
-};
-
-export const aggregateTrendingArtists = async (limit = DEFAULT_LIMIT) => {
-  const sevenDaysAgo = getTrendLookbackDate();
-
-  const trendingArtistsResult = await ListenHistory.aggregate([
-    { $match: { listenedAt: { $gte: sevenDaysAgo } } },
+/**
+ * Ids by how many different people played them in the last week, plays only break ties:
+ * one listener repeating an album counts once. `field` is "_id" (the song itself),
+ * "albumId" or "artist" of the song.
+ */
+const rankByListeners = async (field, limit) => {
+  const rows = await ListenHistory.aggregate([
+    { $match: { listenedAt: { $gte: getTrendLookbackDate() } } },
+    // Per song first, so that each song is looked up once.
+    { $group: { _id: { song: "$song", user: "$user" }, plays: { $sum: 1 } } },
+    {
+      $group: {
+        _id: "$_id.song",
+        users: { $push: { user: "$_id.user", plays: "$plays" } },
+      },
+    },
     {
       $lookup: {
         from: "songs",
-        localField: "song",
+        localField: "_id",
         foreignField: "_id",
+        pipeline: [{ $project: { artist: 1, albumId: 1 } }],
         as: "songDoc",
       },
     },
     { $unwind: "$songDoc" },
-    { $unwind: "$songDoc.artist" },
+    { $unwind: `$songDoc.${field}` },
+    { $unwind: "$users" },
     {
       $group: {
-        _id: "$songDoc.artist",
-        listenCount: { $sum: 1 },
+        _id: { id: `$songDoc.${field}`, user: "$users.user" },
+        plays: { $sum: "$users.plays" },
       },
     },
-    { $sort: { listenCount: -1 } },
-    { $limit: limit * 2 },
-    { $project: { _id: 1 } },
+    {
+      $group: {
+        _id: "$_id.id",
+        listeners: { $sum: 1 },
+        plays: { $sum: "$plays" },
+      },
+    },
+    { $sort: { listeners: -1, plays: -1, _id: 1 } },
+    { $limit: limit },
   ]);
+  return rows.map((row) => row._id);
+};
 
-  const orderedArtistIds = trendingArtistsResult
-    .map((item) => item._id)
-    .filter(Boolean);
+/** Trending songs in order, then the most played ones, two per artist at most. */
+export const aggregateTrendingSongs = async (limit = DEFAULT_LIMIT) => {
+  const [trendingIds, popular] = await Promise.all([
+    rankByListeners("_id", limit * CANDIDATES_PER_ITEM),
+    Song.find()
+      .sort({ playCount: -1, _id: 1 })
+      .limit(limit * CANDIDATES_PER_ITEM)
+      .select("_id")
+      .lean(),
+  ]);
+  const ids = [...trendingIds, ...popular.map((song) => song._id)];
 
-  if (orderedArtistIds.length === 0) {
+  const songs = await Song.find({ _id: { $in: ids } })
+    .select(SONG_MINIMAL_SELECT)
+    .populate("artist", "name images")
+    .lean();
+
+  return capPerArtist(orderDocumentsByIds(songs, ids), {
+    max: MAX_PER_ARTIST,
+    limit,
+  });
+};
+
+export const aggregateTrendingArtists = async (limit = DEFAULT_LIMIT) => {
+  let ids = await rankByListeners("artist", limit * 2);
+
+  if (ids.length === 0) {
     const fallback = await Song.aggregate([
       { $unwind: "$artist" },
       {
@@ -134,107 +149,36 @@ export const aggregateTrendingArtists = async (limit = DEFAULT_LIMIT) => {
       },
       { $sort: { totalPlayCount: -1 } },
       { $limit: limit },
-      { $project: { _id: 1 } },
     ]);
-
-    const fallbackIds = fallback.map((item) => item._id);
-    const artists = await Artist.find({ _id: { $in: fallbackIds } }).lean();
-    return orderDocumentsByIds(artists, fallbackIds);
+    ids = fallback.map((item) => item._id);
   }
 
-  const artists = await Artist.find({ _id: { $in: orderedArtistIds } }).lean();
-  return orderDocumentsByIds(artists, orderedArtistIds).slice(0, limit);
+  const artists = await Artist.find({ _id: { $in: ids } }).lean();
+  return orderDocumentsByIds(artists, ids).slice(0, limit);
 };
 
+/** Trending albums in order, then the newest ones, two per artist at most. */
 export const aggregateTrendingAlbums = async (limit = DEFAULT_LIMIT) => {
-  const sevenDaysAgo = getTrendLookbackDate();
-
-  const trendingSongIdsResult = await ListenHistory.aggregate([
-    { $match: { listenedAt: { $gte: sevenDaysAgo } } },
-    { $group: { _id: "$song", listenCount: { $sum: 1 } } },
-    { $sort: { listenCount: -1 } },
-    { $limit: limit * 3 },
-  ]);
-
-  const songPopularityMap = new Map();
-  trendingSongIdsResult.forEach((item) => {
-    songPopularityMap.set(item._id.toString(), item.listenCount);
-  });
-
-  const trendingSongIds = trendingSongIdsResult
-    .map((item) => item._id)
-    .filter(Boolean);
-
-  if (trendingSongIds.length === 0) {
-    const fallbackAlbums = await Album.find()
-      .populate("artist", "name images")
+  const [trendingIds, newest] = await Promise.all([
+    rankByListeners("albumId", limit * CANDIDATES_PER_ITEM),
+    Album.find()
       .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
-    return attachSongsToAlbums(fallbackAlbums);
-  }
+      .limit(limit * CANDIDATES_PER_ITEM)
+      .select("_id")
+      .lean(),
+  ]);
+  const ids = [...trendingIds, ...newest.map((album) => album._id)];
 
-  const trendingAlbumIds = await Song.distinct("albumId", {
-    _id: { $in: trendingSongIds },
-  });
-
-  const albumsWithTrendingSongs = await Album.find({
-    _id: { $in: trendingAlbumIds.filter(Boolean) },
-  })
+  const albums = await Album.find({ _id: { $in: ids } })
     .populate("artist", "name images")
     .lean();
 
-  const albumsWithSongs = await attachSongsToAlbums(albumsWithTrendingSongs);
-  const albumPopularity = new Map();
-
-  albumsWithSongs.forEach((album) => {
-    let totalListenCount = 0;
-    let songCount = 0;
-
-    album.songs.forEach((song) => {
-      const listenCount = songPopularityMap.get(song._id.toString());
-      if (listenCount) {
-        totalListenCount += listenCount;
-        songCount++;
-      }
-    });
-
-    if (songCount > 0) {
-      albumPopularity.set(album._id.toString(), {
-        album,
-        totalListenCount,
-        averageListenCount: totalListenCount / songCount,
-        songCount,
-      });
-    }
-  });
-
-  const sortedAlbums = Array.from(albumPopularity.values())
-    .sort((a, b) => {
-      if (b.totalListenCount !== a.totalListenCount) {
-        return b.totalListenCount - a.totalListenCount;
-      }
-      if (b.averageListenCount !== a.averageListenCount) {
-        return b.averageListenCount - a.averageListenCount;
-      }
-      return b.songCount - a.songCount;
-    })
-    .slice(0, limit)
-    .map((item) => item.album);
-
-  if (sortedAlbums.length < limit) {
-    const additionalAlbums = await Album.find({
-      _id: { $nin: sortedAlbums.map((album) => album._id) },
-    })
-      .populate("artist", "name images")
-      .sort({ createdAt: -1 })
-      .limit(limit - sortedAlbums.length)
-      .lean();
-
-    sortedAlbums.push(...(await attachSongsToAlbums(additionalAlbums)));
-  }
-
-  return sortedAlbums;
+  return attachSongsToAlbums(
+    capPerArtist(orderDocumentsByIds(albums, ids), {
+      max: MAX_PER_ARTIST,
+      limit,
+    }),
+  );
 };
 
 const readTrendingFromRedis = async (key) => {
@@ -263,27 +207,27 @@ export const getTrendingSongs = async (limit = DEFAULT_LIMIT) => {
   const cached = await readTrendingFromRedis(TRENDING_REDIS_KEYS.songs);
   if (cached) return cached.slice(0, limit);
 
-  const fresh = await aggregateTrendingSongs(limit);
+  const fresh = await aggregateTrendingSongs(Math.max(limit, DEFAULT_LIMIT));
   await writeTrendingToRedis(TRENDING_REDIS_KEYS.songs, fresh);
-  return fresh;
+  return fresh.slice(0, limit);
 };
 
 export const getTrendingArtists = async (limit = DEFAULT_LIMIT) => {
   const cached = await readTrendingFromRedis(TRENDING_REDIS_KEYS.artists);
   if (cached) return cached.slice(0, limit);
 
-  const fresh = await aggregateTrendingArtists(limit);
+  const fresh = await aggregateTrendingArtists(Math.max(limit, DEFAULT_LIMIT));
   await writeTrendingToRedis(TRENDING_REDIS_KEYS.artists, fresh);
-  return fresh;
+  return fresh.slice(0, limit);
 };
 
 export const getTrendingAlbums = async (limit = DEFAULT_LIMIT) => {
   const cached = await readTrendingFromRedis(TRENDING_REDIS_KEYS.albums);
   if (cached) return cached.slice(0, limit);
 
-  const fresh = await aggregateTrendingAlbums(limit);
+  const fresh = await aggregateTrendingAlbums(Math.max(limit, DEFAULT_LIMIT));
   await writeTrendingToRedis(TRENDING_REDIS_KEYS.albums, fresh);
-  return fresh;
+  return fresh.slice(0, limit);
 };
 
 export const warmTrendingCache = async (limit = DEFAULT_LIMIT) => {

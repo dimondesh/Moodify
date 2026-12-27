@@ -1,6 +1,6 @@
 import { Album } from "../models/album.model.js";
 import { Song } from "../models/song.model.js";
-import { ListenHistory } from "../models/listenHistory.model.js";
+import { getTrendingAlbums as findTrendingAlbums } from "../lib/home/trending.service.js";
 
 const SONG_MINIMAL_SELECT =
   "_id title images coverAccentHex duration playCount albumId createdAt discNumber trackNumber explicit";
@@ -68,103 +68,10 @@ export const getAlbumById = async (req, res, next) => {
   }
 };
 
-export const getTrendingAlbums = async (
-  req,
-  res,
-  next,
-  returnInternal = false,
-  limit = 12,
-) => {
+export const getTrendingAlbums = async (req, res, next) => {
   try {
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-    const trendingSongIdsResult = await ListenHistory.aggregate([
-      { $match: { listenedAt: { $gte: sevenDaysAgo } } },
-      { $group: { _id: "$song", listenCount: { $sum: 1 } } },
-      { $sort: { listenCount: -1 } },
-      { $limit: limit * 3 },
-    ]);
-
-    const songPopularityMap = new Map();
-    trendingSongIdsResult.forEach((item) => {
-      songPopularityMap.set(item._id.toString(), item.listenCount);
-    });
-
-    const trendingSongIds = trendingSongIdsResult
-      .map((item) => item._id)
-      .filter((id) => id);
-
-    const trendingAlbumIds = await Song.distinct("albumId", {
-      _id: { $in: trendingSongIds },
-    });
-
-    const albumsWithTrendingSongs = await Album.find({
-      _id: { $in: trendingAlbumIds.filter(Boolean) },
-    })
-      .populate("artist", "name images")
-      .lean();
-
-    const albumsWithSongs = await attachSongsToAlbums(albumsWithTrendingSongs);
-
-    const albumPopularity = new Map();
-
-    albumsWithSongs.forEach((album) => {
-      let totalListenCount = 0;
-      let songCount = 0;
-
-      album.songs.forEach((song) => {
-        const songId = song._id.toString();
-        const listenCount = songPopularityMap.get(songId);
-        if (listenCount) {
-          totalListenCount += listenCount;
-          songCount++;
-        }
-      });
-
-      if (songCount > 0) {
-        albumPopularity.set(album._id.toString(), {
-          album,
-          totalListenCount,
-          averageListenCount: totalListenCount / songCount,
-          songCount,
-        });
-      }
-    });
-
-    const sortedAlbums = Array.from(albumPopularity.values())
-      .sort((a, b) => {
-        if (b.totalListenCount !== a.totalListenCount) {
-          return b.totalListenCount - a.totalListenCount;
-        }
-        if (b.averageListenCount !== a.averageListenCount) {
-          return b.averageListenCount - a.averageListenCount;
-        }
-        return b.songCount - a.songCount;
-      })
-      .slice(0, limit)
-      .map((item) => item.album);
-
-    if (sortedAlbums.length < limit) {
-      const additionalAlbums = await Album.find({
-        _id: { $nin: sortedAlbums.map((album) => album._id) },
-      })
-        .populate("artist", "name images")
-        .sort({ createdAt: -1 })
-        .limit(limit - sortedAlbums.length)
-        .lean();
-
-      sortedAlbums.push(...(await attachSongsToAlbums(additionalAlbums)));
-    }
-
-    if (returnInternal) {
-      return sortedAlbums;
-    }
-    return res.json(sortedAlbums);
+    res.json(await findTrendingAlbums());
   } catch (error) {
-    console.error("Error fetching trending albums:", error);
-    if (returnInternal) {
-      return [];
-    }
     next(error);
   }
 };

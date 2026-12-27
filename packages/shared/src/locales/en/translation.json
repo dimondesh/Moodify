@@ -251,6 +251,13 @@
     "trendingSongs": "Trending Songs",
     "trendingArtists": "Trending Artists",
     "trendingAlbums": "Trending Albums",
+    "mixes": "Mixes",
+    "moodHero": {
+      "question": "What's your mood?",
+      "play": "Play",
+      "pause": "Pause",
+      "open": "Open playlist"
+    },
     "genreMixes": "Genre Mixes",
     "moodMixes": "Mood Mixes",
     "trending": "Trending",

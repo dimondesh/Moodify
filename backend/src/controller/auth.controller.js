@@ -114,9 +114,13 @@ async function sendVerificationEmailToUser(user, normalizedEmail, code) {
   }
 }
 
+/** Older apps do not send it. */
+const signupLanguage = (language) =>
+  ["ru", "uk", "en"].includes(language) ? language : "en";
+
 export const register = async (req, res) => {
   try {
-    const { email, password, fullName } = req.body;
+    const { email, password, fullName, language } = req.body;
     const normalized = (email || "").trim().toLowerCase();
     if (!normalized || !password || !fullName?.trim()) {
       return res.status(400).json({ error: "Email, password, and name are required" });
@@ -172,7 +176,7 @@ export const register = async (req, res) => {
       emailVerified: false,
       emailVerificationCodeHash,
       emailVerificationCodeExpires,
-      language: "en",
+      language: signupLanguage(language),
       isAnonymous: false,
     });
 
@@ -329,7 +333,7 @@ export const login = async (req, res) => {
 
 export const googleAuth = async (req, res) => {
   try {
-    const { accessToken, idToken } = req.body;
+    const { accessToken, idToken, language } = req.body;
     const token = idToken || accessToken;
     if (!token || typeof token !== "string") {
       return res.status(400).json({ error: "Google token is required" });
@@ -385,7 +389,7 @@ export const googleAuth = async (req, res) => {
           googleId,
           fullName: payload.name || email.split("@")[0],
           emailVerified: true,
-          language: "en",
+          language: signupLanguage(language),
           isAnonymous: false,
         };
         if (payload.picture) {

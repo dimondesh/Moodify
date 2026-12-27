@@ -2,13 +2,13 @@ import mongoose from "mongoose";
 import { HomeFeed } from "../../models/homeFeed.model.js";
 import { ListenHistory } from "../../models/listenHistory.model.js";
 import { Playlist } from "../../models/playlist.model.js";
-import { Song } from "../../models/song.model.js";
 import { GenreNode } from "../../models/genreNode.model.js";
 import { MoodContext } from "../../models/moodContext.model.js";
 import { SavedAlbum } from "../../models/savedAlbum.model.js";
 import { FollowedArtist } from "../../models/followedArtist.model.js";
 import { GENERATED_PLAYLIST_TYPES } from "../../constants/playlistTypes.js";
 import { loadMixCatalog, loadTasteSignals, toSeeds } from "../recommendations/mixBuilder.service.js";
+import { getTrendingSongs } from "./trending.service.js";
 import { pickByShare, rankByVibe, rootGroups } from "../recommendations/recommendV2.js";
 
 const QUICK_PICKS_LIMIT = 12;
@@ -73,29 +73,8 @@ const loadV2MixSources = async () => {
   };
 };
 
-const findTrendingSongIds = async (limit) => {
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-  const trending = await ListenHistory.aggregate([
-    { $match: { listenedAt: { $gte: sevenDaysAgo } } },
-    { $group: { _id: "$song", listenCount: { $sum: 1 } } },
-    { $sort: { listenCount: -1 } },
-    { $limit: limit },
-    { $project: { _id: 1 } },
-  ]);
-
-  if (trending.length) {
-    return trending.map((item) => item._id);
-  }
-
-  const fallback = await Song.find()
-    .sort({ playCount: -1 })
-    .limit(limit)
-    .select("_id")
-    .lean();
-
-  return fallback.map((song) => song._id);
-};
+const findTrendingSongIds = async (limit) =>
+  (await getTrendingSongs(limit)).map((song) => song._id);
 
 /** Songs closest to the taste, each root of it getting its share, without what was just played. */
 export const generateQuickPicks = async (userId, taste) => {

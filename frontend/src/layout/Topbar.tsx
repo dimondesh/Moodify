@@ -480,14 +480,14 @@ const Topbar = () => {
                 className="text-zinc-300 hover:text-white hover:bg-zinc-800/50"
               >
                 <Link to="/register" state={{ mode: "signup" }}>
-                  Sign Up
+                  {t("auth.registerTitle")}
                 </Link>
               </Button>
               <Button
                 asChild
                 className="bg-primary text-white hover:bg-violet-600"
               >
-                <Link to="/login">Log In</Link>
+                <Link to="/login">{t("auth.signIn")}</Link>
               </Button>
             </div>
           )}

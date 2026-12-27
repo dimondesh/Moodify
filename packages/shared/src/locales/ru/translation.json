@@ -250,6 +250,13 @@
     "trendingSongs": "Трендовые треки",
     "trendingArtists": "Трендовые исполнители",
     "trendingAlbums": "Трендовые альбомы",
+    "mixes": "Миксы",
+    "moodHero": {
+      "question": "Какое сейчас настроение?",
+      "play": "Слушать",
+      "pause": "Пауза",
+      "open": "Открыть плейлист"
+    },
     "genreMixes": "Миксы по жанрам",
     "moodMixes": "Миксы по настроению",
     "trending": "В тренде",
