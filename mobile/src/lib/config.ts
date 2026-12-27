@@ -15,5 +15,11 @@ export const CDN_HOSTNAME = process.env.EXPO_PUBLIC_CDN_HOSTNAME ?? 'moodify-pri
 export const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
 export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
 
+/**
+ * From developers.facebook.com (public): Instagram asks who shares to its Stories.
+ * Without it the share sheet has no Stories button.
+ */
+export const FACEBOOK_APP_ID = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID ?? '';
+
 /** Socket.IO is served by the API process, at the root of the same origin. */
 export const SOCKET_URL = process.env.EXPO_PUBLIC_SOCKET_URL ?? API_URL.replace(/\/api\/?$/, '');

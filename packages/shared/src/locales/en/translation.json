@@ -1155,6 +1155,23 @@
     "noFriends": "Friends show up here: people you follow who follow you back",
     "sent": "Sent",
     "failed": "Couldn't send. Try again",
-    "failedSome": "Not everyone got it. Try again"
+    "failedSome": "Not everyone got it. Try again",
+    "song": "Song",
+    "lyrics": "Share lyrics",
+    "chooseLines": "Choose lines",
+    "lines_one": "{{count}} line selected",
+    "lines_other": "{{count}} lines selected",
+    "linesFull": "No more lines fit on the card",
+    "stories": "Stories",
+    "storiesFailed": "Couldn't open Instagram",
+    "save": "Save image",
+    "saved": "Saved",
+    "saveFailed": "Couldn't save the image",
+    "saveDenied": "Allow Moodify to add photos in the phone's settings",
+    "background": {
+      "accent": "Cover color",
+      "gradient": "Gradient",
+      "dark": "Dark"
+    }
   }
 }

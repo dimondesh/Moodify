@@ -1,4 +1,4 @@
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { GlyphProps } from './Icon';
 
 /** The web's own icons (frontend/src/components/ui), same paths. */
@@ -86,6 +86,17 @@ export function DownloadGlyph({ size, color }: GlyphProps) {
       strokeLinejoin="round">
       <Circle cx={12} cy={12} r={10} />
       <Path d="M16 12l-4 4-4-4M12 8v7" />
+    </Svg>
+  );
+}
+
+/** Not in lucide: it has no brands. */
+export function InstagramGlyph({ size, color }: GlyphProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2}>
+      <Rect x={2} y={2} width={20} height={20} rx={5.5} />
+      <Circle cx={12} cy={12} r={4.5} />
+      <Circle cx={17.5} cy={6.5} r={1.25} fill={color} stroke="none" />
     </Svg>
   );
 }

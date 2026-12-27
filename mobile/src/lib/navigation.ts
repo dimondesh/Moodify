@@ -54,8 +54,12 @@ export function openAllSongs(title: string, songs: Song[]) {
 export type { ShareType };
 
 /** Send to a friend in chat, or hand the web link to the system (web: ShareDialog). */
-export function shareEntity(type: ShareType, id: string, { replace = false } = {}) {
-  const href = { pathname: '/share', params: { type, id } } as const;
+export function shareEntity(
+  type: ShareType,
+  id: string,
+  { replace = false, card }: { replace?: boolean; /** Opens at the lyrics card. */ card?: 'lyrics' } = {},
+) {
+  const href = { pathname: '/share', params: { type, id, card } } as const;
   if (replace) router.replace(href);
   else router.push(href);
 }

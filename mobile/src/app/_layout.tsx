@@ -153,6 +153,10 @@ export default function RootLayout() {
             <Stack.Screen name="track/[id]" />
             <Stack.Screen name="edit-profile" options={{ presentation: 'modal', animation: MODAL_ANIMATION }} />
             <Stack.Screen name="share" options={sheet} />
+            <Stack.Screen
+              name="share-lyrics"
+              options={{ presentation: 'fullScreenModal', animation: MODAL_ANIMATION }}
+            />
             {/* Over the tabs: the web also hides its bottom bar in a conversation. */}
             <Stack.Screen name="conversation/[userId]" />
           </Stack.Protected>

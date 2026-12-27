@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Without it Android 11 and newer don't tell that Instagram is installed. -->
+  <queries>
+    <package android:name="com.instagram.android" />
+  </queries>
+</manifest>

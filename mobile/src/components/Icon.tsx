@@ -16,6 +16,7 @@ import {
   CirclePlus,
   Clock,
   Disc3,
+  Download,
   Ellipsis,
   Eye,
   EyeOff,
@@ -62,7 +63,7 @@ import {
   SlidersVertical,
 } from 'lucide-react-native';
 import { colors } from '@/theme';
-import { CheckedGlyph, DownloadedGlyph, DownloadGlyph, Repeat, RepeatOne, SmartShuffle } from './glyphs';
+import { CheckedGlyph, DownloadedGlyph, DownloadGlyph, InstagramGlyph, Repeat, RepeatOne, SmartShuffle } from './glyphs';
 
 export type GlyphProps = { size: number; color: string };
 export type IconName = ComponentType<GlyphProps>;
@@ -121,6 +122,8 @@ export const icons = {
   more: Ellipsis,
   share: Share,
   link: Link2,
+  save: Download,
+  instagram: InstagramGlyph,
   add: Plus,
   addCircle: CirclePlus,
   checkCircle: CheckedGlyph,
