@@ -46,13 +46,22 @@ function set(next) {
   onChange(state);
 }
 
-/** Resolves with whether there is a new version. */
-export async function checkForUpdate() {
-  if (state?.status === "downloading" || state?.status === "installing") return true;
+/** The version that is out now, or null if it is not after this one. */
+async function latestRelease() {
   const response = await net.fetch(RELEASES_URL, { cache: "no-store" });
   if (!response.ok) throw new Error(`releases.json: ${response.status}`);
   const { mac } = await response.json();
-  if (!mac || !isNewer(mac.version, app.getVersion())) return false;
+  return mac && isNewer(mac.version, app.getVersion()) ? mac : null;
+}
+
+/** Resolves with whether there is a new version. */
+export async function checkForUpdate() {
+  const busy = () => state?.status === "downloading" || state?.status === "installing";
+  if (busy()) return true;
+  const mac = await latestRelease();
+  // "Update" was pressed in the meantime: that run has its own version.
+  if (busy()) return true;
+  if (!mac) return false;
   // The same version again: keep "failed" as it is.
   if (state?.version !== mac.version) set({ version: mac.version, status: "available", progress: 0 });
   release = mac;
@@ -115,6 +124,10 @@ export async function installUpdate(quit) {
   if (!state || !release) return;
   if (state.status === "failed") return void shell.openExternal(DOWNLOADS_PAGE);
   if (state.status !== "available") return;
+  set({ version: release.version, status: "downloading", progress: 0 });
+  // The button may be hours old: a later version could be out by now, and
+  // installing the known one would only lead to the next update.
+  release = (await latestRelease().catch(() => null)) ?? release;
   const { version, zip } = release;
   set({ version, status: "downloading", progress: 0 });
   let stage;

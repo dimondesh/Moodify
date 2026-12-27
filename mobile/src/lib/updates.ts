@@ -39,16 +39,21 @@ function isNewer(a: string, b: string) {
 
 let checkedAt = 0;
 
+/** Puts the version that is out now into the store, if it is after this one. */
+async function refresh() {
+  const response = await fetch(RELEASES_URL, { cache: 'no-store' });
+  const { android } = (await response.json()) as { android: AndroidRelease | null };
+  const current = Constants.expoConfig?.version;
+  if (android && current && isNewer(android.version, current)) {
+    useUpdateStore.setState({ release: android });
+  }
+}
+
 async function check() {
   if (Date.now() - checkedAt < CHECK_EVERY_MS) return;
   checkedAt = Date.now();
   try {
-    const response = await fetch(RELEASES_URL, { cache: 'no-store' });
-    const { android } = (await response.json()) as { android: AndroidRelease | null };
-    const current = Constants.expoConfig?.version;
-    if (android && current && isNewer(android.version, current)) {
-      useUpdateStore.setState({ release: android });
-    }
+    await refresh();
   } catch {
     // Offline: try again the next time the app comes to the front.
     checkedAt = 0;
@@ -56,10 +61,14 @@ async function check() {
 }
 
 export async function installUpdate() {
-  const { release, progress } = useUpdateStore.getState();
-  if (!release || progress !== null) return;
+  const { release: known, progress } = useUpdateStore.getState();
+  if (!known || progress !== null) return;
   useUpdateStore.setState({ progress: 0 });
   try {
+    // The banner may be hours old: a later version could be out by now, and
+    // installing the known one would only lead to the next update.
+    await refresh().catch(() => {});
+    const release = useUpdateStore.getState().release ?? known;
     const directory = new Directory(Paths.cache, 'updates');
     const file = new File(directory, `Moodify-${release.version}.apk`);
     const partial = new File(directory, 'partial.apk');

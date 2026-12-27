@@ -24,9 +24,16 @@ const UpdateButton = () => {
       title={title}
       disabled={busy}
       onClick={() => (app ? desktop?.installUpdate?.() : window.location.reload())}
-      className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full bg-primary px-3 text-xs font-semibold tabular-nums text-white transition-colors hover:bg-violet-600 disabled:cursor-default disabled:bg-primary/40"
+      className="relative h-8 shrink-0 overflow-hidden cursor-pointer whitespace-nowrap rounded-full bg-primary px-3 text-xs font-semibold tabular-nums text-white transition-colors hover:bg-violet-600 disabled:cursor-default disabled:bg-primary/40"
     >
-      {label}
+      {busy && (
+        <span
+          aria-hidden
+          className="absolute inset-0 origin-left bg-primary transition-transform duration-300 ease-out"
+          style={{ transform: `scaleX(${app.progress})` }}
+        />
+      )}
+      <span className="relative">{label}</span>
     </button>
   );
 };
