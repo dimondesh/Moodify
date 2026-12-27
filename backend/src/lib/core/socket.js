@@ -90,6 +90,12 @@ export const initializeSocket = (server) => {
         return next(error);
       }
 
+      if (user.blockedAt) {
+        const error = new Error("Authentication error: Account blocked.");
+        error.data = { message: "This account is blocked" };
+        return next(error);
+      }
+
       socket.userId = user._id.toString();
       socket.data.isAnonymous = Boolean(user.isAnonymous);
       socket.data.profile = {

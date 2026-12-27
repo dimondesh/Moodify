@@ -180,8 +180,16 @@ export default function LoginScreen() {
     try {
       if (await useAuthStore.getState().loginWithGoogle()) toast.show(t('auth.loginSuccess'));
     } catch (e) {
-      const exists = responseOf(e)?.data?.code === 'ACCOUNT_EXISTS_PASSWORD';
-      toast.error(t(exists ? 'auth.googleAccountExistsUsePassword' : 'auth.googleSignInFailed'));
+      const code = responseOf(e)?.data?.code;
+      toast.error(
+        t(
+          code === 'ACCOUNT_EXISTS_PASSWORD'
+            ? 'auth.googleAccountExistsUsePassword'
+            : code === 'ACCOUNT_BLOCKED'
+              ? 'auth.accountRestricted'
+              : 'auth.googleSignInFailed',
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -198,6 +206,8 @@ export default function LoginScreen() {
         if (response.data?.code === 'EMAIL_NOT_VERIFIED') {
           toast.error(t('auth.verifyEmailPrompt'));
           go('verify_code');
+        } else if (response.data?.code === 'ACCOUNT_BLOCKED') {
+          setError(t('auth.accountRestricted'));
         } else {
           attemptError(response, 'auth.errorInvalidCredentials');
         }

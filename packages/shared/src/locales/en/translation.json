@@ -904,6 +904,7 @@
     "loginSuccess": "Logged in successfully!",
     "loginRequired": "Login required",
     "signupSuccess": "Account created! Please check your email to verify.",
+    "accountRestricted": "Access to this account has been restricted.",
     "errorInvalidCredentials": "Invalid email or password.",
     "errorEmailInUse": "This email is already registered.",
     "errorInvalidEmail": "The email address is not valid.",

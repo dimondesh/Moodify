@@ -11,7 +11,7 @@ import {
   extractCoverAccentHexFromUrl,
   isSkippableCoverImageUrl,
 } from "../lib/media/coverAccent.service.js";
-import { isAdminUser } from "../lib/core/userRoles.js";
+import { isAdminUser, ACCOUNT_BLOCKED } from "../lib/core/userRoles.js";
 import {
   deleteUserAccount,
   DeleteAccountError,
@@ -245,6 +245,10 @@ export const verifyEmail = async (req, res) => {
     user.emailVerificationCodeExpires = null;
     await user.save();
 
+    if (user.blockedAt) {
+      return res.status(403).json(ACCOUNT_BLOCKED);
+    }
+
     res.status(200).json(await buildAuthPayload(user));
   } catch (error) {
     console.error("verifyEmail error:", error);
@@ -331,6 +335,10 @@ export const login = async (req, res) => {
       });
     }
 
+    if (user.blockedAt) {
+      return res.status(403).json(ACCOUNT_BLOCKED);
+    }
+
     res.status(200).json(await buildAuthPayload(user));
   } catch (error) {
     console.error("login error:", error);
@@ -412,6 +420,10 @@ export const googleAuth = async (req, res) => {
           await user.save();
         }
       }
+    }
+
+    if (user.blockedAt) {
+      return res.status(403).json(ACCOUNT_BLOCKED);
     }
 
     res.status(200).json(await buildAuthPayload(user));

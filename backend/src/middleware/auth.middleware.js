@@ -1,6 +1,6 @@
 import { User } from "../models/user.model.js";
 import { verifyAccessToken } from "../lib/core/jwt.js";
-import { buildReqUser } from "../lib/core/userRoles.js";
+import { buildReqUser, ACCOUNT_BLOCKED } from "../lib/core/userRoles.js";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -20,11 +20,16 @@ export const protectRoute = async (req, res, next) => {
     }
 
     const user = await User.findById(decoded.sub)
-      .select("_id email role")
+      .select("_id email role blockedAt")
       .lean();
     if (!user) {
       console.error("User not found in DB for token sub:", decoded.sub);
       return res.status(404).json({ error: "User not found" });
+    }
+
+    // 401, not 403: installed apps sign out on it.
+    if (user.blockedAt) {
+      return res.status(401).json(ACCOUNT_BLOCKED);
     }
 
     req.user = buildReqUser(user);
@@ -46,9 +51,9 @@ export const attachUserIfPresent = async (req, res, next) => {
     try {
       const decoded = verifyAccessToken(token);
       const user = await User.findById(decoded.sub)
-        .select("_id email role")
+        .select("_id email role blockedAt")
         .lean();
-      if (user) {
+      if (user && !user.blockedAt) {
         req.user = buildReqUser(user);
       }
     } catch {

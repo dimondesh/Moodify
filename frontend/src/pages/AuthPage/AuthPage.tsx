@@ -61,6 +61,8 @@ function AuthGoogleOAuthButton({
         const code = err?.response?.data?.code;
         if (code === "ACCOUNT_EXISTS_PASSWORD") {
           toast.error(t("auth.googleAccountExistsUsePassword"));
+        } else if (code === "ACCOUNT_BLOCKED") {
+          toast.error(t("auth.accountRestricted"));
         } else {
           toast.error(t("auth.googleSignInFailed"));
         }
@@ -281,6 +283,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
       if (status === 403 && code === "EMAIL_NOT_VERIFIED") {
         toast.error(t("auth.verifyEmailPrompt"));
         setSearchParams({ step: "verify_code" });
+      } else if (code === "ACCOUNT_BLOCKED") {
+        setErrorItem(t("auth.accountRestricted"));
       } else if (status === 429) {
         setErrorItem(t("auth.tooManyAttempts"));
       } else {

@@ -13,6 +13,8 @@ const userSchema = new mongoose.Schema(
       enum: ["user", "admin"],
       default: "user",
     },
+    // Set by an admin: no sign-in and no API access until cleared.
+    blockedAt: { type: Date, default: null },
     passwordHash: { type: String, default: null },
     googleId: { type: String, sparse: true, unique: true },
     emailVerified: { type: Boolean, default: false },

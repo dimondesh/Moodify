@@ -12,10 +12,10 @@ export const identifyUser = async (req, res, next) => {
     try {
       const decoded = verifyAccessToken(token);
       const user = await User.findById(decoded.sub)
-        .select("_id email")
+        .select("_id email blockedAt")
         .lean();
 
-      if (user) {
+      if (user && !user.blockedAt) {
         req.user = {
           id: user._id,
           email: user.email,

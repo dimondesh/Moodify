@@ -23,6 +23,12 @@ import {
   uploadChunk,
   getEmbeddingMap,
 } from "../controller/admin.controller.js";
+import {
+  deleteUser,
+  getPaginatedUsers,
+  getUserStats,
+  setUserBlocked,
+} from "../controller/adminUsers.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
 import {
   checkRequestsGate,
@@ -69,5 +75,10 @@ router.get("/artists/paginated", getPaginatedArtists);
 router.post("/songs/:songId/analyze", analyzeSongAudio);
 router.get("/songs/:songId/audio-features", getSongAudioFeatures);
 router.get("/embeddings/map", getEmbeddingMap);
+
+router.get("/users/stats", getUserStats);
+router.get("/users/paginated", getPaginatedUsers);
+router.put("/users/:id/block", setUserBlocked);
+router.delete("/users/:id", deleteUser);
 
 export default router;

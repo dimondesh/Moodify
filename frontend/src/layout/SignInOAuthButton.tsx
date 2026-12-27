@@ -25,6 +25,8 @@ function SignInOAuthInner() {
         const err = error as { response?: { data?: { code?: string } } };
         if (err?.response?.data?.code === "ACCOUNT_EXISTS_PASSWORD") {
           toast.error(t("auth.googleAccountExistsUsePassword"));
+        } else if (err?.response?.data?.code === "ACCOUNT_BLOCKED") {
+          toast.error(t("auth.accountRestricted"));
         } else {
           toast.error(t("auth.googleSignInFailed"));
         }

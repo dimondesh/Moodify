@@ -901,6 +901,7 @@
     "loginSuccess": "Вы успешно вошли!",
     "loginRequired": "Требуется вход в систему",
     "signupSuccess": "Аккаунт создан! Пожалуйста, проверьте свою почту для верификации.",
+    "accountRestricted": "Доступ к этой учётной записи ограничен.",
     "errorInvalidCredentials": "Неверный email или пароль.",
     "errorEmailInUse": "Этот email уже зарегистрирован.",
     "errorInvalidEmail": "Недопустимый адрес электронной почты.",
