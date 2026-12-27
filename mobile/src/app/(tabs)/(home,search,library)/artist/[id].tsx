@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { listensKey } from '@moodify/shared/lib/listens';
 import type { Album, Artist, DisplayItem, Song } from '@moodify/shared/types';
 import { CollectionActions } from '@/components/CollectionActions';
 import { CollectionTopBar, TOP_BAR_REVEAL } from '@/components/CollectionTopBar';
@@ -99,8 +100,7 @@ function ArtistContent({ artist, appearsOn }: { artist: Artist; appearsOn: Album
             <SongRow
               key={song._id}
               song={song}
-              // The artist endpoint sends no album title: fall back to the artists.
-              subtitle={song.albumTitle || undefined}
+              subtitle={`${(song.playCount ?? 0).toLocaleString(i18n.language)} ${t(listensKey(song.playCount ?? 0, i18n.language))}`}
               onPress={() => playSong(song, index)}
             />
           ))}

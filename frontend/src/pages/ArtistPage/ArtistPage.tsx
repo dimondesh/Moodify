@@ -170,10 +170,6 @@ const ArtistPage = () => {
     [t, i18n.language],
   );
 
-  const getPopularSongMobileSubtitle = useCallback(
-    (song: Song) => song.albumTitle ?? "",
-    [],
-  );
 
   const handleToggleFollow = useCallback(async () => {
     if (!artist || !id) return;
@@ -318,7 +314,7 @@ const ArtistPage = () => {
                 onAlbumClick={handleAlbumClick}
                 dateHeaderKey="pages.artist.headers.plays"
                 getDateLabel={getPopularSongPlaysLabel}
-                getMobileSubtitle={getPopularSongMobileSubtitle}
+                getMobileSubtitle={getPopularSongPlaysLabel}
                 mobileVariant="artist"
                 isLoggedIn={Boolean(user)}
                 showDesktopHeader={false}
