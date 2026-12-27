@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { HomeSectionId } from '@moodify/shared/api/home';
 import type { Album, DisplayItem, Song } from '@moodify/shared/types';
@@ -9,7 +10,7 @@ import { OfflineState } from '@/components/OfflineState';
 import { UpdateBanner } from '@/components/UpdateBanner';
 import { Screen } from '@/components/Screen';
 import { LoadingState, MessageState } from '@/components/States';
-import { useHomeBootstrap } from '@/hooks/queries';
+import { useHomeBootstrap, useRefreshHomeOnReturn } from '@/hooks/queries';
 import { openAllSongs, openList } from '@/lib/navigation';
 import { useNetworkStore } from '@/offline/network';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -79,6 +80,7 @@ export default function HomeScreen() {
   const tabBar = useTabBarInset();
   const { t } = useTranslation();
   const home = useHomeBootstrap();
+  useFocusEffect(useRefreshHomeOnReturn());
   const offline = useNetworkStore((s) => s.isOffline);
   const sections = useMemo(
     () => (home.data?.sections ?? []).filter((s) => s.items.length > 0),

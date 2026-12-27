@@ -2,6 +2,8 @@
  * React Query hooks over @moodify/shared/api, with the web's query keys and
  * stale times (frontend/src/hooks/queries).
  */
+import { useCallback } from 'react';
+import { AppState } from 'react-native';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import {
   clearAlbumRequests,
@@ -55,6 +57,24 @@ export function useHomeBootstrap() {
     queryKey: queryKeys.home.bootstrap(userId ?? '__guest__'),
     queryFn: fetchHomeBootstrap,
   });
+}
+
+/** For useFocusEffect on the home screen: the tab stays mounted for days, so
+ * check a stale feed when it is shown again or the app comes back. */
+export function useRefreshHomeOnReturn() {
+  const userId = useAuthStore((s) => s.user?.id);
+  return useCallback(() => {
+    const refresh = () =>
+      void queryClient.refetchQueries(
+        { queryKey: queryKeys.home.bootstrap(userId ?? '__guest__'), type: 'active', stale: true },
+        { cancelRefetch: false },
+      );
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [userId]);
 }
 
 /** All artists: resolves the bare artist ids some feed items carry. */
