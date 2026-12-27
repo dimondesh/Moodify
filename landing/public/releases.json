@@ -10,13 +10,13 @@
     }
   },
   "android": {
-    "version": "1.9.4",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.9.4/Moodify-1.9.4.apk",
-    "size": 59767300
+    "version": "1.9.5",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/android-v1.9.5/Moodify-1.9.5.apk",
+    "size": 59768732
   },
   "ios": {
-    "version": "1.9.4",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.4/Moodify-1.9.4.ipa",
-    "size": 25487643
+    "version": "1.9.5",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.5/Moodify-1.9.5.ipa",
+    "size": 25487495
   }
 }
