@@ -1,7 +1,9 @@
 /** Windows: the icon by the clock. The app lives there while its window is closed. */
+import path from "node:path";
 import { app, Menu, nativeImage, Tray } from "electron";
 import { playbackItems, songItem } from "./menus.js";
 
+const ICON = path.join(import.meta.dirname, "../icons/windows.png");
 const SIZE = 16;
 const SCALES = [1, 1.25, 1.5, 2, 3];
 /** Longer ones Windows cuts or refuses. */
@@ -11,8 +13,8 @@ const MAX_TOOLTIP = 120;
 let tray = null;
 
 /** Drawn for every display scale: Windows shrinks a big one badly. */
-function trayImage(file) {
-  const source = nativeImage.createFromPath(file);
+function trayImage() {
+  const source = nativeImage.createFromPath(ICON);
   const image = nativeImage.createEmpty();
   for (const scaleFactor of SCALES) {
     const width = SIZE * scaleFactor;
@@ -22,12 +24,10 @@ function trayImage(file) {
   return image;
 }
 
-export function createTray(icon, showWindow) {
-  tray = new Tray(trayImage(icon));
+export function createTray(showWindow) {
+  tray = new Tray(trayImage());
   tray.on("click", showWindow);
 }
-
-export const setTrayIcon = (icon) => tray?.setImage(trayImage(icon));
 
 export function setTrayMenu(state, text, command, showWindow, askForUpdate) {
   if (!tray) return;

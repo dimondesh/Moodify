@@ -28,7 +28,7 @@ export interface DesktopBridge {
   platform?: string;
   publish(state: DesktopPlayerState): void;
   onCommand(listener: (command: DesktopCommand) => void): () => void;
-  /** The icon in the Dock or on the taskbar; kept for the next start. */
+  /** The Dock icon, on macOS only; kept for the next start. */
   setIcon(icon: AppIcon): void;
   /** Calls at once and on every change; null while there is no new version. Since 1.1.0. */
   onUpdate?(listener: (update: DesktopUpdate | null) => void): () => void;

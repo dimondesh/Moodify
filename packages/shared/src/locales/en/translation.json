@@ -416,7 +416,6 @@
     "appIcon": {
       "title": "App icon",
       "descDesktop": "Changes the Dock icon while the app is open.",
-      "descWindows": "Changes the taskbar and tray icon while the app is open.",
       "descWeb": "Changes the tab icon. An installed web app keeps the one it was added with.",
       "default": "Default",
       "mono": "Black and white",

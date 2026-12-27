@@ -54,7 +54,7 @@
       }
     },
     "win": {
-      "icon": "icons/default.png",
+      "icon": "icons/windows.png",
       "target": [
         "nsis"
       ]

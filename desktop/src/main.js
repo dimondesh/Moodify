@@ -8,11 +8,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, session, shell } from "electron";
-import { iconPath, restoreAppIcon, setAppIcon } from "./appIcon.js";
+import { restoreDockIcon, setDockIcon } from "./dockIcon.js";
 import { GOOGLE_SCHEME, googleLogin, handleGoogleRedirect } from "./googleLogin.js";
 import { menuKey, setAppMenu, setDockMenu } from "./menus.js";
 import { strings } from "./strings.js";
-import { createTray, setTrayIcon, setTrayMenu } from "./tray.js";
+import { createTray, setTrayMenu } from "./tray.js";
 import { checkForUpdate, installUpdate, startUpdates, updateState } from "./updater.js";
 
 const HERE = import.meta.dirname;
@@ -94,7 +94,6 @@ function createWindow() {
     show: false,
     backgroundColor: BACKGROUND,
     ...TITLE_BAR,
-    ...(isWindows ? { icon: iconPath() } : {}),
     webPreferences: {
       preload: path.join(HERE, "preload.cjs"),
       additionalArguments: [`--moodify-origin=${APP_ORIGIN}`],
@@ -199,12 +198,6 @@ function refresh() {
   else setDockMenu(state, text(), command);
 }
 
-function applyIcon(file) {
-  if (!isWindows) return app.dock?.setIcon(file);
-  win?.setIcon(file);
-  setTrayIcon(file);
-}
-
 function openUrl(url) {
   if (handleGoogleRedirect(url)) showWindow();
 }
@@ -218,7 +211,7 @@ ipcMain.on("player:state", (event, next) => {
   state = next;
   refresh();
 });
-ipcMain.on("app:icon", (event, icon) => fromApp(event) && setAppIcon(icon));
+ipcMain.on("app:icon", (event, icon) => fromApp(event) && !isWindows && setDockIcon(icon));
 ipcMain.handle("update:get", (event) => (fromApp(event) ? updateState() : null));
 ipcMain.on("update:install", (event) => fromApp(event) && void installUpdate(quitForUpdate));
 ipcMain.handle("auth:google", (event) => {
@@ -253,9 +246,10 @@ if (!app.requestSingleInstanceLock()) {
       app.setAppUserModelId("com.moodify.desktop");
       // On macOS the bundle declares it (package.json, "protocols").
       if (app.isPackaged) app.setAsDefaultProtocolClient(GOOGLE_SCHEME);
+      createTray(showWindow);
+    } else {
+      restoreDockIcon();
     }
-    restoreAppIcon(applyIcon);
-    if (isWindows) createTray(iconPath(), showWindow);
     createWindow();
     refresh();
     startUpdates((update) => win?.webContents.send("update:state", update));

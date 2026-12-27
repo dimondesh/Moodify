@@ -24,4 +24,4 @@ npm run build:win   # dist/Moodify-<version>-x64.exe, on a Mac too
   window's buttons are drawn over the page's top bar (`src/window.win.css`).
 - Updates (`src/updater.js`): the page shows an "Update" button when `releases.json` has a newer version; the app downloads the .zip, checks its SHA-512, replaces itself and restarts; on Windows it downloads the installer and runs it silently. `MOODIFY_RELEASES_URL` overrides the address, for tests. Releasing: see AGENTS.md.
 - The icon is `build/icon.icon` (Icon Composer); building it needs Xcode 26+.
-- The Dock icon can be changed in the settings (`src/appIcon.js`, images in `icons/`). macOS keeps it only while the app runs; Finder always shows `build/icon.icon`. On Windows the same setting changes the taskbar and tray icons; the .exe has `icons/default.png`.
+- The Dock icon can be changed in the settings (`src/dockIcon.js`, images in `icons/`). macOS keeps it only while the app runs; Finder always shows `build/icon.icon`. Windows has one round icon, `icons/windows.png`, and no such setting.

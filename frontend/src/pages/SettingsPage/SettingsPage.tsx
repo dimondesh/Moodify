@@ -51,7 +51,7 @@ import { SettingsSubRow } from "./SettingsSubRow";
 import { AppIconRow } from "./AppIconRow";
 import { DiscordRow } from "./DiscordRow";
 import { TransitionRows } from "./TransitionRows";
-import { isDesktopApp } from "@/lib/desktopApp";
+import { isDesktopApp, isWindowsApp } from "@/lib/desktopApp";
 import { saveGuestLanguage } from "@/lib/i18n";
 
 const compactSelectTriggerClass =
@@ -323,7 +323,8 @@ const SettingsPage: React.FC = () => {
               </SettingsRow>
             )}
 
-            <AppIconRow />
+            {/* The Windows app has one icon. */}
+            {!isWindowsApp && <AppIconRow />}
 
             <SettingsRow label={t("settings.reduceMotion")}>
               <Switch
