@@ -1,29 +1,13 @@
 /** The picture of a song or its lyrics to share: colours, and which lines fit on it. */
 import type { LyricLine } from "./lyrics";
 
-/** Behind the song's card, which itself stays the colour of the cover. */
-const SONG_BACKGROUNDS = ["accent", "gradient", "dark"] as const;
-
-/** The lyrics card is all one colour: the cover's or one of these. */
-const LYRICS_COLORS = {
-  violet: "#8b5cf6",
-  blue: "#3b82f6",
-  green: "#22c55e",
-  yellow: "#eab308",
-  coral: "#f97350",
-  pink: "#ec4899",
-} as const;
-
 export type CardKind = "song" | "lyrics";
-export type CardBackground =
-  | (typeof SONG_BACKGROUNDS)[number]
-  | keyof typeof LYRICS_COLORS;
-
-/** What can be chosen for each card, the cover's colour first. */
-export const CARD_BACKGROUNDS: Record<CardKind, readonly CardBackground[]> = {
-  song: SONG_BACKGROUNDS,
-  lyrics: ["accent", ...(Object.keys(LYRICS_COLORS) as (keyof typeof LYRICS_COLORS)[])],
-};
+/** What is around the song's card, which stays the same; the tone of the lyrics card. */
+export const CARD_BACKGROUNDS = {
+  song: ["accent", "gradient", "dark"],
+  lyrics: ["accent", "vivid", "light", "pale"],
+} as const;
+export type CardBackground = (typeof CARD_BACKGROUNDS)[CardKind][number];
 
 export interface CardColors {
   /** Around the card, from top to bottom. */
@@ -68,37 +52,48 @@ function withLuminance(rgb: Rgb, min: number, max: number): Rgb {
   return result;
 }
 
-/** A dark card with white text for a song, a light one with black text for lyrics. */
+/** How much of black is over the cover's colour behind the player and the lyrics page. */
+const PAGE_SHADE = 0.55;
+
+/** The cover's colour as on the lyrics page, or in one of three lighter tones. */
+function lyricsCard(accent: Rgb, background: CardBackground): Rgb {
+  if (background === "accent") return mix(accent, 0, PAGE_SHADE);
+  // Brighter before it is whiter, or the colour washes out.
+  let vivid = accent;
+  while (luminance(vivid) < 0.22 && Math.max(...vivid) < 245 && Math.max(...vivid) > 0) {
+    vivid = vivid.map((v) => Math.min(255, v * 1.04)) as Rgb;
+  }
+  const own = withLuminance(vivid, 0.22, 0.5);
+  if (background === "vivid") return own;
+  const pale = 0.75;
+  return withLuminance(
+    own,
+    background === "pale" ? pale : (luminance(own) + pale) / 2,
+    1,
+  );
+}
+
 export function cardColors(
   kind: CardKind,
   accentHex: string | null | undefined,
   background: CardBackground,
 ): CardColors {
-  const accent = parseHex(
-    background in LYRICS_COLORS
-      ? LYRICS_COLORS[background as keyof typeof LYRICS_COLORS]
-      : accentHex,
-  );
-  const lyricsCard = withLuminance(accent, 0.24, 0.55);
-  const around = toHex(
-    kind === "song"
-      ? withLuminance(accent, 0.05, 0.2)
-      : mix(lyricsCard, 0, 0.2),
-  );
+  const accent = parseHex(accentHex);
+  if (kind === "lyrics") {
+    const card = lyricsCard(accent, background);
+    const page = background === "accent";
+    // Around the page's look, the cover's colour itself, as around the song's card.
+    const around = toHex(page ? withLuminance(accent, 0.05, 0.35) : mix(card, 0, 0.2));
+    const text = page ? "#ffffff" : "#000000";
+    return { top: around, bottom: around, card: toHex(card), text, mutedText: `${text}cc` };
+  }
+  const around = toHex(withLuminance(accent, 0.05, 0.2));
   return {
     top: background === "dark" ? DARK : around,
-    bottom: background === "gradient" || background === "dark" ? DARK : around,
-    ...(kind === "song"
-      ? {
-          card: toHex(mix(withLuminance(accent, 0, 0.2), 0, 0.72)),
-          text: "#ffffff",
-          mutedText: "#ffffffb3",
-        }
-      : {
-          card: toHex(lyricsCard),
-          text: "#000000",
-          mutedText: "#000000cc",
-        }),
+    bottom: background === "accent" ? around : DARK,
+    card: toHex(mix(withLuminance(accent, 0, 0.2), 0, 0.72)),
+    text: "#ffffff",
+    mutedText: "#ffffffb3",
   };
 }
 

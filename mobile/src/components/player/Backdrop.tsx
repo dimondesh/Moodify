@@ -1,13 +1,12 @@
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import type { Song } from '@moodify/shared/types';
 import { useHeldValue } from '@/hooks/useHeldValue';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { colors } from '@/theme';
 
 /** The colour of the playing cover, as behind the player. */
-export function Backdrop({ song }: { song?: Song | null }) {
-  const accent = useHeldValue(song?.coverAccentHex ?? undefined);
+export function Backdrop({ accentHex }: { accentHex?: string | null }) {
+  const accent = useHeldValue(accentHex ?? undefined);
   const reducedMotion = useReducedMotion();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">

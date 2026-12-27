@@ -247,7 +247,7 @@ export default function LyricsScreen() {
   return (
     <Animated.View
       style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }, swipe.style]}>
-      <Backdrop song={shown} />
+      <Backdrop accentHex={shown.coverAccentHex} />
       <GestureDetector gesture={swipe.gesture}>
       <View style={styles.header}>
         <Cover images={shown.images} size={52} rounded={radius.sm} />

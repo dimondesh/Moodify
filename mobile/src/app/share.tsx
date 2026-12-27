@@ -11,7 +11,6 @@ import {
   sortByRecentShares,
 } from '@moodify/shared/lib/share';
 import {
-  cardColors,
   defaultLineRange,
   type CardBackground,
   type CardKind,
@@ -78,7 +77,7 @@ function useSongCard(
       : undefined,
   };
   const chooseLines = () => {
-    useShareLinesStore.setState({ lines, range, color: cardColors('lyrics', accent, backgrounds.lyrics).card });
+    useShareLinesStore.setState({ lines, range, accent });
     router.push('/share-lyrics');
   };
   const setBackground = (background: CardBackground) =>

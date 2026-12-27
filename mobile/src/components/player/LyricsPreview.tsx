@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { activeLyricIndex, parseLrc } from '@moodify/shared/lib/lyrics';
-import { cardColors, defaultLineRange } from '@moodify/shared/lib/shareCard';
+import { defaultLineRange } from '@moodify/shared/lib/shareCard';
 import { Icon, icons } from '@/components/Icon';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { useShareLinesStore } from '@/stores/useShareLinesStore';
@@ -26,7 +26,7 @@ export function LyricsPreview() {
     useShareLinesStore.setState({
       lines,
       range: defaultLineRange(lines, active),
-      color: cardColors('lyrics', accent, 'accent').card,
+      accent,
       picked: false,
     });
     router.push({ pathname: '/share-lyrics', params: { songId: song._id } });

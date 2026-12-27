@@ -1172,12 +1172,9 @@
       "accent": "Cover color",
       "gradient": "Gradient",
       "dark": "Dark",
-      "violet": "Violet",
-      "blue": "Blue",
-      "green": "Green",
-      "yellow": "Yellow",
-      "coral": "Coral",
-      "pink": "Pink"
+      "vivid": "Vivid",
+      "light": "Light",
+      "pale": "Very light"
     }
   }
 }

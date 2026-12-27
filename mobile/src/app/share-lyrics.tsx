@@ -6,9 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toggleLine } from '@moodify/shared/lib/shareCard';
 import { IconButton } from '@/components/IconButton';
 import { icons } from '@/components/Icon';
+import { Backdrop } from '@/components/player/Backdrop';
 import { shareEntity } from '@/lib/navigation';
 import { useShareLinesStore } from '@/stores/useShareLinesStore';
-import { radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 
 /**
  * Choosing the lyric lines for the card in /share: a few in a row. Opened from
@@ -18,7 +19,7 @@ export default function ShareLyricsScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { songId } = useLocalSearchParams<{ songId?: string }>();
-  const { lines, color, range: saved } = useShareLinesStore();
+  const { lines, accent, range: saved } = useShareLinesStore();
   const [range, setRange] = useState(saved);
   const [full, setFull] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -37,12 +38,12 @@ export default function ShareLyricsScreen() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: color, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <Backdrop accentHex={accent} />
       <View style={styles.header}>
         <IconButton
           testID="share-lyrics-close"
           icon={icons.chevronDown}
-          color="#000"
           label={t('player.close')}
           onPress={() => router.back()}
         />
@@ -86,7 +87,7 @@ export default function ShareLyricsScreen() {
                 style={[
                   styles.lineText,
                   !selected && !next && styles.lineFar,
-                  selected && { color },
+                  selected && styles.lineTextSelected,
                 ]}>
                 {line.text}
               </Text>
@@ -109,7 +110,7 @@ export default function ShareLyricsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -118,13 +119,14 @@ const styles = StyleSheet.create({
   },
   headerSide: { width: 44 },
   titles: { flex: 1, alignItems: 'center' },
-  title: { ...typography.label, fontSize: 16, fontWeight: '700', color: '#000' },
-  subtitle: { ...typography.caption, color: '#000', textAlign: 'center' },
+  title: { ...typography.label, fontSize: 16, fontWeight: '700', color: colors.foreground },
+  subtitle: { ...typography.caption, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
   lines: { paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, gap: spacing.sm },
   line: { padding: spacing.lg, borderRadius: radius.lg },
-  lineNext: { backgroundColor: 'rgba(0,0,0,0.15)' },
-  lineSelected: { backgroundColor: '#000' },
-  lineText: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: '#000' },
+  lineNext: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  lineSelected: { backgroundColor: colors.foreground },
+  lineText: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: colors.foreground },
+  lineTextSelected: { color: '#000' },
   lineFar: { opacity: 0.6 },
   footer: { alignItems: 'center', paddingTop: spacing.md },
   done: {

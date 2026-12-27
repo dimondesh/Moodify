@@ -6,8 +6,8 @@ import type { LineRange } from '@moodify/shared/lib/shareCard';
 export const useShareLinesStore = create<{
   lines: LyricLine[];
   range: LineRange;
-  /** Behind the lines, light enough for black text. */
-  color: string;
+  /** The cover's colour, behind the lines. */
+  accent?: string | null;
   /** The user has chosen the lines: they replace the ones being sung. */
   picked: boolean;
-}>(() => ({ lines: [], range: { start: 0, end: 0 }, color: '#ffffff', picked: false }));
+}>(() => ({ lines: [], range: { start: 0, end: 0 }, picked: false }));
