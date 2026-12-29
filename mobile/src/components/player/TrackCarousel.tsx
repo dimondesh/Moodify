@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -9,6 +9,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { blendFrame, getBlend, setBlend, subscribeBlend, type BlendFrame } from '@moodify/shared/player/blend';
 import { peekNextSong, peekPreviousSong } from '@moodify/shared/player/peekNextSong';
 import type { Song } from '@moodify/shared/types';
 import { tap } from '@/lib/haptics';
@@ -21,21 +22,48 @@ const SWIPE_SHARE = 0.35;
 const SWIPE_VELOCITY = 600;
 const SPRING = { duration: 380, dampingRatio: 1 };
 
+/** The blend's first frame can come one late. */
+const BLEND_START = blendFrame(false, 1, 0);
+
+const clearBlend = () => setBlend(null);
+
 /** One slide of the strip, placed by its distance from the scroll position. */
 function Slide({
   index,
   scroll,
   step,
+  blend,
+  blendIndex,
+  itemWidth,
   children,
 }: {
   index: number;
   scroll: SharedValue<number>;
   step: number;
+  blend?: SharedValue<BlendFrame | null>;
+  /** The slide the blend goes into; the one before it goes out. */
+  blendIndex: SharedValue<number | null>;
+  itemWidth: number;
   children: ReactNode;
 }) {
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: (index - scroll.get()) * step }],
-  }));
+  const style = useAnimatedStyle(() => {
+    const into = blendIndex.get();
+    const outgoing = into !== null && index === into - 1;
+    if (blend && (outgoing || index === into)) {
+      const frame = blend.get() ?? BLEND_START;
+      const { x, scale, opacity } = outgoing ? frame.from : frame.to;
+      return {
+        opacity,
+        zIndex: outgoing ? 1 : 0,
+        transform: [{ translateX: x * itemWidth }, { scale }],
+      };
+    }
+    return {
+      opacity: 1,
+      zIndex: 0,
+      transform: [{ translateX: (index - scroll.get()) * step }, { scale: 1 }],
+    };
+  });
   return <Animated.View style={[styles.slide, { width: step }, style]}>{children}</Animated.View>;
 }
 
@@ -49,6 +77,8 @@ export function TrackCarousel({
   step,
   canNext,
   renderItem,
+  blend,
+  itemWidth = step,
   style,
   testID,
 }: {
@@ -56,6 +86,10 @@ export function TrackCarousel({
   step: number;
   canNext: boolean;
   renderItem: (song: Song) => ReactNode;
+  /** The running AutoMix blend: its two tracks turn into each other in place. */
+  blend?: SharedValue<BlendFrame | null>;
+  /** Width of what a slide shows, for the blend. */
+  itemWidth?: number;
   style?: StyleProp<ViewStyle>;
   testID: string;
 }) {
@@ -70,13 +104,19 @@ export function TrackCarousel({
 
   // `index` is the current slide's place on an endless strip; `from` keeps the
   // slide being left behind unchanged until the slide ends.
-  const [strip, setStrip] = useState<{ index: number; from: Record<number, Song> }>({
-    index: 0,
-    from: {},
+  // Opened in the middle of a blend: its two covers are there at once.
+  const [strip, setStrip] = useState<{ index: number; from: Record<number, Song> }>(() => {
+    const from: Record<number, Song> = {};
+    const running = blend && getBlend();
+    if (running) from[-1] = running.from;
+    return { index: 0, from };
   });
   const scroll = useSharedValue(0);
   const dragStart = useSharedValue(0);
-  const last = useRef<{ song: Song | null; prev: Song | null; next: Song | null }>({
+  const blendIndex = useSharedValue<number | null>(blend && getBlend() ? 0 : null);
+  // What the slides show. Moves on together with the strip: the new song must
+  // not get into the old one's slide, even for one render (its image reloads).
+  const [placed, setPlaced] = useState<{ song: Song | null; prev: Song | null; next: Song | null }>({
     song,
     prev,
     next,
@@ -95,11 +135,13 @@ export function TrackCarousel({
     );
   };
 
-  // No deps: `last` must follow every render. State only changes with the track.
+  // No deps: `placed` follows every render, and only changes with the tracks.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    const before = last.current;
-    last.current = { song, prev, next };
+    const before = placed;
+    if (before.song === song && before.prev === prev && before.next === next) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlaced({ song, prev, next });
     if (!song || !before.song || before.song._id === song._id) return;
 
     const now = Date.now();
@@ -107,6 +149,16 @@ export function TrackCarousel({
     changedAt.current = now;
     const swipe = swiped.current;
     swiped.current = 0;
+    if (blend && getBlend()?.toId === song._id) {
+      // The strip moves on at once; the blend holds the two slides in place.
+      const index = strip.index + 1;
+      setStrip({ index, from: { [strip.index]: before.song } });
+      cancelAnimation(scroll);
+      scroll.set(index);
+      blendIndex.set(index);
+      return;
+    }
+    blendIndex.set(null);
     // A track picked by hand, or fast skipping with the buttons: swap in place.
     if (!swipe && (pickedByHand || rapid)) return settle();
 
@@ -116,6 +168,16 @@ export function TrackCarousel({
     setStrip({ index, from: { [strip.index]: before.song } });
     slideTo(index);
   });
+
+  const blends = blend !== undefined;
+  useEffect(() => {
+    if (!blends) return;
+    return subscribeBlend(() => {
+      if (getBlend()) return;
+      blendIndex.set(null);
+      settle();
+    });
+  }, [blends, blendIndex, settle]);
 
   const commit = async (direction: number) => {
     if (swiped.current) return;
@@ -143,6 +205,11 @@ export function TrackCarousel({
       'worklet';
       cancelAnimation(scroll);
       dragStart.set(scroll.get());
+      // The finger takes over: the current track in its place.
+      if (blendIndex.get() !== null) {
+        blendIndex.set(null);
+        scheduleOnRN(clearBlend);
+      }
     },
     onUpdate: (e) => {
       'worklet';
@@ -166,10 +233,11 @@ export function TrackCarousel({
     },
   });
 
+  const current = placed.song?._id === song?._id ? { song, prev, next } : placed;
   const slides = [-1, 0, 1].flatMap((offset) => {
     const at = index + offset;
-    const neighbour = offset === -1 ? prev : offset === 1 ? next : null;
-    const shown = offset === 0 ? song : at in strip.from ? strip.from[at] : neighbour;
+    const neighbour = offset === -1 ? current.prev : offset === 1 ? current.next : null;
+    const shown = offset === 0 ? current.song : at in strip.from ? strip.from[at] : neighbour;
     return shown ? [{ at, song: shown }] : [];
   });
 
@@ -177,7 +245,7 @@ export function TrackCarousel({
     <GestureDetector gesture={pan}>
       <View testID={testID} style={[styles.box, style]}>
         {slides.map((slide) => (
-          <Slide key={slide.at} index={slide.at} scroll={scroll} step={step}>
+          <Slide key={slide.at} index={slide.at} scroll={scroll} step={step} blend={blend} blendIndex={blendIndex} itemWidth={itemWidth}>
             {renderItem(slide.song)}
           </Slide>
         ))}

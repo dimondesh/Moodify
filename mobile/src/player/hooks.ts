@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { fetchMyPlaylists, toggleSongLikeApi } from '@moodify/shared/api/playlists';
 import { findLikedPlaylist, isSongInPlaylist } from '@moodify/shared/lib/likedPlaylist';
+import { shownModes, showsSparkles, type Blend } from '@moodify/shared/player/blend';
 import { queryKeys } from '@moodify/shared/queryKeys';
 import { tap } from '@/lib/haptics';
 import i18n from '@/lib/i18n';
@@ -9,31 +10,29 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 import { usePlayerStore } from './usePlayerStore';
 
-/** Derived control state, same rules as the web's PlaybackControls. */
-export function usePlayerControlsState() {
+/**
+ * Derived control state, same rules as the web's PlaybackControls. `held`: an
+ * AutoMix blend before its drop.
+ */
+export function usePlayerControlsState(held: Blend | null = null) {
   const isAutoplayActive = usePlayerStore((s) => s.isAutoplayActive);
-  const shuffleMode = usePlayerStore((s) => s.shuffleMode);
-  const repeatMode = usePlayerStore((s) => s.repeatMode);
+  const isAutoplayShown = usePlayerStore((s) => shownModes(s, held).isAutoplayActive);
+  const shuffleMode = usePlayerStore((s) => shownModes(s, held).shuffleMode);
+  const repeatMode = usePlayerStore((s) => shownModes(s, held).repeatMode);
   const hasSong = usePlayerStore((s) => Boolean(s.currentSong));
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const queueLength = usePlayerStore((s) => s.queue.length);
   return {
-    isAutoplayActive,
-    shuffleMode: isAutoplayActive ? ('off' as const) : shuffleMode,
-    repeatMode: isAutoplayActive ? ('off' as const) : repeatMode,
+    isAutoplayActive: isAutoplayShown,
+    shuffleMode,
+    repeatMode,
     isNextDisabled: !hasSong || (isAutoplayActive && currentIndex >= queueLength - 1),
     isPrevDisabled: !hasSong || (isAutoplayActive && currentIndex <= 0),
   };
 }
 
-/** Sparkles next to the artist: the track came from autoplay or smart shuffle. */
-export function useShowSparkles() {
-  return usePlayerStore((s) => {
-    if (s.currentSongFromUserQueue) return false;
-    if (s.isAutoplayActive) return true;
-    if (s.shuffleMode !== 'smart' || !s.currentSong?._id) return false;
-    return s.smartShuffleTrackIds.includes(s.currentSong._id);
-  });
+export function useShowSparkles(held: Blend | null = null) {
+  return usePlayerStore((s) => showsSparkles(held?.before ?? s));
 }
 
 export function cycleRepeatMode() {

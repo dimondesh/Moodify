@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 import { activeLyricIndex, parseLrc } from '@moodify/shared/lib/lyrics';
+import type { Blend, BlendFrame } from '@moodify/shared/player/blend';
 import { defaultLineRange } from '@moodify/shared/lib/shareCard';
 import { Icon, icons } from '@/components/Icon';
 import { usePlayerStore } from '@/player/usePlayerStore';
@@ -11,13 +13,27 @@ import { colors, spacing } from '@/theme';
 
 const PREVIEW_LINES = 5;
 
-/** The card under the player controls (web: DrawerLyricsPreviewBlock). Tap opens /lyrics. */
-export function LyricsPreview() {
+/**
+ * The card under the player controls (web: DrawerLyricsPreviewBlock). Tap opens /lyrics.
+ * `held`: an AutoMix blend before its drop, still the outgoing track's lines.
+ * In a quick `blend` the card's colour dissolves with the background (`frame`).
+ */
+export function LyricsPreview({
+  held,
+  blend,
+  frame,
+}: {
+  held: Blend | null;
+  blend: Blend | null;
+  frame: SharedValue<BlendFrame | null>;
+}) {
   const { t } = useTranslation();
-  const lyrics = usePlayerStore((s) => s.currentSong?.lyrics);
-  const accent = usePlayerStore((s) => s.currentSong?.coverAccentHex);
+  const lyrics = usePlayerStore((s) => (held?.from ?? s.currentSong)?.lyrics);
+  const accent = usePlayerStore((s) => (held?.from ?? s.currentSong)?.coverAccentHex);
+  const fadesFrom = blend?.quick ? blend.from : null;
+  const colorStyle = useAnimatedStyle(() => ({ opacity: frame.get()?.colorOpacity ?? 0 }));
   const lines = useMemo(() => parseLrc(lyrics ?? ''), [lyrics]);
-  const active = usePlayerStore((s) => activeLyricIndex(lines, s.currentTime));
+  const active = usePlayerStore((s) => activeLyricIndex(lines, held ? held.fromPosition() : s.currentTime));
   if (lines.length === 0) return null;
 
   const share = () => {
@@ -39,7 +55,19 @@ export function LyricsPreview() {
         accessibilityRole="button"
         accessibilityLabel={t('player.lyrics')}
         onPress={() => router.push('/lyrics')}
-        style={[styles.card, { backgroundColor: accent || colors.secondary }]}>
+        style={[
+          styles.card,
+          { backgroundColor: (fadesFrom ? fadesFrom.coverAccentHex : accent) || colors.secondary },
+        ]}>
+        {fadesFrom ? (
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: accent || colors.secondary },
+              colorStyle,
+            ]}
+          />
+        ) : null}
         <View style={styles.shade} />
         <View style={styles.header}>
           <Text style={styles.title}>{t('player.lyricsPreview')}</Text>

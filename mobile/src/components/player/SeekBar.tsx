@@ -6,6 +6,7 @@ import {
   usePanGesture,
   useTapGesture,
 } from 'react-native-gesture-handler';
+import type { Blend } from '@moodify/shared/player/blend';
 import { formatTime } from '@/player/format';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, spacing, typography } from '@/theme';
@@ -15,10 +16,12 @@ import { WaitingSweep } from './WaitingSweep';
  * Seek slider of the full-screen player. Drag or tap anywhere on the track;
  * the preview follows the finger and the seek is committed on release only
  * (one seekVersion bump), like the web's SeekSlider.
+ * `held`: an AutoMix blend before its drop: the outgoing track, at its end. The
+ * next one plays already, so there is nothing to seek.
  */
-export function SeekBar() {
-  const currentTime = usePlayerStore((s) => s.currentTime);
-  const duration = usePlayerStore((s) => s.duration);
+export function SeekBar({ held = null }: { held?: Blend | null }) {
+  const currentTime = usePlayerStore((s) => (held ? held.duration : s.currentTime));
+  const duration = usePlayerStore((s) => (held ? held.duration : s.duration));
   const seekToTime = usePlayerStore((s) => s.seekToTime);
   const [width, setWidth] = useState(0);
   const [preview, setPreview] = useState<number | null>(null);
@@ -27,6 +30,7 @@ export function SeekBar() {
     width > 0 && duration > 0 ? Math.min(1, Math.max(0, x / width)) * duration : 0;
 
   const pan = usePanGesture({
+    enabled: !held,
     runOnJS: true,
     minDistance: 4,
     onActivate: (e) => setPreview(timeAt(e.x)),
@@ -39,6 +43,7 @@ export function SeekBar() {
 
   // A pan activates only once the finger moves, so a still tap needs its own gesture.
   const tap = useTapGesture({
+    enabled: !held,
     runOnJS: true,
     maxDuration: 2000,
     onDeactivate: (e) => {

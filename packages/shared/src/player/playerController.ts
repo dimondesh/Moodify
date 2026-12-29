@@ -44,7 +44,8 @@ import { sendPlayEvent } from '../api/music';
 import type { SongMixAnalysis } from '../api/music';
 import { createListenTracker, createPlayTracker, type PlayEvent } from '../lib/listenTracker';
 import type { Song } from '../types';
-import { pairSeed, planAutoMix, type AutoMixPlan } from './automix';
+import { pairSeed, planAutoMix, wallTime, type AutoMixPlan } from './automix';
+import { blendEnd, getBlend, setBlend, type Blend } from './blend';
 import type { ConnectState } from './connect';
 import { isInJam, type AudioProbe, type JamState } from './jam';
 import { peekNextSong, peekPreviousSong, peekUpcoming } from './peekNextSong';
@@ -182,6 +183,8 @@ const log = (msg: string) => {
   (globalThis as { __moodifyPlayerLog?: LogSink }).__moodifyPlayerLog?.(`[player] ${msg}`);
 };
 
+const coverOf = (song: Song | null) => song?.images?.[0]?.url;
+
 let started = false;
 
 export function startPlayerController<Settings extends PlayerSettings>(
@@ -265,6 +268,10 @@ export function startPlayerController<Settings extends PlayerSettings>(
     songId: string;
     fadeSec: number;
     kind?: 'automix';
+    /** Where the next song comes in, seconds. */
+    inFrom?: number;
+    /** What the full-screen player shows meanwhile. */
+    blend?: Blend;
     from: ListenFrom;
   } | null = null;
   /** The AutoMix plan for the current song into the next one (its preloaded source). */
@@ -598,6 +605,7 @@ export function startPlayerController<Settings extends PlayerSettings>(
       if (song?.duration) s.setDuration(song.duration);
       const pending = pendingTransition;
       pendingTransition = null;
+      setBlend((pending?.songId === songId && pending?.blend) || null);
       if (songId && pending?.songId === songId) {
         transition =
           pending.kind === 'automix'
@@ -605,6 +613,8 @@ export function startPlayerController<Settings extends PlayerSettings>(
             : { kind: 'crossfade', duration: pending.fadeSec };
         outgoingListen = { ...pending.from, tracker: listenTracker };
         listenTracker = createListenTracker();
+        // At once: the next tick would move the seek bar there from zero.
+        if (pending.inFrom) usePlayerStore.setState({ currentTime: pending.inFrom });
       }
     }
     let url = playbackUrl(get());
@@ -705,6 +715,8 @@ export function startPlayerController<Settings extends PlayerSettings>(
   const reconcileSeek = () => {
     let target = get().currentTime;
     if (!Number.isFinite(target)) return;
+    // The engine ends the blend: straight to the new track.
+    setBlend(null);
     // Seeking back out of the tail lets the crossfade be planned again.
     cancelCrossfadeTimer();
     crossfadeFor = null;
@@ -1085,10 +1097,27 @@ export function startPlayerController<Settings extends PlayerSettings>(
       return;
     }
     log(`automix ${mix.songId} → ${mix.nextId}`);
+    const { when } = engine.automixArmed;
+    let fromPosition = mix.plan.exitAt;
     pendingTransition = {
       songId: mix.nextId,
       fadeSec: 0,
       kind: 'automix',
+      inFrom: mix.plan.inFrom,
+      // A cut is a cut on the screen too.
+      blend: mix.plan.cut
+        ? undefined
+        : {
+            from: s.currentSong,
+            before: s,
+            toId: mix.nextId,
+            quick: mix.plan.fadeOut === 'quick',
+            sameCover: Boolean(coverOf(s.currentSong)) && coverOf(s.currentSong) === coverOf(peekNextSong(s)),
+            drop: wallTime(mix.plan, mix.plan.swapAt),
+            duration: mix.plan.exitAt,
+            elapsed: () => Math.max(0, engine.clock - when),
+            fromPosition: () => (fromPosition = engine.outgoing()?.position ?? fromPosition),
+          },
       from: { song: s.currentSong, ctx: s.currentPlaybackContext, seekVersion: s.seekVersion },
     };
     playTracker.auto(mix.songId);
@@ -1169,6 +1198,8 @@ export function startPlayerController<Settings extends PlayerSettings>(
     const snap = engine.snapshot();
     if (snap.state !== 'playing') return;
     feedOutgoingListen();
+    const blend = getBlend();
+    if (blend && blend.elapsed() > blendEnd(blend.quick, blend.drop) + 0.2) setBlend(null);
     const now = Date.now();
     const pos = snap.position;
     const duration = snap.duration || song.duration;
@@ -1398,6 +1429,7 @@ export function startPlayerController<Settings extends PlayerSettings>(
     platform.jam?.setProbe(null);
     detachSystem?.();
     engine.stop();
+    setBlend(null);
     hideNowPlaying();
   };
 }

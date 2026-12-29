@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Drawer } from "vaul";
 import { useDominantColor } from "@/hooks/useDominantColor";
+import { useHeldBlend } from "@/hooks/useBlend";
 import { useHeldValue } from "@/hooks/useHeldValue";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import { useMyPlaylists } from "@/hooks/queries";
@@ -62,6 +63,11 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { useChatStore } from "../stores/useChatStore";
+import {
+  shownModes,
+  showsSparkles,
+  type Blend,
+} from "@moodify/shared/player/blend";
 import { selectRemoteDevice } from "@moodify/shared/player/connect";
 import { useConnectStore } from "../stores/useConnectStore";
 import {
@@ -163,11 +169,16 @@ const NextSongPreview = () => {
 
 const SeekSlider = memo(function SeekSlider({
   variant = "desktop",
+  held = null,
 }: {
   variant?: "desktop" | "drawer";
+  /** An AutoMix blend before its drop: the outgoing track, at its end. */
+  held?: Blend | null;
 }) {
-  const currentTime = usePlayerStore((s) => s.currentTime);
-  const duration = usePlayerStore((s) => s.duration);
+  const currentTime = usePlayerStore((s) =>
+    held ? held.duration : s.currentTime,
+  );
+  const duration = usePlayerStore((s) => (held ? held.duration : s.duration));
   const seekToTime = usePlayerStore((s) => s.seekToTime);
   const sliderWrapRef = useRef<HTMLDivElement>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -216,19 +227,18 @@ const SeekSlider = memo(function SeekSlider({
 
   const handleSeekCommit = useCallback(
     (time: number) => {
-      seekToTime(time);
+      // The next track plays already: a place in this one means nothing.
+      if (!held) seekToTime(time);
       setIsScrubbing(false);
       setPreviewTime(null);
     },
-    [seekToTime],
+    [seekToTime, held],
   );
 
   const sliderNode = (
     <div
       ref={sliderWrapRef}
-      className={
-        variant === "drawer" ? "relative w-full" : "relative flex-1 min-w-0"
-      }
+      className={`${variant === "drawer" ? "relative w-full" : "relative flex-1 min-w-0"} ${held ? "pointer-events-none" : ""}`}
       onMouseEnter={enableHoverPreview ? () => setIsHovering(true) : undefined}
       onMouseMove={
         enableHoverPreview
@@ -314,8 +324,12 @@ const DrawerSeekBlock = memo(function DrawerSeekBlock() {
   return <SeekSlider variant="drawer" />;
 });
 
-const DesktopSeekRow = memo(function DesktopSeekRow() {
-  return <SeekSlider variant="desktop" />;
+const DesktopSeekRow = memo(function DesktopSeekRow({
+  held,
+}: {
+  held: Blend | null;
+}) {
+  return <SeekSlider variant="desktop" held={held} />;
 });
 
 const DrawerLyricsPreviewBlock = memo(function DrawerLyricsPreviewBlock({
@@ -477,17 +491,32 @@ const PlaybackControls = () => {
   const playPrevious = usePlayerStore((s) => s.playPrevious);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const setRepeatMode = usePlayerStore((s) => s.setRepeatMode);
-  const shuffleMode = usePlayerStore((s) => s.shuffleMode);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const isAutoplayActive = usePlayerStore((s) => s.isAutoplayActive);
-  const effectiveShuffleMode = isAutoplayActive ? "off" : shuffleMode;
-  const effectiveRepeatMode = isAutoplayActive ? "off" : repeatMode;
-  const showSparkles = usePlayerStore((s) => {
-    if (s.currentSongFromUserQueue) return false;
-    if (s.isAutoplayActive) return true;
-    if (s.shuffleMode !== "smart" || !s.currentSong?._id) return false;
-    return s.smartShuffleTrackIds.includes(s.currentSong._id);
-  });
+  const isFullScreenPlayerOpen = usePlayerStore(
+    (s) => s.isFullScreenPlayerOpen,
+  );
+  const isMobileLyricsFullScreen = usePlayerStore(
+    (s) => s.isMobileLyricsFullScreen,
+  );
+  // The full screen lyrics drawer is mobile only: when the window grows past the
+  // breakpoint, both it and the player drawer turn into this one view.
+  const isDesktopFullScreenOpen =
+    isFullScreenPlayerOpen || isMobileLyricsFullScreen;
+  // AutoMix: the bar changes on the drop, with the full screen player above it.
+  const { held: heldBlend } = useHeldBlend();
+  const held = isDesktopFullScreenOpen ? heldBlend : null;
+  const barSong = held?.from ?? currentSong;
+  const isAutoplayShown = usePlayerStore(
+    (s) => shownModes(s, held).isAutoplayActive,
+  );
+  const effectiveShuffleMode = usePlayerStore(
+    (s) => shownModes(s, held).shuffleMode,
+  );
+  const effectiveRepeatMode = usePlayerStore(
+    (s) => shownModes(s, held).repeatMode,
+  );
+  const showSparkles = usePlayerStore((s) => showsSparkles(held?.before ?? s));
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const queueLength = usePlayerStore((s) => s.queue.length);
 
@@ -501,18 +530,12 @@ const PlaybackControls = () => {
       : effectiveShuffleMode === "regular"
         ? t("player.shuffleOn")
         : t("player.shuffleOff");
-  const isFullScreenPlayerOpen = usePlayerStore(
-    (s) => s.isFullScreenPlayerOpen,
-  );
   const setIsFullScreenPlayerOpen = usePlayerStore(
     (s) => s.setIsFullScreenPlayerOpen,
   );
   const isDesktopLyricsOpen = usePlayerStore((s) => s.isDesktopLyricsOpen);
   const setIsDesktopLyricsOpen = usePlayerStore(
     (s) => s.setIsDesktopLyricsOpen,
-  );
-  const isMobileLyricsFullScreen = usePlayerStore(
-    (s) => s.isMobileLyricsFullScreen,
   );
   const setIsMobileLyricsFullScreen = usePlayerStore(
     (s) => s.setIsMobileLyricsFullScreen,
@@ -678,11 +701,6 @@ const PlaybackControls = () => {
     setIsMobileLyricsFullScreen(true);
     setIsFullScreenPlayerOpen(false);
   }, [setIsMobileLyricsFullScreen, setIsFullScreenPlayerOpen]);
-
-  // The full screen lyrics drawer is mobile only: when the window grows past the
-  // breakpoint, both it and the player drawer turn into this one view.
-  const isDesktopFullScreenOpen =
-    isFullScreenPlayerOpen || isMobileLyricsFullScreen;
 
   const shownPanel = isDesktopFullScreenOpen ? fullScreenPanel : rightPanel;
   const togglePanel = (view: RightPanelView) => {
@@ -997,7 +1015,7 @@ const PlaybackControls = () => {
                               : "text-zinc-400"
                           }`}
                           onClick={toggleShuffle}
-                          disabled={isAutoplayActive}
+                          disabled={isAutoplayShown}
                           title={shuffleTitle}
                         >
                           <div className="relative flex flex-col items-center justify-center">
@@ -1053,7 +1071,7 @@ const PlaybackControls = () => {
                               : "text-zinc-400"
                           }`}
                           onClick={toggleRepeatMode}
-                          disabled={isAutoplayActive}
+                          disabled={isAutoplayShown}
                           title={t("player.toggleRepeat")}
                         >
                           {effectiveRepeatMode === "one" ? (
@@ -1215,21 +1233,21 @@ const PlaybackControls = () => {
         >
           <div className="flex justify-between items-center h-full max-w-screen mx-auto">
             <div className="flex items-center gap-4 min-w-[180px] w-[30%]">
-              {currentSong && (
+              {barSong && (
                 <>
                   <button
                     onClick={() => {
-                      if (currentSong.albumId) {
-                        handleAlbumClick(currentSong.albumId);
+                      if (barSong.albumId) {
+                        handleAlbumClick(barSong.albumId);
                       }
                     }}
                     className="flex-shrink-0 rounded-md overflow-hidden hover-scale"
                   >
                     <CoverImage
-                      entity={currentSong}
+                      entity={barSong}
                       size="thumb"
                       defaultUrl={CDN_DEFAULT_ALBUM_COVER}
-                      alt={currentSong.title}
+                      alt={barSong.title}
                       className="w-12 h-12 object-cover"
                       loading="eager"
                     />
@@ -1237,13 +1255,13 @@ const PlaybackControls = () => {
                   <div className="flex flex-col min-w-0">
                     <button
                       onClick={() => {
-                        if (currentSong.albumId) {
-                          handleAlbumClick(currentSong.albumId);
+                        if (barSong.albumId) {
+                          handleAlbumClick(barSong.albumId);
                         }
                       }}
                       className="self-start max-w-full font-medium truncate text-left hover:text-primary cursor-pointer focus:outline-none focus:text-primary text-sm"
                     >
-                      {currentSong.title}
+                      {barSong.title}
                     </button>
                     <div className="text-xs text-zinc-400 truncate flex items-center gap-1 min-w-0">
                       {showSparkles && (
@@ -1253,8 +1271,8 @@ const PlaybackControls = () => {
                         />
                       )}
                       <span className="truncate">
-                        {currentSong.artist && currentSong.artist.length > 0
-                          ? currentSong.artist.map((artist, index) => (
+                        {barSong.artist && barSong.artist.length > 0
+                          ? barSong.artist.map((artist, index) => (
                               <span key={artist._id}>
                                 <button
                                   onClick={() => handleArtistClick(artist._id)}
@@ -1262,7 +1280,7 @@ const PlaybackControls = () => {
                                 >
                                   {artist.name}
                                 </button>
-                                {index < currentSong.artist.length - 1 && ", "}
+                                {index < barSong.artist.length - 1 && ", "}
                               </span>
                             ))
                           : "Unknown Artist"}
@@ -1270,7 +1288,7 @@ const PlaybackControls = () => {
                     </div>
                   </div>
                   <SaveSongToLibraryControl
-                    song={currentSong}
+                    song={barSong}
                     disabled={!user || isOffline}
                   />
                 </>
@@ -1285,7 +1303,7 @@ const PlaybackControls = () => {
                       : "text-zinc-400"
                   }`}
                   onClick={toggleShuffle}
-                  disabled={isAutoplayActive}
+                  disabled={isAutoplayShown}
                   label={shuffleTitle}
                 >
                   <div className="relative flex flex-col items-center justify-center">
@@ -1340,7 +1358,7 @@ const PlaybackControls = () => {
                       : "text-zinc-400"
                   }`}
                   onClick={toggleRepeatMode}
-                  disabled={isAutoplayActive}
+                  disabled={isAutoplayShown}
                   label={t("player.toggleRepeat")}
                 >
                   {effectiveRepeatMode === "one" ? (
@@ -1350,7 +1368,7 @@ const PlaybackControls = () => {
                   )}
                 </BarButton>
               </div>
-              <DesktopSeekRow />
+              <DesktopSeekRow held={held} />
             </div>
             <div className="flex items-center gap-4 min-w-[180px] w-[30%] justify-end">
               {(!isIosDevice || isDesktopFullScreenOpen) && (

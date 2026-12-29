@@ -20,10 +20,12 @@ import { LikeButton } from '@/components/player/LikeButton';
 import { SeekBar } from '@/components/player/SeekBar';
 import { SpeedRuler } from '@/components/player/SpeedRuler';
 import { Slider } from '@/components/Slider';
+import { useBlend } from '@/hooks/useBlend';
 import { useHeldValue } from '@/hooks/useHeldValue';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { openAlbum, openArtist, openPlaylist } from '@/lib/navigation';
+import { COLOR_EDGE, colorGradient } from '@moodify/shared/player/blend';
 import { selectRemoteDevice } from '@moodify/shared/player/connect';
 import { isInJam } from '@moodify/shared/player/jam';
 import { artistNames } from '@/player/format';
@@ -86,11 +88,15 @@ export default function PlayerScreen() {
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const song = usePlayerStore((s) => s.currentSong);
+  // AutoMix: all but the colour and the covers stays the outgoing track's until the drop.
+  const { blend, held, frame } = useBlend();
+  const shown = held?.from ?? song;
+  const context = usePlayerStore((s) => (held?.before ?? s).currentPlaybackContext);
+  const albumTitle = useHeldValue(shown?.albumTitle);
+  const controls = usePlayerControlsState(held);
+  const showSparkles = useShowSparkles(held);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const context = usePlayerStore((s) => s.currentPlaybackContext);
   const { togglePlay, playNext, playPrevious, toggleShuffle } = usePlayerStore.getState();
-  const controls = usePlayerControlsState();
-  const showSparkles = useShowSparkles();
   // Safari, when that is the device playing, has no reverb.
   const reverbSupported = useConnectStore((s) => selectRemoteDevice(s)?.supportsEffects ?? true);
   const reverbEnabled = useAudioSettingsStore((s) => s.reverbEnabled) && reverbSupported;
@@ -105,15 +111,22 @@ export default function PlayerScreen() {
   const scroll = useNativeGesture({});
   const swipe = useSwipeDownToClose(scroll);
   const [viewport, setViewport] = useState(0);
-  const hasLyrics = Boolean(song?.lyrics);
-  const albumTitle = useHeldValue(song?.albumTitle);
+  const hasLyrics = Boolean(shown?.lyrics);
+  const colorStyle = useAnimatedStyle(() => {
+    const f = frame.get();
+    return {
+      opacity: f ? f.colorOpacity : 1,
+      // Off screen until the first frame of the blend.
+      transform: [{ translateX: (f ? 1 - f.colorReach : 1) * width }],
+    };
+  });
   const accent = useHeldValue(song?.coverAccentHex ?? undefined);
 
   // Nothing to show (queue cleared, signed out): close.
   useEffect(() => {
     if (!song && router.canGoBack()) router.back();
   }, [song]);
-  if (!song) return null;
+  if (!song || !shown) return null;
 
   const shuffleLabel =
     controls.shuffleMode === 'smart'
@@ -123,7 +136,7 @@ export default function PlayerScreen() {
         : t('player.shuffleOff');
 
   const openSongAlbum = () => {
-    if (song.albumId) openAlbum(song.albumId, { fromModal: true });
+    if (shown.albumId) openAlbum(shown.albumId, { fromModal: true });
   };
   // The header names what a tap opens: the playlist, album or artist being
   // played, else the song's album.
@@ -145,9 +158,28 @@ export default function PlayerScreen() {
     <GestureDetector gesture={swipe.gesture}>
       <Animated.View
         style={[styles.safe, { paddingTop: insets.top }, swipe.style]}>
+        {/* Its own key: after a blend the colour is there already, not on its way. */}
         <Animated.View
-          style={[StyleSheet.absoluteFill, !reducedMotion && styles.accent, { backgroundColor: accent || colors.card }]}
+          key={blend ? 'blend' : 'accent'}
+          style={[
+            StyleSheet.absoluteFill,
+            !reducedMotion && !blend && styles.accent,
+            { backgroundColor: (blend ? blend.from.coverAccentHex : accent) || colors.card },
+          ]}
         />
+        {blend ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.blendColor,
+              {
+                width: width * (1 + COLOR_EDGE),
+                experimental_backgroundImage: colorGradient(accent || colors.card),
+              },
+              colorStyle,
+            ]}
+          />
+        ) : null}
         <View style={[StyleSheet.absoluteFill, styles.shade]} />
 
         <View style={styles.header}>
@@ -192,7 +224,7 @@ export default function PlayerScreen() {
             onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
         {/* Same height with or without lyrics, so the controls never shift between tracks. */}
         <View style={[styles.body, { minHeight: viewport - LYRICS_PEEK - insets.bottom }]}>
-          <CoverCarousel size={coverSize} canNext={!controls.isNextDisabled} />
+          <CoverCarousel size={coverSize} canNext={!controls.isNextDisabled} blend={reducedMotion ? undefined : frame} />
 
           <View style={styles.titleRow}>
             <View style={styles.titleText}>
@@ -202,7 +234,7 @@ export default function PlayerScreen() {
                 style={styles.title}
                 accessibilityRole="link"
                 onPress={openSongAlbum}>
-                {song.title}
+                {shown.title}
               </Text>
               <View style={styles.artistRow}>
                 {showSparkles ? <Icon name={icons.sparkles} color={colors.primary} size={14} /> : null}
@@ -212,18 +244,18 @@ export default function PlayerScreen() {
                   accessibilityRole="link"
                   // Several artists: the sheet lets the user pick one.
                   onPress={() =>
-                    song.artist.length === 1
-                      ? openArtist(song.artist[0]._id, { fromModal: true })
-                      : openSongOptions(song)
+                    shown.artist.length === 1
+                      ? openArtist(shown.artist[0]._id, { fromModal: true })
+                      : openSongOptions(shown)
                   }>
-                  {artistNames(song)}
+                  {artistNames(shown)}
                 </Text>
               </View>
             </View>
-            <LikeButton song={song} size={30} />
+            <LikeButton song={shown} size={30} />
           </View>
 
-          <SeekBar />
+          <SeekBar held={held} />
 
           <View style={styles.controls}>
             <ControlButton
@@ -329,7 +361,7 @@ export default function PlayerScreen() {
         {hasLyrics ? (
           // Slides in when it appears, and stays put between tracks that have lyrics.
           <Animated.View style={[styles.preview, !reducedMotion && styles.slideIn]}>
-            <LyricsPreview />
+            <LyricsPreview held={held} blend={blend} frame={frame} />
           </Animated.View>
         ) : null}
           </ScrollView>
@@ -458,6 +490,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   // The colour flows from one track's to the next.
   accent: { transitionProperty: 'backgroundColor', transitionDuration: 600 },
+  blendColor: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   shade: { backgroundColor: 'rgba(0,0,0,0.55)' },
   header: {
     flexDirection: 'row',

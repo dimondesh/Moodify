@@ -1,10 +1,11 @@
 // frontend/src/pages/LyricsPage/LyricsPage.tsx
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import type { ReactNode } from "react";
 import { usePlayerStore } from "../../stores/usePlayerStore";
 import { getArtistNames } from "@/lib/utils";
 import { parseLrc, type LyricLine } from "@moodify/shared/lib/lyrics";
+import type { Blend } from "@moodify/shared/player/blend";
 import { ScrollArea } from "../../components/ui/scroll-area";
 import { Button } from "../../components/ui/button";
 import { ChevronDown } from "lucide-react";
@@ -56,9 +57,14 @@ function MobileDominantDrawerHeader({
 interface LyricsPageProps {
   /** `fullscreen` is the right half of the desktop full screen player, which paints the backdrop. */
   variant?: "desktop" | "mobile-drawer" | "fullscreen";
+  /** An AutoMix blend before its drop: still the outgoing track's lyrics. */
+  held?: Blend | null;
 }
 
-const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
+const LyricsPage: React.FC<LyricsPageProps> = ({
+  variant = "desktop",
+  held = null,
+}) => {
   const { t } = useTranslation();
   const {
     currentSong,
@@ -109,8 +115,12 @@ const LyricsPage: React.FC<LyricsPageProps> = ({ variant = "desktop" }) => {
     });
   }, [currentSong]);
 
-  const { song: displaySong, lyrics } = displayState;
-  const realCurrentTime = currentTime;
+  const heldState = useMemo(
+    () => held && { song: held.from, lyrics: parseLrc(held.from.lyrics ?? "") },
+    [held],
+  );
+  const { song: displaySong, lyrics } = heldState ?? displayState;
+  const realCurrentTime = held ? held.fromPosition() : currentTime;
 
   const coverAccentHex =
     currentSong?.coverAccentHex ?? displaySong?.coverAccentHex;
