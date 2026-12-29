@@ -1,12 +1,12 @@
 {
   "mac": {
-    "version": "1.3.2",
-    "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.2/Moodify-1.3.2-arm64.dmg",
-    "size": 121257045,
+    "version": "1.3.3",
+    "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.3/Moodify-1.3.3-arm64.dmg",
+    "size": 121270099,
     "zip": {
-      "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.2/Moodify-1.3.2-arm64-mac.zip",
-      "size": 117781274,
-      "sha512": "JcpZrPsXe+S4VuF0CUPUhuOnDqu6EkhjAoCyMyBQVnn2u/m3Jp3ql0zD3iook2QGl09cFt51J5Nr0WvTjoCTDA=="
+      "url": "https://github.com/dimondesh/Moodify/releases/download/mac-v1.3.3/Moodify-1.3.3-arm64-mac.zip",
+      "size": 117783624,
+      "sha512": "l+QmZOfNcc4w5nVfDK+WCY6qdAWg8hMsKQl8f3jJVO97/HELhQPca1pM7BEyP936Wxl4BCp+p1SBQBnPVC4M2A=="
     }
   },
   "android": {
