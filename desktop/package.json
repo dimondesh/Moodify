@@ -23,6 +23,9 @@
       "src/**/*",
       "icons/**/*"
     ],
+    "asarUnpack": [
+      "icons/**/*"
+    ],
     "directories": {
       "output": "dist",
       "buildResources": "build"
