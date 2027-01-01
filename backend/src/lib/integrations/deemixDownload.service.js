@@ -240,6 +240,62 @@ const missingSpotifyTracks = (spotifyTracks, trackFilesMap) => {
   return missing;
 };
 
+/** Max |Deezer − Spotify| seconds for two album tracks to be the same one. */
+const ALBUM_DURATION_TOLERANCE_SEC = 3;
+
+/**
+ * Deezer may spell a title in another way than Spotify ("Артём" → "Artjom") or
+ * translate it, so no title comparison finds the file. The album's order and
+ * durations do: when every position matches, the two lists are one album.
+ * @returns {[string, string][]} [Spotify title, Deezer title] per position;
+ *   empty when the albums differ.
+ */
+export const pairAlbumTracks = (spotifyTracks, deezerTracks) => {
+  const sameAlbum =
+    spotifyTracks.length === deezerTracks.length &&
+    spotifyTracks.every(
+      (t, i) =>
+        Math.abs(t.duration_ms / 1000 - deezerTracks[i].duration) <=
+        ALBUM_DURATION_TOLERANCE_SEC,
+    );
+  return sameAlbum
+    ? spotifyTracks.map((t, i) => [t.name, deezerTracks[i].title])
+    : [];
+};
+
+/** Rename files of unrecognized titles to the Spotify title at their position. */
+const renameByAlbumPosition = async (
+  deezerAlbumUrl,
+  spotifyTracks,
+  trackFilesMap,
+) => {
+  const id = deezerAlbumUrl.split("/").pop();
+  const { data } = await axios.get(
+    `https://api.deezer.com/album/${id}/tracks?limit=500`,
+    { timeout: 15000 },
+  );
+  const pairs = pairAlbumTracks(spotifyTracks, data?.data || []);
+  const missing = new Set(missingSpotifyTracks(spotifyTracks, trackFilesMap));
+  const taken = new Set(
+    spotifyTracks
+      .filter((t) => !missing.has(t.name))
+      .map((t) => findTrackFiles(trackFilesMap, t.name).audioPath),
+  );
+
+  for (const [spotifyName, deezerName] of pairs) {
+    if (!missing.has(spotifyName)) continue;
+    const from = findTrackFiles(trackFilesMap, deezerName)?.audioPath;
+    if (!from || taken.has(from)) continue;
+    taken.add(from);
+    const name = spotifyName.replace(/[/\\]/g, " ");
+    await fs.rename(
+      from,
+      path.join(path.dirname(from), name + path.extname(from)),
+    );
+    console.log(`[Deemix] By position: "${deezerName}" is "${spotifyName}"`);
+  }
+};
+
 const searchDeezerAlbumUrl = async (artistName, albumName) => {
   const q = encodeURIComponent(`${artistName} ${albumName}`);
   const { data } = await axios.get(
@@ -383,6 +439,14 @@ export const downloadAlbumWithDeemix = async (
         ALBUM_TIMEOUT_MS,
       );
       ({ trackFilesMap } = await getDownloadedAudioMap(downloadDir));
+      if (missingSpotifyTracks(spotifyTracks, trackFilesMap).length > 0) {
+        await renameByAlbumPosition(
+          deezerAlbumUrl,
+          spotifyTracks,
+          trackFilesMap,
+        );
+        ({ trackFilesMap } = await getDownloadedAudioMap(downloadDir));
+      }
       missing = missingSpotifyTracks(spotifyTracks, trackFilesMap);
       const done = total - missing.length;
       console.log(

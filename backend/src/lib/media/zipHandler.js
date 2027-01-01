@@ -176,7 +176,7 @@ const romanizedKey = (name) =>
   normalizeTrackName(name)
     .replace(/\p{Script=Cyrillic}/gu, (c) => CYRILLIC_TO_LATIN[c] ?? c)
     .replace(/kh/g, "h")
-    .replace(/yo/g, "e")
+    .replace(/[yj]o/g, "e")
     .replace(/[yji]+/g, "i")
     .replace(/(?<=[aeou])i|i(?=[aeou])/g, "");
 

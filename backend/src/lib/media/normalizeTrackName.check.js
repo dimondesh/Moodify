@@ -53,6 +53,7 @@ const cases = [
   // Deezer romanizes some Cyrillic titles
   ["Розовое вино", "Eldzhey - Rozovoye vino"],
   ["Ты моя", "Ty moya"],
+  ["Артём (Skit)", "Slava Marlow - Artjom (Skit)"],
   ["Мой ёж", "Artist - Moy yozh"],
   ["Rozovoye vino", "Элджей - Розовое вино"],
 ];
