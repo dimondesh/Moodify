@@ -3,7 +3,7 @@
 import { useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/button";
-import { Play, UserPlus, UserCheck, Pause } from "lucide-react";
+import { Play, UserPlus, UserCheck, Pause, RadioTower } from "lucide-react";
 import ArtistPageSkeleton from "@/components/ui/skeletons/ArtistPageSkeleton";
 import { usePlayerStore } from "../../stores/usePlayerStore";
 import toast from "react-hot-toast";
@@ -171,6 +171,8 @@ const ArtistPage = () => {
   );
 
 
+  const openRadio = () => navigate(`/radio/artist/${artist?._id}`);
+
   const handleToggleFollow = useCallback(async () => {
     if (!artist || !id) return;
     try {
@@ -295,6 +297,16 @@ const ArtistPage = () => {
                   </>
                 )}
               </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="rounded-full text-white border-[#2a2a2a] hover:border-primary hover:text-primary"
+                onClick={openRadio}
+                title={t("radio.artist")}
+                aria-label={t("radio.artist")}
+              >
+                <RadioTower className="h-5 w-5" />
+              </Button>
             </div>
           </div>
         </div>
@@ -321,6 +333,28 @@ const ArtistPage = () => {
                 dimBackground={false}
               />
             </div>
+          )}
+          {popularSongs.length > 0 && (
+            <button
+              type="button"
+              onClick={openRadio}
+              className="flex w-full max-w-md items-center gap-4 rounded-md bg-zinc-800/40 p-3 text-left transition-colors hover:bg-zinc-800/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <img
+                src={getImageUrlByKey(artist, "card", CDN_DEFAULT_ARTIST_IMAGE)}
+                alt=""
+                className="size-16 shrink-0 rounded-full object-cover"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold text-white">
+                  {t("radio.title", { name: artist.name })}
+                </span>
+                <span className="block truncate text-sm text-zinc-400">
+                  {t("radio.description", { name: artist.name })}
+                </span>
+              </span>
+              <RadioTower className="mr-2 size-5 shrink-0 text-zinc-400" />
+            </button>
           )}
           <HorizontalSection
             title={t("pages.artist.albums")}

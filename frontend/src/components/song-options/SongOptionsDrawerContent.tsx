@@ -7,6 +7,7 @@ import {
   Heart,
   ListEnd,
   ListPlus,
+  RadioTower,
   Share,
   ThumbsDown,
   Trash2,
@@ -37,6 +38,7 @@ export function SongOptionsDrawerContent({ actions }: SongOptionsDrawerContentPr
     canRemoveFromThisPlaylist,
     goToArtist,
     goToAlbum,
+    goToRadio,
     toggleLiked,
     openAddToPlaylistSheet,
     openShare,
@@ -114,6 +116,11 @@ export function SongOptionsDrawerContent({ actions }: SongOptionsDrawerContentPr
           </Button>
         </>
       )}
+
+      <Button variant="ghost" className={DRAWER_ITEM} onClick={goToRadio}>
+        <RadioTower className="size-5 shrink-0 text-zinc-400" />
+        <span>{t("radio.song")}</span>
+      </Button>
 
       {hasAlbum && (
         <Button variant="ghost" className={DRAWER_ITEM} onClick={goToAlbum}>

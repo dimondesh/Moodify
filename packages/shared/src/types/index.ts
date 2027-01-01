@@ -165,6 +165,7 @@ export type PlaylistKind =
   | "DISCOVER_WEEKLY"
   | "ON_REPEAT_REWIND"
   | "NEW_RELEASES"
+  | "RADIO"
   | "LIKED_SONGS";
 
 export type PlaylistPerson = Pick<User, "_id" | "fullName" | "images">;

@@ -52,6 +52,7 @@ const SnapshotSchema = new mongoose.Schema(
         "DISCOVER_WEEKLY",
         "ON_REPEAT_REWIND",
         "NEW_RELEASES",
+        "RADIO",
       ],
     },
     localizedNames: localizedNamesSchema,

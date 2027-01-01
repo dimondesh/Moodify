@@ -53,7 +53,7 @@ export const toCatalogSong = (song, features, mean) => {
     albumId: song.albumId ? String(song.albumId) : null,
     artists: (song.artist ?? []).map((a) => String(a?._id ?? a)),
     duration: song.duration ?? 0,
-    vec: features?.emb?.length ? unitCentred(features.emb, mean) : null,
+    vec: features?.vec ?? (features?.emb?.length ? unitCentred(features.emb, mean) : null),
     root: nodes.at(-1) ?? null,
     style: nodes.length > 1 ? nodes[0] : null,
     confident:
@@ -69,27 +69,65 @@ export const toCatalogSong = (song, features, mean) => {
 };
 
 let cached = null;
+/** The last catalog that loaded, for callers that prefer an old one to waiting. */
+let lastCatalog = null;
+/**
+ * Song id -> its centred vector and axes, with the updatedAt they were read at. Reading all the
+ * vectors takes up to 20 s (~35 MB), so a reload only asks for the ones that changed.
+ */
+const vectors = new Map();
 
-const readCatalog = async () => {
+const refreshVectors = async () => {
   const { mean } = loadHeads();
-  const features = await SongFeatures.find().select("song emb axes").lean();
-  const byId = new Map(features.map((f) => [String(f.song), f]));
-  const songs = await Song.find({ _id: { $in: features.map((f) => f.song) }, tagsV2: { $exists: true } })
-    .select("title artist albumId duration playCount tagsV2 audioFeatures.bpm audioFeatures.camelot")
+  const current = await SongFeatures.find().select("song updatedAt").lean();
+  const versions = new Map(current.map((f) => [String(f.song), Number(f.updatedAt ?? 0)]));
+  for (const id of vectors.keys()) if (!versions.has(id)) vectors.delete(id);
+
+  const changed = current.filter((f) => vectors.get(String(f.song))?.version !== Number(f.updatedAt ?? 0));
+  if (!changed.length) return;
+  const all = changed.length === current.length;
+  const features = await SongFeatures.find(all ? {} : { _id: { $in: changed.map((f) => f._id) } })
+    .select("song emb axes updatedAt")
     .lean();
-  return songs.map((s) => toCatalogSong(s, byId.get(String(s._id)), mean)).filter((s) => s.vec);
+  for (const f of features) {
+    vectors.set(String(f.song), {
+      version: Number(f.updatedAt ?? 0),
+      vec: f.emb?.length ? unitCentred(f.emb, mean) : null,
+      axes: f.axes,
+    });
+  }
 };
 
-/** Every song with a v2 vector and tagsV2; kept in memory for an hour (~11 MB). */
-export const loadMixCatalog = async ({ fresh = false } = {}) => {
-  if (!fresh && cached && Date.now() - cached.at < CATALOG_TTL_MS) return cached.catalog;
-  // The promise is cached, so requests arriving together share one load.
-  const entry = { at: Date.now(), catalog: readCatalog() };
-  cached = entry;
-  entry.catalog.catch(() => {
-    if (cached === entry) cached = null;
-  });
-  return entry.catalog;
+const readCatalog = async () => {
+  const [songs] = await Promise.all([
+    Song.find({ tagsV2: { $exists: true } })
+      .select("title artist albumId duration playCount tagsV2 audioFeatures.bpm audioFeatures.camelot")
+      .lean(),
+    refreshVectors(),
+  ]);
+  return songs.map((s) => toCatalogSong(s, vectors.get(String(s._id)), null)).filter((s) => s.vec);
+};
+
+/**
+ * Every song with a v2 vector and tagsV2; kept in memory for an hour (~11 MB).
+ * `allowStale`: when the hour is over, get the old catalog at once while a new one loads.
+ */
+export const loadMixCatalog = async ({ fresh = false, allowStale = false } = {}) => {
+  if (fresh || !cached || Date.now() - cached.at >= CATALOG_TTL_MS) {
+    // The promise is cached, so requests arriving together share one load.
+    const entry = { at: Date.now(), catalog: readCatalog() };
+    cached = entry;
+    entry.catalog.then(
+      (catalog) => {
+        if (cached === entry) lastCatalog = catalog;
+      },
+      (error) => {
+        console.error("[mixCatalog] load failed:", error?.message || error);
+        if (cached === entry) cached = null;
+      },
+    );
+  }
+  return allowStale && lastCatalog ? lastCatalog : cached.catalog;
 };
 
 export const loadTasteSignals = async (userId) => {

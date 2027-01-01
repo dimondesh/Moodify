@@ -1161,6 +1161,14 @@
     "crossfadeOff": "Off",
     "crossfadeSeconds": "{{count}} s"
   },
+  "radio": {
+    "type": "Radio",
+    "title": "{{name}} Radio",
+    "song": "Go to song radio",
+    "artist": "Go to artist radio",
+    "description": "Songs that sound like {{name}}.",
+    "unavailable": "There is no radio for this yet. Try again later."
+  },
   "songFeedback": {
     "dislike": "Not interested",
     "hide": "Hide from this mix",

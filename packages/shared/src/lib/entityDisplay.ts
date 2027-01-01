@@ -111,7 +111,7 @@ export function getHubDisplayName(
 }
 
 export function getPlaylistDisplayDescription(
-  playlist: Pick<Playlist, "type" | "description">,
+  playlist: Pick<Playlist, "type" | "description" | "sourceName">,
   t: Translate,
 ): string {
   if (!playlist.type) {
@@ -129,6 +129,10 @@ export function getPlaylistDisplayDescription(
       return t("generatedPlaylists.onRepeatRewind.description");
     case "PERSONAL_MIX":
       return t("personalMix.desc");
+    case "RADIO":
+      return playlist.sourceName
+        ? t("radio.description", { name: playlist.sourceName })
+        : "";
     case "GENRE_MIX":
     case "MOOD_MIX":
     case "NEW_RELEASES":
@@ -138,11 +142,11 @@ export function getPlaylistDisplayDescription(
   }
 }
 
-/** Mixes carry their title on top of the cover. */
+/** Mixes and radios carry their title on top of the cover. */
 export function isPlaylistCoverOverlayItem(item: DisplayItem): boolean {
   if (item.itemType !== "playlist") return false;
   const k = (item as Playlist).type;
-  return k === "GENRE_MIX" || k === "MOOD_MIX" || k === "PERSONAL_MIX";
+  return k === "GENRE_MIX" || k === "MOOD_MIX" || k === "PERSONAL_MIX" || k === "RADIO";
 }
 
 export function isValidDisplayItem(item: DisplayItem): boolean {
@@ -211,10 +215,13 @@ export function getSubtitle(
       if (
         playlist.type === "GENRE_MIX" ||
         playlist.type === "MOOD_MIX" ||
-        playlist.type === "PERSONAL_MIX"
+        playlist.type === "PERSONAL_MIX" ||
+        playlist.type === "RADIO"
       ) {
         if (!playlist.songs || playlist.songs.length === 0) {
-          return t("sidebar.subtitle.dailyMix");
+          return t(
+            playlist.type === "RADIO" ? "radio.type" : "sidebar.subtitle.dailyMix",
+          );
         }
         const songArtists = playlist.songs.flatMap((song) => song.artist);
         const uniqueArtists = songArtists.filter(

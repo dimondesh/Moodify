@@ -49,6 +49,8 @@ import {
 } from "../lib/playlists/playlistCollab.service.js";
 import { invalidatePersonalizedHomeCache } from "../lib/home/homeFeedQueue.service.js";
 
+import { openRadio, refreshRadioIfStale } from "../lib/playlists/radio.service.js";
+
 export { LIKED_PLAYLIST_ID };
 
 /** A playlist with its people and songs, ready for the client. */
@@ -245,7 +247,10 @@ export const getPlaylistById = async (req, res, next) => {
       return res.status(200).json(payload);
     }
 
-    const playlist = await loadPlaylist(playlistId);
+    let playlist = await loadPlaylist(playlistId);
+    if (playlist && (await refreshRadioIfStale(playlist, req.user?.id))) {
+      playlist = await loadPlaylist(playlistId);
+    }
 
     if (!playlist) {
       return res.status(404).json({ message: "Playlist not found" });
@@ -273,6 +278,24 @@ export const getPlaylistById = async (req, res, next) => {
     res.status(200).json(playlist);
   } catch (error) {
     console.error("Error in getPlaylistById:", error);
+    next(error);
+  }
+};
+
+/** Body: { kind: "song" | "artist", id }. The user's radio of it, made on the first request. */
+export const openRadioPlaylist = async (req, res, next) => {
+  try {
+    const { kind, id } = req.body ?? {};
+    if (!["song", "artist"].includes(kind) || !mongoose.isObjectIdOrHexString(id)) {
+      return res.status(400).json({ message: "Invalid radio." });
+    }
+    const playlistId = await openRadio(req.user.id, kind, String(id));
+    if (!playlistId) {
+      return res.status(404).json({ message: "No radio for this yet." });
+    }
+    res.status(200).json({ playlistId });
+  } catch (error) {
+    console.error("Error in openRadioPlaylist:", error);
     next(error);
   }
 };
@@ -695,7 +718,7 @@ export const getPlaylistRecommendations = async (req, res) => {
     }
 
     const playlist = await Playlist.findById(playlistId)
-        .select("owner madeFor collaborators isPublic")
+        .select("owner madeFor collaborators isPublic type")
         .lean();
     if (!playlist) {
       return res.status(404).json({ message: "Playlist not found" });
@@ -724,7 +747,7 @@ export const getSmartShuffle = async (req, res) => {
 
     if (playlistId !== LIKED_PLAYLIST_ID) {
       const playlist = await Playlist.findById(playlistId)
-        .select("owner madeFor collaborators isPublic")
+        .select("owner madeFor collaborators isPublic type")
         .lean();
       if (!playlist) {
         return res.status(404).json({ message: "Playlist not found" });

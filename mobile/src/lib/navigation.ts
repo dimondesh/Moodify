@@ -5,6 +5,7 @@
  */
 import { Platform, Share } from 'react-native';
 import { router, type Href } from 'expo-router';
+import type { RadioKind } from '@moodify/shared/api/playlists';
 import { SITE_URL } from '@moodify/shared/lib/entityDisplay';
 import { sharePath, type ShareType } from '@moodify/shared/lib/share';
 import type { DisplayItem, Song } from '@moodify/shared/types';
@@ -25,6 +26,11 @@ export function openArtist(artistId: string, { fromModal = false } = {}) {
 
 export function openPlaylist(playlistId: string, { fromModal = false } = {}) {
   open({ pathname: '/playlist/[id]', params: { id: playlistId } }, fromModal);
+}
+
+/** Opens the playlist once the server has it (web: RadioPage). */
+export function openRadio(kind: RadioKind, id: string, { fromModal = false } = {}) {
+  open({ pathname: '/radio/[kind]/[id]', params: { kind, id } }, fromModal);
 }
 
 export function openUser(userId: string, { fromModal = false } = {}) {

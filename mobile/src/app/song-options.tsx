@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { icons } from '@/components/Icon';
 import { Sheet, SheetHeader, SheetItem, sheetStyles } from '@/components/Sheet';
-import { openAlbum, openArtist, shareEntity } from '@/lib/navigation';
+import { openAlbum, openArtist, openRadio, shareEntity } from '@/lib/navigation';
 import { removeSongFromPlaylist } from '@/lib/playlists';
 import { giveTrackFeedback } from '@/lib/trackFeedback';
 import { artistNames } from '@/player/format';
@@ -129,6 +129,12 @@ export default function SongOptionsSheet() {
               }}
             />
           ) : null}
+          <SheetItem
+            testID="option-radio"
+            icon={icons.radio}
+            label={t('radio.song')}
+            onPress={() => openRadio('song', song._id, { fromModal: true })}
+          />
           {song.albumId ? (
             <SheetItem
               testID="option-album"

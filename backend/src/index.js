@@ -3,6 +3,7 @@ import express from "express";
 import { createServer } from "http";
 import { connectDB } from "./lib/core/db.js";
 import { refreshSearchIndex } from "./lib/search/searchIndex.service.js";
+import { loadMixCatalog } from "./lib/recommendations/mixBuilder.service.js";
 import userRoutes from "./routes/user.route.js";
 import adminRoutes from "./routes/admin.route.js";
 import authRoutes from "./routes/auth.route.js";
@@ -170,10 +171,15 @@ httpServer.listen(PORT, async () => {
   await connectDB();
   await connectRedis();
 
-  // Warm up so the first search doesn't wait for the lyrics load.
-  refreshSearchIndex().catch((err) =>
-    console.error("[SearchIndex] warmup failed:", err?.message || err),
-  );
+  // Warm up so the first search doesn't wait for the lyrics load, nor the first radio for the
+  // song vectors. One after the other: each takes a lot of memory while it loads.
+  refreshSearchIndex()
+    .catch((err) =>
+      console.error("[SearchIndex] warmup failed:", err?.message || err),
+    )
+    .then(() => loadMixCatalog())
+    // Logged by loadMixCatalog.
+    .catch(() => {});
 
   startDiscordPresence().catch((err) =>
     console.error("[Discord] Startup failed:", err?.message || err),

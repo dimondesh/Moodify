@@ -11,6 +11,7 @@ import {
   ListEnd,
   ListPlus,
   PlusCircle,
+  RadioTower,
   Share,
   ThumbsDown,
   Trash2,
@@ -49,6 +50,7 @@ export function SongOptionsDropdownContent({
     playlistIdsContainingSong,
     goToArtist,
     goToAlbum,
+    goToRadio,
     toggleLiked,
     openShare,
     handleRemoveFromPlaylist,
@@ -116,6 +118,11 @@ export function SongOptionsDropdownContent({
           </DropdownMenuItem>
         </>
       )}
+
+      <DropdownMenuItem className={SONG_MENU_ITEM} onSelect={goToRadio}>
+        <RadioTower />
+        <span>{t("radio.song")}</span>
+      </DropdownMenuItem>
 
       {hasAlbum && (
         <DropdownMenuItem className={SONG_MENU_ITEM} onSelect={goToAlbum}>

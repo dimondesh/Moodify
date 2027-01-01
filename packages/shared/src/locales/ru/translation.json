@@ -1158,6 +1158,14 @@
     "crossfadeOff": "Выкл",
     "crossfadeSeconds": "{{count}} с"
   },
+  "radio": {
+    "type": "Радио",
+    "title": "Радио «{{name}}»",
+    "song": "Перейти к радио трека",
+    "artist": "Перейти к радио исполнителя",
+    "description": "Похожее на «{{name}}».",
+    "unavailable": "Здесь пока нет радио. Попробуйте позже."
+  },
   "songFeedback": {
     "dislike": "Не нравится",
     "hide": "Скрыть из этого микса",

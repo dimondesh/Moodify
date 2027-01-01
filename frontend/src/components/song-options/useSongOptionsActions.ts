@@ -67,6 +67,11 @@ export function useSongOptionsActions(
     }
   }, [navigate, onClose, song.albumId]);
 
+  const goToRadio = useCallback(() => {
+    navigate(`/radio/song/${song._id}`);
+    onClose();
+  }, [navigate, onClose, song._id]);
+
   const toggleLiked = useCallback(async () => {
     if (!sessionUser) return;
     try {
@@ -149,6 +154,7 @@ export function useSongOptionsActions(
     playlistIdsContainingSong,
     goToArtist,
     goToAlbum,
+    goToRadio,
     toggleLiked,
     openAddToPlaylistSheet,
     openShare,

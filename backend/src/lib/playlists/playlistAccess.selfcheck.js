@@ -43,4 +43,9 @@ assert.equal(canEditPlaylistTracks(mix, String(friend)), false);
 assert.equal(canEditPlaylistTracks(mix, undefined), false);
 assert.equal(canUserViewPlaylist(mix, String(stranger)), false);
 
+// A radio: private to lists and search, but anyone with the link opens it. Nobody edits it.
+const radio = { owner: null, madeFor: friend, isSystem: true, isPublic: false, type: "RADIO" };
+assert.equal(canUserViewPlaylist(radio, null), true);
+assert.equal(canEditPlaylistTracks(radio, friend), false);
+
 console.log("playlistAccess.selfcheck: ok");

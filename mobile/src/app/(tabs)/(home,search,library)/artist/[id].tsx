@@ -9,11 +9,14 @@ import type { Album, Artist, DisplayItem, Song } from '@moodify/shared/types';
 import { CollectionActions } from '@/components/CollectionActions';
 import { CollectionTopBar, TOP_BAR_REVEAL } from '@/components/CollectionTopBar';
 import { EntityCarousel } from '@/components/EntityCarousel';
+import { IconButton } from '@/components/IconButton';
+import { MediaRow } from '@/components/MediaRow';
 import { SongRow } from '@/components/SongRow';
 import { LoadingState, MessageState } from '@/components/States';
 import { useArtist, useArtistFollow } from '@/hooks/queries';
 import { DEFAULT_ARTIST_IMAGES } from '@/lib/cdn';
 import { pickImageUrl } from '@/lib/images';
+import { openRadio } from '@/lib/navigation';
 import { usePlayerStore } from '@/player/usePlayerStore';
 import { colors, radius, spacing, typography } from '@/theme';
 import { useTabBarInset } from '@/components/Glass';
@@ -88,6 +91,12 @@ function ArtistContent({ artist, appearsOn }: { artist: Artist; appearsOn: Album
               {t(follow.isFollowed ? 'pages.artist.actions.following' : 'pages.artist.actions.follow')}
             </Text>
           </Pressable>
+          <IconButton
+            testID="artist-radio"
+            icon={icons.radio}
+            label={t('radio.artist')}
+            onPress={() => openRadio('artist', artist._id)}
+          />
         </CollectionActions>
       </View>
 
@@ -104,6 +113,20 @@ function ArtistContent({ artist, appearsOn }: { artist: Artist; appearsOn: Album
               onPress={() => playSong(song, index)}
             />
           ))}
+        </View>
+      ) : null}
+
+      {popular.length > 0 ? (
+        <View style={styles.radio}>
+          <MediaRow
+            testID="artist-radio-row"
+            round
+            coverSize={64}
+            images={artist.images?.length ? artist.images : DEFAULT_ARTIST_IMAGES}
+            title={t('radio.title', { name: artist.name })}
+            subtitle={t('radio.description', { name: artist.name })}
+            onPress={() => openRadio('artist', artist._id)}
+          />
         </View>
       ) : null}
 
@@ -187,6 +210,7 @@ const styles = StyleSheet.create({
   followingText: { color: colors.primary },
   dimmed: { opacity: 0.5 },
   popular: { marginTop: spacing.xl, paddingLeft: spacing.lg, paddingRight: spacing.sm },
+  radio: { marginTop: spacing.xl, paddingHorizontal: spacing.lg },
   heading: { ...typography.heading, color: colors.foreground, marginBottom: spacing.sm },
   about: { marginTop: spacing.xl, paddingHorizontal: spacing.lg },
   bio: { ...typography.body, color: colors.mutedForeground },

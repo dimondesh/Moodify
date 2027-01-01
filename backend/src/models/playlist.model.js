@@ -69,6 +69,7 @@ const playlistSchema = new mongoose.Schema(
         "DISCOVER_WEEKLY", // Новое для юзера
         "ON_REPEAT_REWIND", // Старое любимое
         "NEW_RELEASES", // Радар новинок
+        "RADIO", // Радио трека или артиста, см. radio.service.js
       ],
       default: "USER_CREATED",
     },
@@ -79,6 +80,7 @@ const playlistSchema = new mongoose.Schema(
     // Поля для глобальных миксов (раньше были в Mix)
     sourceName: { type: String }, // Например, "Phonk", "Sad"
     sourceId: { type: mongoose.Schema.Types.ObjectId },
+    // Radios: "song:<id>" or "artist:<id>", sourceId is that song or artist.
     // Daily mixes: taste cluster, "<node slug>" or "<node slug>#2". sourceId is the GenreNode.
     sourceKey: { type: String },
     localizedNames: localizedNamesSchema,

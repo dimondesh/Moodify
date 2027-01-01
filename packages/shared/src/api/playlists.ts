@@ -100,6 +100,17 @@ export async function fetchPlaylistSmartShuffle(
   return Array.isArray(response.data) ? response.data : [];
 }
 
+export type RadioKind = "song" | "artist";
+
+/** The user's radio of a song or an artist; the server makes it on the first request. */
+export async function openRadioApi(
+  kind: RadioKind,
+  id: string,
+): Promise<{ playlistId: string }> {
+  const response = await http().post("/playlists/radio", { kind, id });
+  return response.data;
+}
+
 export async function fetchPublicPlaylists(): Promise<Playlist[]> {
   if (isOffline()) return [];
   const response = await http().get("/playlists/public");

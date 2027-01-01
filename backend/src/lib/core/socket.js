@@ -7,6 +7,7 @@ import { Playlist } from "../../models/playlist.model.js";
 import { Song } from "../../models/song.model.js";
 import { Artist } from "../../models/artist.model.js";
 import { verifyAccessToken } from "./jwt.js";
+import { isPlaylistOpenByLink } from "../playlists/playlistAccess.js";
 import {
   isTrackActivity,
   persistOnDisconnect,
@@ -252,13 +253,13 @@ export const initializeSocket = (server) => {
         if (type === "share" && shareDetails) {
           if (shareDetails.entityType === "playlist") {
             const playlist = await Playlist.findById(shareDetails.entityId)
-              .select("isPublic")
+              .select("isPublic type")
               .lean();
             if (!playlist) {
               fail("Entity not found.");
               return;
             }
-            if (!playlist.isPublic) {
+            if (!isPlaylistOpenByLink(playlist)) {
               fail("This playlist is private and cannot be shared.");
               return;
             }

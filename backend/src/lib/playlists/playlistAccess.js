@@ -25,8 +25,16 @@ export function canEditPlaylistTracks(playlist, userId) {
   );
 }
 
+/**
+ * Anyone with the link may open it. A radio is one person's, so it is not public (search,
+ * sitemap, public lists), but it can be shared.
+ */
+export function isPlaylistOpenByLink(playlist) {
+  return Boolean(playlist.isPublic || playlist.type === "RADIO");
+}
+
 export function canUserViewPlaylist(playlist, viewerId) {
-  if (playlist.isPublic) return true;
+  if (isPlaylistOpenByLink(playlist)) return true;
   if (!viewerId) return false;
   return (
     canEditPlaylistTracks(playlist, viewerId) ||

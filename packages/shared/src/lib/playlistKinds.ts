@@ -8,6 +8,7 @@ const GENERATED_PLAYLIST_TYPES: PlaylistKind[] = [
   "DISCOVER_WEEKLY",
   "ON_REPEAT_REWIND",
   "NEW_RELEASES",
+  "RADIO",
 ];
 
 export function isGeneratedPlaylistType(
@@ -32,6 +33,13 @@ export function isPlaylistMadeForUser(
   if (!userId) return false;
   const madeForId = getPlaylistMadeForUserId(playlist.madeFor);
   return Boolean(madeForId && madeForId === userId);
+}
+
+/** Anyone with the link may open it (backend: isPlaylistOpenByLink), so it can be shared. */
+export function isPlaylistShareable(
+  playlist: Pick<Playlist, "isPublic" | "type">,
+): boolean {
+  return playlist.isPublic || playlist.type === "RADIO";
 }
 
 /** Playlists that belong in sidebar/library via "my playlists" (not curated feed). */

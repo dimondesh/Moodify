@@ -1,6 +1,7 @@
 import { Song } from "../models/song.model.js";
 import { Album } from "../models/album.model.js";
 import { Playlist } from "../models/playlist.model.js";
+import { isPlaylistOpenByLink } from "../lib/playlists/playlistAccess.js";
 import { populateTracks, withFlatSongs } from "../lib/playlists/playlistTracks.js";
 
 const SHARED_SONG_SELECT =
@@ -38,7 +39,7 @@ export const getSharedEntity = async (req, res, next) => {
             .populate(populateTracks(SHARED_SONG_SELECT))
             .lean(),
         );
-        if (entity && !entity.isPublic) {
+        if (entity && !isPlaylistOpenByLink(entity)) {
           return res
             .status(403)
             .json({ message: "This playlist is private and cannot be shared." });

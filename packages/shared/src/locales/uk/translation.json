@@ -1173,6 +1173,14 @@
     "crossfadeOff": "Вимк",
     "crossfadeSeconds": "{{count}} с"
   },
+  "radio": {
+    "type": "Радіо",
+    "title": "Радіо «{{name}}»",
+    "song": "Перейти до радіо треку",
+    "artist": "Перейти до радіо виконавця",
+    "description": "Схоже на «{{name}}».",
+    "unavailable": "Тут поки немає радіо. Спробуйте пізніше."
+  },
   "songFeedback": {
     "dislike": "Не подобається",
     "hide": "Приховати з цього міксу",

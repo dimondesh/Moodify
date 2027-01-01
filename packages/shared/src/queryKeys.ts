@@ -13,6 +13,8 @@ export const queryKeys = {
     invite: (code: string) => ["playlists", "invite", code] as const,
     recommendations: (id: string) => ["playlists", id, "recommendations"] as const,
   },
+  radio: (userId: string, kind: string, id: string) =>
+    ["radio", userId, kind, id] as const,
   home: {
     bootstrap: (authKey: string) => ["home", "bootstrap", authKey] as const,
     secondary: ["home", "secondary"] as const,

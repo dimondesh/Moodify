@@ -20,7 +20,8 @@ const ARTISTS_LIMIT = 12;
 const GLOBAL_MIX_TYPES = ["GENRE_MIX", "MOOD_MIX"];
 
 const MADE_FOR_YOU_TYPES = GENERATED_PLAYLIST_TYPES.filter(
-  (type) => !GLOBAL_MIX_TYPES.includes(type),
+  // Radios are opened from a song or an artist, there can be dozens of them.
+  (type) => !GLOBAL_MIX_TYPES.includes(type) && type !== "RADIO",
 );
 
 const toObjectId = (id) => new mongoose.Types.ObjectId(id);

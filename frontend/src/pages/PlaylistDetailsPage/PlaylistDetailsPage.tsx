@@ -25,6 +25,7 @@ import {
   canEditPlaylistTracks,
   canShowPlaylistLibraryToggle,
   isGeneratedPlaylistType,
+  isPlaylistShareable,
   isPlaylistMadeForUser,
   playlistCollaborators,
 } from "@moodify/shared/lib/playlistKinds";
@@ -91,6 +92,8 @@ function playlistKindLabel(
       return t("sidebar.likedSongs");
     case "PERSONAL_MIX":
       return t("personalMix.title");
+    case "RADIO":
+      return t("radio.type");
     case "ON_REPEAT":
     case "DISCOVER_WEEKLY":
     case "ON_REPEAT_REWIND":
@@ -370,7 +373,7 @@ const PlaylistDetailsPage = () => {
     currentPlaylist.songs?.length || 0
   } songs.${playlistDescriptionText ? ` ${playlistDescriptionText}` : ""}`;
   const showPlaylistHeaderMenu = Boolean(
-    user && (currentPlaylist.isPublic || canEditTracks),
+    user && (isPlaylistShareable(currentPlaylist) || canEditTracks),
   );
   const playlistDateHeaderKey = isLikedSongsPlaylist
     ? "pages.likedSongs.headers.dateAdded"
@@ -627,7 +630,7 @@ const PlaylistDetailsPage = () => {
                       </DrawerTitleComponent>
                     </DrawerHeaderComponent>
                     <div className="flex flex-col gap-2">
-                      {currentPlaylist.isPublic && (
+                      {isPlaylistShareable(currentPlaylist) && (
                         <Button
                           variant="ghost"
                           className={`justify-start p-3 h-auto text-base `}
@@ -696,7 +699,7 @@ const PlaylistDetailsPage = () => {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="w-56">
-                    {currentPlaylist.isPublic && (
+                    {isPlaylistShareable(currentPlaylist) && (
                       <DropdownMenuItem
                         className={`cursor-pointer hover:bg-zinc-800/50 `}
                         onSelect={sharePlaylist}

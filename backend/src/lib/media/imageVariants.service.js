@@ -54,49 +54,41 @@ const readUploadToBuffer = async (source) => {
 
 const generateAndUploadImageVariants = async (sourceBuffer, folder) => {
   const baseId = uuidv4();
-  const images = [];
+  const hostname = process.env.BUNNY_PULL_ZONE_HOSTNAME;
   const uploadedPaths = [];
 
-  try {
-    const baseImage = sharp(sourceBuffer).rotate();
-
-    for (const size of IMAGE_SIZES) {
-      const tempFileName = `${baseId}_${size}.webp`;
-      const tempFilePath = path.join(os.tmpdir(), tempFileName);
-
-      await baseImage
-        .clone()
+  const makeVariant = async (size) => {
+    const fileName = `${baseId}_${size}.webp`;
+    const tempFilePath = path.join(os.tmpdir(), fileName);
+    try {
+      await sharp(sourceBuffer)
+        .rotate()
         .resize(size, size, { fit: "cover", position: "centre" })
         .webp({ quality: IMAGE_VARIANT_QUALITY })
         .toFile(tempFilePath);
 
-      const remotePath = path
-        .join(folder, `${baseId}_${size}.webp`)
-        .replace(/\\/g, "/");
-
+      const remotePath = path.join(folder, fileName).replace(/\\/g, "/");
       await putFileToBunny(tempFilePath, remotePath, "image/webp");
       uploadedPaths.push(remotePath);
-
-      const hostname = process.env.BUNNY_PULL_ZONE_HOSTNAME;
-      images.push({
-        size,
-        url: `https://${hostname}/${remotePath}`,
-      });
-
+      return { size, url: `https://${hostname}/${remotePath}` };
+    } finally {
       await fs.unlink(tempFilePath).catch(() => {});
     }
+  };
 
-    return {
-      imagePublicId: uploadedPaths.find((p) =>
-        p.endsWith(`_${LARGE_SIZE}.webp`),
-      ),
-      images,
-    };
-  } catch (error) {
+  // Settled, not all: a failure cleans up only once no upload is still running.
+  const results = await Promise.allSettled(IMAGE_SIZES.map(makeVariant));
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) {
     await Promise.all(uploadedPaths.map((p) => deleteFromBunny(p)));
-    console.error("[imageVariants] generateAndUpload failed:", error);
-    throw error;
+    console.error("[imageVariants] generateAndUpload failed:", failed.reason);
+    throw failed.reason;
   }
+
+  return {
+    imagePublicId: uploadedPaths.find((p) => p.endsWith(`_${LARGE_SIZE}.webp`)),
+    images: results.map((r) => r.value),
+  };
 };
 
 /** @param {import('express-fileupload').UploadedFile | Buffer | string} source */

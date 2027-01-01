@@ -20,6 +20,7 @@ import {
   getPlaylistInvite,
   joinPlaylist,
   deleteCollaborator,
+  openRadioPlaylist,
 } from "../controller/playlist.controller.js";
 
 const router = express.Router();
@@ -38,6 +39,7 @@ router.post("/invites/:code/join", joinPlaylist);
 router.post("/:id/invite", createPlaylistInvite);
 router.delete("/:id/collaborators/:userId", deleteCollaborator);
 
+router.post("/radio", openRadioPlaylist);
 router.post("/", createPlaylist);
 router.put("/:id", updatePlaylist);
 router.delete("/:id", deletePlaylist);

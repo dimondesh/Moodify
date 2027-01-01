@@ -22,6 +22,7 @@ import {
   canEditPlaylistTracks,
   canShowPlaylistLibraryToggle,
   isGeneratedPlaylistType,
+  isPlaylistShareable,
   isPlaylistMadeForUser,
   playlistCollaborators,
 } from '@moodify/shared/lib/playlistKinds';
@@ -57,6 +58,7 @@ const KIND_LABELS: Partial<Record<PlaylistKind, string>> = {
   MOOD_MIX: 'sidebar.subtitle.dailyMix',
   LIKED_SONGS: 'sidebar.likedSongs',
   PERSONAL_MIX: 'personalMix.title',
+  RADIO: 'radio.type',
   ON_REPEAT: 'sidebar.subtitle.playlist',
   DISCOVER_WEEKLY: 'sidebar.subtitle.playlist',
   ON_REPEAT_REWIND: 'sidebar.subtitle.playlist',
@@ -130,7 +132,7 @@ function Header({ playlist, scrollY }: { playlist: Playlist; scrollY: SharedValu
   };
 
   const menu: MenuItem[] = [
-    ...(playlist.isPublic
+    ...(isPlaylistShareable(playlist)
       ? [
           {
             icon: icons.share,

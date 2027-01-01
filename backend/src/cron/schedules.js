@@ -10,6 +10,7 @@ import {
 import { generateHomeFeedForUser } from "../lib/home/homeFeedGenerator.service.js";
 import { warmTrendingCache } from "../lib/home/trending.service.js";
 import { User } from "../models/user.model.js";
+import { deleteAbandonedRadios } from "../lib/playlists/radio.service.js";
 import { cleanAllTempDirectories } from "../lib/media/tempCleanup.service.js";
 import { generateHubs } from "../lib/recommendations/hubGenerator.service.js";
 import { refreshEmbeddingMapsIfNeeded } from "../lib/embeddings/embeddingMap.service.js";
@@ -207,6 +208,17 @@ export function registerCronJobs() {
         );
       } catch (error) {
         console.error("CRON JOB: Error refreshing embedding maps:", error);
+      }
+    }),
+  );
+
+  // 04:00 — radios not saved and not opened for a month
+  tasks.push(
+    cron.schedule("0 4 * * *", async () => {
+      try {
+        console.log(`CRON JOB: Deleted ${await deleteAbandonedRadios()} abandoned radios.`);
+      } catch (error) {
+        console.error("CRON JOB: Error deleting abandoned radios:", error);
       }
     }),
   );
