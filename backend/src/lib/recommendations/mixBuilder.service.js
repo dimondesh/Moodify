@@ -26,6 +26,7 @@ export const MIN_ROOT_CONFIDENCE = 0.5;
 /** Daily mixes: share of songs the user already knows (metrics: 30–60% unfamiliar). */
 export const FAMILIAR_SHARE = { minShare: 0.4, maxShare: 0.7 };
 const CATALOG_TTL_MS = 60 * 60 * 1000;
+const VECTOR_BATCH = 250;
 const MAX_LISTENS = 3000;
 const EVENTS_DAYS = 180;
 /** Rejected songs compared with every candidate: the strongest this many. */
@@ -86,10 +87,12 @@ const refreshVectors = async () => {
   const changed = current.filter((f) => vectors.get(String(f.song))?.version !== Number(f.updatedAt ?? 0));
   if (!changed.length) return;
   const all = changed.length === current.length;
-  const features = await SongFeatures.find(all ? {} : { _id: { $in: changed.map((f) => f._id) } })
+  // In batches: unpacked, all the vectors at once take many times the ~11 MB they are kept in.
+  const features = SongFeatures.find(all ? {} : { _id: { $in: changed.map((f) => f._id) } })
     .select("song emb axes updatedAt")
-    .lean();
-  for (const f of features) {
+    .lean()
+    .cursor({ batchSize: VECTOR_BATCH });
+  for await (const f of features) {
     vectors.set(String(f.song), {
       version: Number(f.updatedAt ?? 0),
       vec: f.emb?.length ? unitCentred(f.emb, mean) : null,
