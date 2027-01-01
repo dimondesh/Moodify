@@ -7,7 +7,7 @@ import { beatmatchGap, chainByMix, keyMatch, transitionScore } from "./mixOrder.
 import {
   keyMatch as appKeyMatch,
   planAutoMix,
-} from "../../../../mobile/src/player/automix.ts";
+} from "../../../../packages/shared/src/player/automix.ts";
 
 const track = ({ bpm = 124, camelot = "8A", stable = true, beatsPerBar = 4, jitter = 0 } = {}) => {
   const bar = (60 / bpm) * beatsPerBar;

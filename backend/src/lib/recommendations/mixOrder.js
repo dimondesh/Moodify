@@ -4,7 +4,7 @@
  * (a few KB per song) and the app would need one request per candidate.
  *
  * The tempo / grid rules mirror matchable() and gridOk() of
- * mobile/src/player/automix.ts; mixOrder.selfcheck.js compares the two.
+ * packages/shared/src/player/automix.ts; mixOrder.selfcheck.js compares the two.
  */
 import { SongMix } from "../../models/songMix.model.js";
 
