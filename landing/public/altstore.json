@@ -7,7 +7,7 @@
       "name": "Moodify",
       "bundleIdentifier": "com.moodify.mobile",
       "developerName": "Moodify",
-      "localizedDescription": "Music that sounds like you.",
+      "localizedDescription": "Listen to music your way with Moodify. Discover personalized mixes, explore artists and albums, and keep your favorite tracks close.\n\n• Find your next favorite with a personalized home feed.\n• Create playlists and build your music library.\n• Play with speed, reverb and AutoMix controls.\n• Listen together with Jam sessions.",
       "iconURL": "https://moodify-music.com/Moodify.png",
       "category": "entertainment",
       "appPermissions": {
@@ -26,6 +26,30 @@
           "downloadURL": "https://github.com/dimondesh/Moodify/releases/download/ios-v1.9.8/Moodify-1.9.8.ipa",
           "size": 25210692,
           "minOSVersion": "16.4"
+        }
+      ],
+      "subtitle": "Your personal music universe",
+      "tintColor": "#8B5CF6",
+      "screenshots": [
+        {
+          "imageURL": "https://moodify-music.com/altstore/home.png",
+          "width": 1206,
+          "height": 2622
+        },
+        {
+          "imageURL": "https://moodify-music.com/altstore/afrobeats.png",
+          "width": 1206,
+          "height": 2622
+        },
+        {
+          "imageURL": "https://moodify-music.com/altstore/electronic.png",
+          "width": 1206,
+          "height": 2622
+        },
+        {
+          "imageURL": "https://moodify-music.com/altstore/player.png",
+          "width": 1206,
+          "height": 2622
         }
       ]
     }

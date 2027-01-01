@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { altStorePresentation } from "./altstore-metadata.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const REPO = "dimondesh/Moodify";
@@ -58,7 +59,7 @@ function writeAltStoreSource(ipa, release) {
         name: "Moodify",
         bundleIdentifier: info.CFBundleIdentifier,
         developerName: "Moodify",
-        localizedDescription: "Music that sounds like you.",
+        ...altStorePresentation,
         iconURL: "https://moodify-music.com/Moodify.png",
         category: "entertainment",
         appPermissions: {
